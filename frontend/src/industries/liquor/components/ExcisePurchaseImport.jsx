@@ -1837,7 +1837,7 @@ export default function ExcisePurchaseImport() {
               >
                 {(companies && companies.length > 0 ? companies : [
                   { companyCode: 'COMP0002', name: 'G AND COUNTRY LIQUAR', industryType: 'LIQUOR' },
-                  { companyCode: 'COMP0003', name: 'G AND COUNTRY LIQUAR -NEW', industryType: 'AGRI' },
+                  { companyCode: 'COMP0003', name: 'G AND COUNTRY LIQUAR -NEW', industryType: 'LIQUOR' },
                   { companyCode: 'COMP0001', name: 'SHUBHAM KRUSHI KENDRA', industryType: 'AGRI' },
                   { companyCode: 'COMP0005', name: 'HRUTUJA AGRO TECH', industryType: 'AGRI' }
                 ]).map(c => (

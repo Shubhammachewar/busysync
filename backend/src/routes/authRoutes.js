@@ -61,6 +61,20 @@ function enrichCompanySoftware(comp) {
   if (!comp) return comp;
   const rawSoftware = String(comp.software || '').toUpperCase().trim();
   const upperCode = String(comp.companyCode || '').toUpperCase().trim();
+  const checkStr = `${comp.name || ''} ${comp.companyCode || ''}`.toUpperCase();
+
+  let industryType = comp.industryType;
+  if (/LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(checkStr) || upperCode === 'COMP0002' || upperCode === 'COMP0003') {
+    industryType = 'LIQUOR';
+  } else if (/JEWEL|GOLD|SILVER|ORNAMENT|BULLION/i.test(checkStr)) {
+    industryType = 'JEWELLERY';
+  } else if (/HARDW|STEEL|PAINT|PLYWOOD|CEMENT/i.test(checkStr)) {
+    industryType = 'HARDWARE';
+  } else if (/PHARMA|CHEMIST|DRUG|MEDIC/i.test(checkStr)) {
+    industryType = 'PHARMA';
+  } else if (!industryType) {
+    industryType = /KRUSHI|AGRI|KENDRA|SEED/i.test(checkStr) ? 'AGRI' : 'GENERAL';
+  }
 
   let software = 'BUSY';
   let softwareLabel = 'BUSY ERP';
@@ -76,6 +90,7 @@ function enrichCompanySoftware(comp) {
   }
   return {
     ...comp,
+    industryType: comp.industryType || industryType,
     software,
     softwareLabel,
     softwareLetter
@@ -248,6 +263,28 @@ router.get('/me', async (req, res) => {
           selectedCompany = companies[0];
         }
 
+        // Fetch raw industry info from SQLite
+        let indMap = {};
+        try {
+          const indRows = await prisma.$queryRawUnsafe('SELECT id, companyCode, name, industryType, industryLicenses FROM Company');
+          for (const row of indRows) {
+            if (row.id) indMap[row.id] = row;
+            if (row.companyCode) indMap[row.companyCode] = row;
+          }
+        } catch (e) {
+          console.warn('Could not query raw Company industryType:', e.message);
+        }
+
+        const attachIndustry = (comp) => {
+          if (!comp) return comp;
+          const raw = indMap[comp.id] || indMap[comp.companyCode] || {};
+          return enrichCompanySoftware({
+            ...comp,
+            industryType: raw.industryType || comp.industryType,
+            industryLicenses: raw.industryLicenses || '{}'
+          });
+        };
+
         return res.json({
           authenticated: true,
           user: {
@@ -256,18 +293,37 @@ router.get('/me', async (req, res) => {
             name: decoded.name,
             role: decoded.role
           },
-          company: selectedCompany ? enrichCompanySoftware(selectedCompany) : null,
-          companies: companies.map(enrichCompanySoftware)
+          company: selectedCompany ? attachIndustry(selectedCompany) : null,
+          companies: companies.map(attachIndustry)
         });
       }
     }
 
     // If no valid token provided
+    let indMap = {};
+    try {
+      const indRows = await prisma.$queryRawUnsafe('SELECT id, companyCode, name, industryType, industryLicenses FROM Company');
+      for (const row of indRows) {
+        if (row.id) indMap[row.id] = row;
+        if (row.companyCode) indMap[row.companyCode] = row;
+      }
+    } catch (e) {}
+
+    const attachIndustry = (comp) => {
+      if (!comp) return comp;
+      const raw = indMap[comp.id] || indMap[comp.companyCode] || {};
+      return enrichCompanySoftware({
+        ...comp,
+        industryType: raw.industryType || comp.industryType,
+        industryLicenses: raw.industryLicenses || '{}'
+      });
+    };
+
     return res.status(401).json({
       authenticated: false,
       user: null,
-      company: companies[0] ? enrichCompanySoftware(companies[0]) : null,
-      companies: companies.map(enrichCompanySoftware)
+      company: companies[0] ? attachIndustry(companies[0]) : null,
+      companies: companies.map(attachIndustry)
     });
   } catch (err) {
     console.error('Auth check error:', err);
@@ -298,6 +354,18 @@ router.get('/companies', async (req, res) => {
     const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
     const activeTargetCode = syncSettings?.targetCompanyCode;
 
+    // Fetch raw industry info from SQLite
+    let indMap = {};
+    try {
+      const indRows = await prisma.$queryRawUnsafe('SELECT id, companyCode, name, industryType, industryLicenses FROM Company');
+      for (const row of indRows) {
+        if (row.id) indMap[row.id] = row;
+        if (row.companyCode) indMap[row.companyCode] = row;
+      }
+    } catch (e) {
+      console.warn('Could not query raw Company industryType:', e.message);
+    }
+
     const formatted = companies.map(c => {
       const totalVouchers = c.financialYears.reduce((sum, fy) => sum + (fy._count?.vouchers || 0), 0);
       let resolvedName = c.name;
@@ -309,12 +377,19 @@ router.get('/companies', async (req, res) => {
         resolvedName = 'G AND COUNTRY LIQUAR -NEW';
       }
 
-      const enriched = enrichCompanySoftware(c);
+      const rawInd = indMap[c.id] || indMap[c.companyCode] || {};
+      const enriched = enrichCompanySoftware({
+        ...c,
+        name: resolvedName,
+        industryType: rawInd.industryType || c.industryType
+      });
 
       return {
         id: c.id,
         companyCode: c.companyCode,
         name: resolvedName,
+        industryType: enriched.industryType,
+        industryLicenses: rawInd.industryLicenses || '{}',
         software: enriched.software,
         softwareLabel: enriched.softwareLabel,
         softwareLetter: enriched.softwareLetter,
@@ -383,6 +458,18 @@ router.post('/select-company', async (req, res) => {
       }
     }
 
+    // Fetch raw industry info for selected company
+    let rawInd = {};
+    try {
+      const indRows = await prisma.$queryRawUnsafe('SELECT id, companyCode, name, industryType, industryLicenses FROM Company WHERE id = ? OR companyCode = ?', company.id, company.companyCode);
+      if (indRows && indRows[0]) rawInd = indRows[0];
+    } catch (e) {}
+
+    const enriched = enrichCompanySoftware({
+      ...company,
+      industryType: rawInd.industryType || company.industryType
+    });
+
     return res.json({
       success: true,
       token: newToken,
@@ -392,6 +479,11 @@ router.post('/select-company', async (req, res) => {
         name: company.name,
         address: company.address,
         gstin: company.gstin,
+        industryType: enriched.industryType,
+        industryLicenses: rawInd.industryLicenses || '{}',
+        software: enriched.software,
+        softwareLabel: enriched.softwareLabel,
+        softwareLetter: enriched.softwareLetter,
         financialYears: company.financialYears
       }
     });
@@ -450,10 +542,18 @@ router.post('/company/industry', async (req, res) => {
 
     try {
       await prisma.$executeRawUnsafe(
-        'UPDATE Company SET industryType = ? WHERE id = ?',
+        'UPDATE Company SET industryType = ? WHERE id = ? OR companyCode = ?',
         String(industryType),
-        company.id
+        company.id,
+        company.companyCode
       );
+      // Synchronize cloned liquor instances if COMP0002 or COMP0003
+      if (company.companyCode === 'COMP0002' || company.companyCode === 'COMP0003') {
+        await prisma.$executeRawUnsafe(
+          'UPDATE Company SET industryType = ? WHERE companyCode IN ("COMP0002", "COMP0003")',
+          String(industryType)
+        );
+      }
     } catch (dbErr) {
       console.warn('[Company Industry] SQLite update notice:', dbErr.message);
     }

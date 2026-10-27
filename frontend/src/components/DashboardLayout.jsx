@@ -210,6 +210,30 @@ const INDUSTRY_NAV_CONFIG = {
       { path: '/industry-suite/site-ledger', label: 'Site / Project Consumption', icon: <Briefcase size={15} /> },
       { path: '/industry-suite/challan-to-bill', label: 'Challan to Monthly Bill', icon: <FileText size={15} /> },
     ]
+  },
+  PHARMA: {
+    label: '💊 Pharma & Healthcare Suite',
+    collapsible: true,
+    groupId: 'industry_suite',
+    badge: 'PHARMA',
+    icon: <ShieldCheck size={16} color="#06b6d4" />,
+    items: [
+      { path: '/industry-suite/batch-expiry-tracker', label: 'Batch Expiry Tracker', icon: <Package size={15} /> },
+      { path: '/industry-suite/schedule-h1', label: 'Schedule H1 Register', icon: <FileText size={15} /> },
+      { path: '/industry-suite/drug-licence-form', label: 'Form 20/21 Compliance', icon: <ShieldCheck size={15} /> },
+    ]
+  },
+  GENERAL: {
+    label: '🏪 Retail & Supermarket Suite',
+    collapsible: true,
+    groupId: 'industry_suite',
+    badge: 'RETAIL',
+    icon: <Building2 size={16} color="#6366f1" />,
+    items: [
+      { path: '/industry-suite/barcode-pos', label: 'Barcode Fast Checkout', icon: <Tag size={15} /> },
+      { path: '/industry-suite/loyalty-points', label: 'Loyalty & Reward Points', icon: <Award size={15} /> },
+      { path: '/industry-suite/scheme-promotions', label: 'Promotional Schemes', icon: <Percent size={15} /> },
+    ]
   }
 };
 
@@ -222,6 +246,7 @@ const DashboardLayout = () => {
     profile: currentIndustryProfile,
     allProfiles,
     setCompanyIndustry,
+    changeActiveIndustry,
     isAgri,
     isLiquor,
     isJewellery,
@@ -531,7 +556,12 @@ const DashboardLayout = () => {
       }).filter(Boolean);
     };
 
-    const targetIndustryCode = industryCode || (selectedCompany?.companyCode === 'COMP0002' ? 'LIQUOR' : 'AGRI');
+    const targetIndustryCode = industryCode || (
+      /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
+      selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003'
+        ? 'LIQUOR'
+        : (selectedCompany?.industryType || 'AGRI')
+    );
     const rawActiveIndustryGroup = INDUSTRY_NAV_CONFIG[targetIndustryCode] || INDUSTRY_NAV_CONFIG.AGRI;
     const activeIndustryGroup = {
       ...rawActiveIndustryGroup,
@@ -2937,7 +2967,11 @@ const DashboardLayout = () => {
                             value={compIndCode}
                             onChange={async (e) => {
                               const newCode = e.target.value;
-                              await setCompanyIndustry(comp.id, newCode);
+                              if (changeActiveIndustry) {
+                                await changeActiveIndustry(newCode, comp.id);
+                              } else {
+                                await setCompanyIndustry(comp.id, newCode);
+                              }
                             }}
                             style={{
                               background: 'var(--bg-secondary)',
@@ -3069,7 +3103,11 @@ const DashboardLayout = () => {
                           <button
                             type="button"
                             onClick={async () => {
-                              await setCompanyIndustry(selectedCompany.id, prof.code);
+                              if (changeActiveIndustry) {
+                                await changeActiveIndustry(prof.code, selectedCompany.id);
+                              } else {
+                                await setCompanyIndustry(selectedCompany.id, prof.code);
+                              }
                             }}
                             style={{
                               marginTop: 'auto',

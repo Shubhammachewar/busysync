@@ -29,28 +29,53 @@ const ExcisePurchaseImportComponent = React.lazy(() => import('../industries/liq
 export default function IndustrySuiteDashboard() {
   const { moduleSlug, tabId } = useParams();
   const navigate = useNavigate();
-  const { industryCode, profile, allProfiles, modules, isAgri, isLiquor, isJewellery, isHardware, isPharma, isGeneral } = useIndustry();
+  const { industryCode, profile, allProfiles, modules, changeActiveIndustry, isAgri, isLiquor, isJewellery, isHardware, isPharma, isGeneral } = useIndustry();
   const { selectedCompany } = useAuth();
+
+  const handleIndustryChange = async (newCode) => {
+    if (newCode === industryCode) return;
+    await changeActiveIndustry(newCode, selectedCompany?.id);
+    const defaultTab = 
+      newCode === 'LIQUOR' ? 'pricelist-master' :
+      newCode === 'AGRI' ? 'crop-scheduler' :
+      newCode === 'JEWELLERY' ? 'gold-rate' :
+      newCode === 'HARDWARE' ? 'multi-unit' :
+      newCode === 'PHARMA' ? 'batch-expiry-tracker' :
+      'barcode-pos';
+    navigate(`/industry-suite/${defaultTab}`);
+  };
 
   // Modular industry catalog from active vertical
   const currentIndustryModules = useMemo(() => {
     if (Array.isArray(modules) && modules.length > 0) {
       return modules;
     }
+    if (isLiquor) {
+      return [
+        { id: 'pricelist-master', name: 'Price List Master', icon: '🏷️', category: 'Billing & POS', badge: 'Price A | B | C', desc: 'Brand-wise Multi-Tier Pricing (Price A, B, C) and Debtor Account price list linking.' },
+        { id: 'report-generator', name: 'Excise Stock Reports', icon: '📊', category: 'Excise & Compliance', badge: 'FL-2 / CL-3', desc: 'Custom Date & Period Stock Register, Inward TP, Sales, and Closing report with category selection.' },
+        { id: 'scm-sale', name: 'SCM Daily Sale', icon: '📈', category: 'Excise & Compliance', badge: 'Excel Offtake', desc: 'Download State Excise SCM daily sale Excel file in statutory format (Cases & Loose bottles).' },
+        { id: 'scm-mapping', name: 'SCM Code Mapping', icon: '🏛️', category: 'Excise & Compliance', badge: 'Beer SCM (56)', desc: 'Official State Excise Supply Chain Management (SCM) item code mapping & Busy ERP link for Beer & Liquor.' },
+        { id: 'itemconfigure', name: 'Item Configuration', icon: '🏷️', category: 'Inventory & Setup', badge: 'Busy Mapping', desc: 'Configure Busy items with Brand Name, Liquor Category, Subcategory, Bottle Size, In Case, and State Excise SCM Code.' },
+        { id: 'bottle-sizes', name: 'Bottle Sizes & Breakup', icon: '🍾', category: 'Inventory & Setup', badge: '750 / 375 / 180ml', desc: 'Master carton packing breakup into Quarts (750ml), Pints (375ml), and Nips (180ml) SKU ledgers.' },
+        { id: 'liquor-master', name: 'Master Configuration', icon: '⚙️', category: 'Inventory & Setup', badge: 'Brands & Categories', desc: 'Configure Liquor Categories, Subcategories, Brands, Bottle Sizes, and Statutory Master parameters.' }
+      ];
+    }
     return [
       { id: 'crop-scheduler', name: 'Crop Advisory & Scheduler', icon: '🌱', badge: 'Weather & Spray', desc: 'Crop growth cycle spray advisory, weather alerts, and seed-to-harvest schedules.', link: '/crop-scheduler' },
       { id: 'sathi-integration', name: 'Sathi Seed Traceability', icon: '🏛️', badge: 'Govt Sathi', desc: 'Direct integration with central government seed portal for lot verification & QR tagging.', link: '/sathi-integration' },
     ];
-  }, [modules]);
+  }, [modules, isLiquor]);
 
-  const activeSlug = moduleSlug || tabId || currentIndustryModules[0]?.id || (
-    isAgri ? 'crop-scheduler' :
+  const defaultModuleForVertical = 
     isLiquor ? 'pricelist-master' :
+    isAgri ? 'crop-scheduler' :
     isJewellery ? 'gold-rate' :
     isHardware ? 'multi-unit' :
-    isPharma ? 'drug-licence-form' :
-    'barcode-pos'
-  );
+    isPharma ? 'batch-expiry-tracker' :
+    'crop-scheduler';
+
+  const activeSlug = moduleSlug || tabId || defaultModuleForVertical || currentIndustryModules[0]?.id;
 
   const activeModule = currentIndustryModules.find(m => m.id === activeSlug) || currentIndustryModules[0] || {};
 
@@ -107,6 +132,44 @@ export default function IndustrySuiteDashboard() {
         </div>
 
         <div className="page-header-right" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {/* Industry Type Selector Dropdown */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-md, 8px)',
+            padding: '0.2rem 0.5rem'
+          }}>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              Industry:
+            </span>
+            <select
+              value={industryCode}
+              onChange={(e) => handleIndustryChange(e.target.value)}
+              style={{
+                background: 'var(--bg-primary)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: '6px',
+                padding: '0.25rem 0.6rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                outline: 'none'
+              }}
+              title="Change active industry module"
+            >
+              <option value="LIQUOR">🍾 Liquor & Bar</option>
+              <option value="AGRI">🌾 Agriculture & Seeds</option>
+              <option value="JEWELLERY">💍 Jewellery & Bullion</option>
+              <option value="HARDWARE">🔩 Hardware & Sanitary</option>
+              <option value="PHARMA">💊 Pharma & Healthcare</option>
+              <option value="GENERAL">🏪 General Retail</option>
+            </select>
+          </div>
+
           {selectedCompany?.name && (
             <span style={{
               fontSize: '0.78rem',
