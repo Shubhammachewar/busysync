@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { 
-  X, Plus, Package, Tag, DollarSign, 
+import {
+  X, Plus, Package, Tag, DollarSign,
   Layers, CheckCircle2, AlertCircle, RefreshCw,
   Hash, Box, ShieldCheck, Scale
 } from 'lucide-react';
@@ -113,7 +113,7 @@ export default function QuickAddItemModal({
   };
 
   return (
-    <div 
+    <div
       style={{
         position: 'fixed',
         inset: 0,
@@ -127,7 +127,7 @@ export default function QuickAddItemModal({
       }}
       onClick={onClose}
     >
-      <div 
+      <div
         className="content-card"
         style={{
           width: '100%',
@@ -186,7 +186,7 @@ export default function QuickAddItemModal({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto', maxHeight: '78vh' }}>
-          
+
           {/* Row 1: Name & Item Code */}
           <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '0.75rem' }}>
             <div>

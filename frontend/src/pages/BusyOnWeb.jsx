@@ -879,335 +879,627 @@ export default function BusyOnWeb() {
   return (
     <div className="page-wrapper" style={{ maxWidth: 1600, margin: '0 auto' }}>
       
-      {/* ── 1. UNIFIED SYSTEM PAGE HEADER ── */}
-      <div className="page-header" style={{ marginBottom: '1.25rem' }}>
-        <div className="page-header-left">
-          {/* Breadcrumb & Company Pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+      {/* ── 1. UNIFIED SYSTEM EXECUTIVE COMMAND HERO BANNER ── */}
+      <div style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '1.25rem 1.5rem',
+        marginBottom: '1.25rem',
+        boxShadow: 'var(--shadow-sm)',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        {/* Subtle decorative ambient gradient line at top */}
+        <div style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 3,
+          background: 'linear-gradient(90deg, #3b82f6 0%, #8b5cf6 50%, #10b981 100%)'
+        }} />
+
+        {/* Top Meta Bar: Breadcrumbs & Live Engine Indicators */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          paddingBottom: '0.85rem',
+          marginBottom: '0.85rem',
+          borderBottom: '1px solid var(--border-subtle)'
+        }}>
+          {/* Breadcrumb + Active Company Pill */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              color: 'var(--text-tertiary)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em'
+            }}>
+              <Globe size={13} color="var(--accent-primary)" />
               Operations &bull; Live Database Sync
             </span>
             <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>/</span>
-            <span className="badge" style={{ background: 'var(--glass-bg-hover)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)', fontSize: '0.72rem', padding: '0.2rem 0.6rem' }}>
-              <Building2 size={12} style={{ marginRight: 5, color: 'var(--accent-primary)' }} />
-              {selectedCompany?.name || 'COMP0001 • Shri Balaji Enterprises'}
-            </span>
-          </div>
-
-          {/* Title & Live Engine Status Indicators */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-            <h1 className="page-title" style={{ fontSize: '1.5rem', fontWeight: 800 }}>Busy On Web</h1>
-            
-            {/* Primary Engine Status Badge (Direct BDS Database - Always Active) */}
-            <span
-              className="badge"
-              style={{
-                gap: '0.45rem',
-                background: 'rgba(16, 185, 129, 0.12)',
-                color: '#10b981',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                fontWeight: 700,
-                padding: '0.35rem 0.75rem',
-                fontSize: '0.75rem'
-              }}
-              title={`Direct BDS Engine connects directly to ${serverStatus.bdsPath || 'Busy Access Database'} without requiring Busy Desktop.`}
-            >
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 10px #10b981', display: 'inline-block' }} />
-              ⚡ Direct BDS Engine: Active
-            </span>
-
-            {/* Target BDS Database File Pill */}
-            <span
-              className="badge"
-              style={{
-                gap: '0.4rem',
-                background: 'var(--bg-tertiary)',
-                color: 'var(--text-secondary)',
-                border: '1px solid var(--border-subtle)',
-                fontSize: '0.72rem',
-                padding: '0.35rem 0.65rem'
-              }}
-              title={serverStatus.bdsPath || 'Direct Access to Busy Database'}
-            >
-              <Database size={12} style={{ color: 'var(--accent-warning)' }} />
-              {serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}
-            </span>
-
-            {/* Desktop Busy Status Badge (Subtle Pill, Non-Alarming) */}
-            <span
-              className="badge"
-              style={{
-                gap: '0.35rem',
-                background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
-                color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
-                border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`,
-                fontSize: '0.72rem',
-                padding: '0.35rem 0.65rem'
-              }}
-              title={
-                serverStatus.online
-                  ? 'Busy Desktop is currently open with Web Server Bridge active on Port 981.'
-                  : 'Busy Desktop application is closed. Busy on Web is running in Standalone Direct BDS Mode with full read/write capabilities.'
-              }
-            >
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: serverStatus.online ? '#3b82f6' : '#64748b' }} />
-              {serverStatus.online ? `Desktop Bridge (Port ${serverStatus.port})` : 'Standalone BDS Direct Mode'}
-            </span>
-
-            {serverStatus.online && serverStatus.latencyMs !== null && (
-              <span className="badge badge-info" style={{ fontSize: '0.72rem' }}>⚡ {serverStatus.latencyMs}ms</span>
-            )}
-          </div>
-
-          <p className="page-subtitle" style={{ marginTop: '0.25rem' }}>
-            Direct bidirectional Master &amp; Voucher database sync &bull; Zero delay (&lt;350ms) &bull; Works with or without Busy Desktop open
-          </p>
-        </div>
-
-        {/* Right Header Actions */}
-        <div className="page-header-right">
-          <button
-            type="button"
-            onClick={() => setShowCommandPalette(true)}
-            className="btn btn-secondary btn-sm"
-            style={{
-              display: 'flex',
+            <div style={{
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '0.45rem',
-              border: '1px solid rgba(99, 102, 241, 0.4)',
-              background: 'rgba(99, 102, 241, 0.1)',
+              background: 'var(--glass-bg-hover)',
+              padding: '0.25rem 0.65rem',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)',
+              fontSize: '0.75rem',
+              fontWeight: 700,
               color: 'var(--text-primary)'
-            }}
-            title="Global Command Palette (Ctrl + K)"
-          >
-            <Search size={13} color="var(--accent-primary)" />
-            <span>Search &amp; Jump</span>
-            <kbd style={{ fontSize: '0.65rem', padding: '0.1rem 0.35rem', borderRadius: 4, background: 'rgba(255,255,255,0.08)', color: 'var(--text-tertiary)' }}>
-              Ctrl+K
-            </kbd>
-          </button>
+            }}>
+              <Building2 size={13} color="var(--accent-primary)" />
+              <span>{selectedCompany?.name || 'G AND COUNTRY LIQUAR'}</span>
+              <span style={{
+                fontSize: '0.65rem',
+                padding: '0.1rem 0.35rem',
+                borderRadius: 4,
+                background: 'rgba(37, 99, 235, 0.1)',
+                color: 'var(--accent-primary)',
+                fontFamily: 'monospace'
+              }}>
+                {selectedCompany?.companyCode || selectedCompany?.code || 'COMP0002'}
+              </span>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setShowQuickPartyModal(true)}
-            className="btn btn-secondary btn-sm"
-            style={{
-              display: 'flex',
+          {/* Engine Status Cluster */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {/* Direct BDS Engine Badge */}
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.25rem 0.65rem',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              background: 'rgba(16, 185, 129, 0.1)',
+              color: '#10b981',
+              border: '1px solid rgba(16, 185, 129, 0.3)'
+            }} title={`Direct BDS Engine: ${serverStatus.bdsPath || 'Direct Access via OLEDB'}`}>
+              <span style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: '#10b981',
+                boxShadow: '0 0 8px #10b981',
+                display: 'inline-block'
+              }} />
+              <span>⚡ Direct BDS Engine: Active</span>
+            </div>
+
+            {/* Target Database File */}
+            <div style={{
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '0.35rem',
-              color: '#ec4899',
-              borderColor: 'rgba(236, 72, 153, 0.35)'
-            }}
-            title="Create new Party master directly in Busy BDS"
-          >
-            <UserPlus size={13} />
-            <span>+ Party</span>
-          </button>
+              padding: '0.25rem 0.6rem',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              fontFamily: 'monospace',
+              background: 'var(--bg-tertiary)',
+              color: 'var(--text-secondary)',
+              border: '1px solid var(--border-subtle)'
+            }} title={serverStatus.bdsPath || 'C:\\Busy Data\\db12026.bds'}>
+              <Database size={12} color="var(--accent-warning)" />
+              <span>{serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}</span>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setShowQuickItemModal(true)}
-            className="btn btn-secondary btn-sm"
-            style={{
-              display: 'flex',
+            {/* Bridge Port 981 / Latency */}
+            <div style={{
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '0.35rem',
-              color: '#14b8a6',
-              borderColor: 'rgba(20, 184, 166, 0.35)'
-            }}
-            title="Create new Item master directly in Busy BDS"
-          >
-            <Plus size={13} />
-            <span>+ Item</span>
-          </button>
+              padding: '0.25rem 0.6rem',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
+              color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
+              border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`
+            }}>
+              <span style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: serverStatus.online ? '#3b82f6' : '#64748b'
+              }} />
+              <span>{serverStatus.online ? `Desktop Bridge (Port ${serverStatus.port || 981})` : 'Standalone BDS Mode'}</span>
+              {serverStatus.latencyMs !== null && (
+                <span style={{ fontWeight: 800, color: '#10b981' }}>⚡ {serverStatus.latencyMs}ms</span>
+              )}
+            </div>
 
-          <button
-            type="button"
-            onClick={checkServerStatus}
-            disabled={serverStatus.loading}
-            className="btn btn-secondary btn-sm"
-            title="Re-test BDS connection"
-          >
-            <RefreshCw size={13} className={serverStatus.loading ? 'animate-spin' : ''} style={{ marginRight: 4 }} />
-            {serverStatus.loading ? 'Testing...' : 'Check Engine'}
-          </button>
-          
-          <button
-            type="button"
-            onClick={() => setActiveTab('POS')}
-            className={`btn btn-sm ${activeTab === 'POS' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-          >
-            <Zap size={13} />
-            Quick POS
-          </button>
+            {/* Check Engine Refresh Button */}
+            <button
+              type="button"
+              onClick={checkServerStatus}
+              disabled={serverStatus.loading}
+              className="btn btn-secondary btn-sm"
+              style={{ padding: '0.25rem 0.65rem', fontSize: '0.72rem', height: 28 }}
+              title="Re-test BDS connection & latency"
+            >
+              <RefreshCw size={11} className={serverStatus.loading ? 'animate-spin' : ''} style={{ marginRight: 4 }} />
+              {serverStatus.loading ? 'Testing...' : 'Check'}
+            </button>
+          </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('VOUCHER_MODIFY')}
-            className={`btn btn-sm ${activeTab === 'VOUCHER_MODIFY' ? 'btn-primary' : 'btn-secondary'}`}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-          >
-            <Edit3 size={13} />
-            Modify Voucher
-          </button>
+        {/* Main Header Content: Title on Left, Quick Command Actions on Right */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1.25rem'
+        }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+              <h1 style={{
+                margin: 0,
+                fontSize: '1.6rem',
+                fontWeight: 900,
+                color: 'var(--text-primary)',
+                letterSpacing: '-0.025em'
+              }}>
+                Busy On Web
+              </h1>
+              <span className="badge badge-purple" style={{ fontSize: '0.7rem', fontWeight: 800 }}>
+                BDS Voucher &amp; Master Studio
+              </span>
+              <span className="badge badge-green" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                Direct OLEDB Sync
+              </span>
+            </div>
+            <p style={{
+              margin: '0.35rem 0 0',
+              fontSize: '0.82rem',
+              color: 'var(--text-tertiary)',
+              maxWidth: 720,
+              lineHeight: 1.45
+            }}>
+              Direct bidirectional Master &amp; Voucher database sync &bull; Zero delay (&lt;350ms) &bull; Operates with or without Busy Desktop open
+            </p>
+          </div>
+
+          {/* Quick Action Button Cluster */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {/* Search & Jump (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => setShowCommandPalette(true)}
+              className="btn btn-secondary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                background: 'var(--glass-bg-hover)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+                padding: '0.45rem 0.85rem',
+                fontSize: '0.8rem',
+                fontWeight: 600
+              }}
+              title="Global Command Palette (Ctrl + K)"
+            >
+              <Search size={13} color="var(--accent-primary)" />
+              <span>Search &amp; Jump</span>
+              <kbd style={{
+                fontSize: '0.65rem',
+                padding: '0.1rem 0.35rem',
+                borderRadius: 4,
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-tertiary)',
+                fontFamily: 'monospace'
+              }}>
+                Ctrl+K
+              </kbd>
+            </button>
+
+            {/* Quick Add Party */}
+            <button
+              type="button"
+              onClick={() => setShowQuickPartyModal(true)}
+              className="btn btn-secondary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                color: '#ec4899',
+                borderColor: 'rgba(236, 72, 153, 0.35)',
+                padding: '0.45rem 0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 700
+              }}
+              title="Create new Party master directly in Busy BDS"
+            >
+              <UserPlus size={13} />
+              <span>+ Party</span>
+            </button>
+
+            {/* Quick Add Item */}
+            <button
+              type="button"
+              onClick={() => setShowQuickItemModal(true)}
+              className="btn btn-secondary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                color: '#14b8a6',
+                borderColor: 'rgba(20, 184, 166, 0.35)',
+                padding: '0.45rem 0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 700
+              }}
+              title="Create new Item master directly in Busy BDS"
+            >
+              <Plus size={13} />
+              <span>+ Item</span>
+            </button>
+
+            {/* Quick POS Button */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('POS')}
+              className={`btn btn-sm ${activeTab === 'POS' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.45rem 0.95rem',
+                fontSize: '0.82rem',
+                fontWeight: 700
+              }}
+            >
+              <Zap size={13} />
+              <span>Quick POS</span>
+            </button>
+
+            {/* Modify Voucher Button */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('VOUCHER_MODIFY')}
+              className={`btn btn-sm ${activeTab === 'VOUCHER_MODIFY' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.45rem 0.95rem',
+                fontSize: '0.82rem',
+                fontWeight: 700
+              }}
+            >
+              <Edit3 size={13} />
+              <span>Modify Voucher</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* ── 2. SYSTEM KPI SUMMARY CARDS ── */}
+      {/* ── 2. EXECUTIVE KPI COMMAND TILES ── */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
         gap: '1rem',
         marginBottom: '1.25rem'
       }}>
         {/* KPI 1: Quick POS Counter */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('POS')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid var(--accent-primary)',
-            background: activeTab === 'POS' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'POS' ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'POS' ? '0 4px 20px rgba(99, 102, 241, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon purple">
-            <Zap size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#8b5cf6' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(139, 92, 246, 0.12)',
+              color: '#8b5cf6',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Zap size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'POS' ? 'var(--accent-primary)' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Launch <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Quick POS Counter <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>Fast POS</span>
-            <span className="stat-meta">
-              Barcode &bull; 80mm Slip &bull; Cash
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Quick POS Counter
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            Fast POS
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Barcode &bull; 80mm Slip &bull; Split Tender
           </div>
         </div>
 
         {/* KPI 2: Party Masters */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('PARTY_MODIFY')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid #3b82f6',
-            background: activeTab === 'PARTY_MODIFY' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'PARTY_MODIFY' ? '1.5px solid #3b82f6' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'PARTY_MODIFY' ? '0 4px 20px rgba(59, 130, 246, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon blue">
-            <Users size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#3b82f6' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(59, 130, 246, 0.12)',
+              color: '#3b82f6',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Users size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'PARTY_MODIFY' ? '#3b82f6' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Manage <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Party Masters <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>{accounts.length.toLocaleString()} Parties</span>
-            <span className="stat-meta">
-              {accountStats.totalDebtors || 0} Debtors &bull; {accountStats.totalCreditors || 0} Creditors
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Party Masters
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            {loadingAccounts ? 'Loading...' : `${accounts.length.toLocaleString()} Parties`}
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {accountStats.totalDebtors || 0} Debtors &bull; {accountStats.totalCreditors || 0} Creditors
           </div>
         </div>
 
         {/* KPI 3: Item Masters */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('MODIFY')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid var(--accent-warning)',
-            background: activeTab === 'MODIFY' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'MODIFY' ? '1.5px solid var(--accent-warning)' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'MODIFY' ? '0 4px 20px rgba(245, 158, 11, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon amber">
-            <Package size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--accent-warning)' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(245, 158, 11, 0.12)',
+              color: 'var(--accent-warning)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Package size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'MODIFY' ? 'var(--accent-warning)' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Catalog <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Item Masters <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>{items.length.toLocaleString()} Items</span>
-            <span className="stat-meta">
-              {groups.length} Category Groups
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Item Masters
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            {loadingItems ? 'Loading...' : `${items.length.toLocaleString()} Items`}
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {groups.length} Groups &bull; Batch &amp; Expiry Active
           </div>
         </div>
 
         {/* KPI 4: Live Cash Desk & Contra */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('CONTRA')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid var(--accent-success)',
-            background: activeTab === 'CONTRA' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'CONTRA' ? '1.5px solid var(--accent-success)' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'CONTRA' ? '0 4px 20px rgba(16, 185, 129, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon green">
-            <Wallet size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--accent-success)' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(16, 185, 129, 0.12)',
+              color: 'var(--accent-success)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Wallet size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'CONTRA' ? 'var(--accent-success)' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Desk <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Live Cash Desk <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>Cash Flow</span>
-            <span className="stat-meta positive">
-              Contra &bull; Drawer Register
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Live Cash Desk
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            Cash Flow
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Contra (Vch 6) &bull; Drawer Audit
           </div>
         </div>
 
         {/* KPI 5: Universal Voucher Studio */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('VOUCHER_MODIFY')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid #0284c7',
-            background: activeTab === 'VOUCHER_MODIFY' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'VOUCHER_MODIFY' ? '1.5px solid #0284c7' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'VOUCHER_MODIFY' ? '0 4px 20px rgba(2, 132, 199, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon sky">
-            <Edit3 size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#0284c7' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(2, 132, 199, 0.12)',
+              color: '#0284c7',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Edit3 size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'VOUCHER_MODIFY' ? '#0284c7' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Studio <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Voucher Studio <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>Modify Bills</span>
-            <span className="stat-meta">
-              Direct BDS Voucher Editor
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Voucher Studio
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            Modify Bills
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Direct BDS Voucher Editor
           </div>
         </div>
 
         {/* KPI 6: Vouchers Register */}
         <div
-          className="stat-card"
           onClick={() => setActiveTab('REGISTER')}
           style={{
             cursor: 'pointer',
-            borderLeft: '4px solid #8b5cf6',
-            background: activeTab === 'REGISTER' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+            background: 'var(--bg-secondary)',
+            border: activeTab === 'REGISTER' ? '1.5px solid #6366f1' : '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.1rem 1.25rem',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: activeTab === 'REGISTER' ? '0 4px 20px rgba(99, 102, 241, 0.18)' : 'var(--shadow-sm)',
             transition: 'all 0.2s ease'
           }}
         >
-          <div className="stat-icon purple" style={{ background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6' }}>
-            <ClipboardList size={22} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#6366f1' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(99, 102, 241, 0.12)',
+              color: '#6366f1',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <ClipboardList size={20} />
+            </div>
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: activeTab === 'REGISTER' ? '#6366f1' : 'var(--text-tertiary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2
+            }}>
+              Register <ArrowRight size={11} />
+            </span>
           </div>
-          <div className="stat-body">
-            <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              Vouchers Register <ArrowRight size={13} color="var(--text-tertiary)" />
-            </span>
-            <span className="stat-value" style={{ fontSize: '1.25rem' }}>Live Register</span>
-            <span className="stat-meta">
-              Audit Trail &bull; Recent Vouchers
-            </span>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Vouchers Register
+          </div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+            Live Register
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Audit Trail &bull; Recent Vouchers
           </div>
         </div>
       </div>

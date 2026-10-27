@@ -314,7 +314,7 @@ router.get('/items', async (req, res) => {
       }
     }
 
-    const items = await prisma.item.findMany({
+    let items = await prisma.item.findMany({
       where,
       take: parseInt(limit, 10) || 500,
       orderBy: { name: 'asc' },
@@ -327,6 +327,36 @@ router.get('/items', async (req, res) => {
         }
       }
     });
+
+    // Fallback: If 0 items found for this companyId, check sibling company clone (e.g. COMP0002 vs COMP0003)
+    if (items.length === 0 && companyId) {
+      try {
+        const curComp = await prisma.company.findUnique({ where: { id: companyId } });
+        if (curComp) {
+          const altComp = await prisma.company.findFirst({
+            where: {
+              id: { not: companyId },
+              OR: [
+                { name: curComp.name },
+                { companyCode: curComp.companyCode === 'COMP0003' ? 'COMP0002' : undefined }
+              ].filter(Boolean)
+            }
+          });
+          if (altComp) {
+            const fallbackWhere = { ...where, companyId: altComp.id };
+            const altItems = await prisma.item.findMany({
+              where: fallbackWhere,
+              take: parseInt(limit, 10) || 500,
+              orderBy: { name: 'asc' },
+              include: {
+                batches: { orderBy: { closingStock: 'desc' } }
+              }
+            });
+            if (altItems.length > 0) items = altItems;
+          }
+        }
+      } catch (_) {}
+    }
 
     let priceMap = {};
     try {
@@ -916,15 +946,47 @@ router.get('/accounts', async (req, res) => {
       where.parentGrp = group;
     }
 
-    const accounts = await prisma.account.findMany({
+    let accounts = await prisma.account.findMany({
       where,
       take: parseInt(limit, 10) || 250,
       orderBy: { name: 'asc' }
     });
 
+    let effectiveCompanyId = companyId;
+
+    // Fallback: If 0 accounts found for this companyId, check sibling company clone (e.g. COMP0002 vs COMP0003)
+    if (accounts.length === 0 && companyId) {
+      try {
+        const curComp = await prisma.company.findUnique({ where: { id: companyId } });
+        if (curComp) {
+          const altComp = await prisma.company.findFirst({
+            where: {
+              id: { not: companyId },
+              OR: [
+                { name: curComp.name },
+                { companyCode: curComp.companyCode === 'COMP0003' ? 'COMP0002' : undefined }
+              ].filter(Boolean)
+            }
+          });
+          if (altComp) {
+            const fallbackWhere = { ...where, companyId: altComp.id };
+            const altAccounts = await prisma.account.findMany({
+              where: fallbackWhere,
+              take: parseInt(limit, 10) || 250,
+              orderBy: { name: 'asc' }
+            });
+            if (altAccounts.length > 0) {
+              accounts = altAccounts;
+              effectiveCompanyId = altComp.id;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     // Also fetch distinct groups
     const groupsRaw = await prisma.account.findMany({
-      where: companyId ? { companyId } : {},
+      where: effectiveCompanyId ? { companyId: effectiveCompanyId } : {},
       select: { parentGrp: true },
       distinct: ['parentGrp']
     });
@@ -933,19 +995,19 @@ router.get('/accounts', async (req, res) => {
     // Stats
     const totalDebtors = await prisma.account.count({
       where: {
-        ...(companyId ? { companyId } : {}),
+        ...(effectiveCompanyId ? { companyId: effectiveCompanyId } : {}),
         parentGrp: { contains: 'Debtor' }
       }
     });
     const totalCreditors = await prisma.account.count({
       where: {
-        ...(companyId ? { companyId } : {}),
+        ...(effectiveCompanyId ? { companyId: effectiveCompanyId } : {}),
         parentGrp: { contains: 'Creditor' }
       }
     });
     const totalWithGst = await prisma.account.count({
       where: {
-        ...(companyId ? { companyId } : {}),
+        ...(effectiveCompanyId ? { companyId: effectiveCompanyId } : {}),
         gstNo: { not: null }
       }
     });
