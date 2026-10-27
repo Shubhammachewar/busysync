@@ -21,6 +21,8 @@ releases/
 backend/.wwebjs_auth/
 backend/.wwebjs_auth*/
 backend/.wwebjs_cache/
+backend/data/baileys_auth/
+backend/data/.system_time_watermark.json
 
 # Databases & Backups
 *.db

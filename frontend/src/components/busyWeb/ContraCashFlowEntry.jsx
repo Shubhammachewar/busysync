@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { 
   Building2, Wallet, ArrowDownRight, ArrowUpRight, ArrowLeftRight, 
   RefreshCw, CheckCircle2, ShieldCheck, Calendar, DollarSign, 
-  FileText, Printer, Check, TrendingUp, TrendingDown, Clock, Shield
+  Printer, Check, TrendingUp, Clock, AlertCircle
 } from 'lucide-react';
 
 export default function ContraCashFlowEntry({
@@ -197,132 +197,235 @@ export default function ContraCashFlowEntry({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-zinc-900 border border-blue-500/30 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
-              <ArrowLeftRight className="w-6 h-6 animate-pulse" />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      
+      {/* ── 1. MODULE HERO BANNER (BUSYSYNC SYSTEM UI) ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '1.25rem 1.5rem',
+        boxShadow: 'var(--shadow-sm)'
+      }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <div style={{
+              width: 44,
+              height: 44,
+              borderRadius: 'var(--radius-lg)',
+              background: 'var(--badge-purple-bg)',
+              color: 'var(--badge-purple-text)',
+              border: '1px solid var(--glass-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <ArrowLeftRight size={22} />
             </div>
+
             <div>
-              <h2 className="text-xl font-bold text-white tracking-wide flex items-center gap-2">
-                Contra & Live Cash Register
-                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
+                  Contra &amp; Live Cash Register
+                </h2>
+                <span className="badge badge-purple" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
                   BDS VchType 6
                 </span>
-              </h2>
-              <p className="text-sm text-zinc-400 mt-0.5">
-                Bank-to-Cash withdrawals, Cash-to-Bank deposits & daily counter drawer balancing
+                <span className="badge badge-green" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                  Direct BDS Engine
+                </span>
+              </div>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                Bank-to-Cash withdrawals, Cash-to-Bank deposits &amp; daily counter drawer balancing
               </p>
             </div>
           </div>
 
-          {/* Sub Tab Switcher */}
-          <div className="flex p-1 bg-zinc-950/80 border border-zinc-800 rounded-xl">
+          {/* Sub-Tab Navigation Pill Switcher */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            background: 'var(--bg-primary)',
+            padding: '0.25rem',
+            borderRadius: 'var(--radius-lg)',
+            border: '1px solid var(--border-subtle)'
+          }}>
             <button
               type="button"
               onClick={() => setActiveSubTab('CONTRA_ENTRY')}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
-                activeSubTab === 'CONTRA_ENTRY'
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`duration-pill-btn ${activeSubTab === 'CONTRA_ENTRY' ? 'active' : ''}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.45rem 0.95rem'
+              }}
             >
+              <ArrowLeftRight size={13} />
               Record Contra Entry
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('CASH_REGISTER')}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
-                activeSubTab === 'CASH_REGISTER'
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`duration-pill-btn ${activeSubTab === 'CASH_REGISTER' ? 'active' : ''}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.45rem 0.95rem'
+              }}
             >
+              <Wallet size={13} />
               Live Cash Register (Handover)
             </button>
           </div>
         </div>
       </div>
 
-      {/* Sub Tab 1: Record Contra Entry */}
+      {/* ── 2. SUB-TAB 1: RECORD CONTRA ENTRY ── */}
       {activeSubTab === 'CONTRA_ENTRY' && (
-        <div className="space-y-6">
-          {/* Preset Buttons */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          
+          {/* Quick-Select Mode Cards (3 Columns) */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '1rem'
+          }}>
             {/* Cash to Bank */}
             <div
               onClick={() => applyContraTypePreset('CASH_TO_BANK')}
-              className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                contraType === 'CASH_TO_BANK'
-                  ? 'bg-blue-500/10 border-blue-500 shadow-lg shadow-blue-500/10'
-                  : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
-              }`}
+              className="stat-card"
+              style={{
+                cursor: 'pointer',
+                borderLeft: '4px solid var(--accent-success)',
+                border: contraType === 'CASH_TO_BANK' ? '2px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                background: contraType === 'CASH_TO_BANK' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+                boxShadow: contraType === 'CASH_TO_BANK' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+                transition: 'all var(--transition-fast)'
+              }}
             >
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
-                  <ArrowUpRight className="w-5 h-5" />
+              <div className="stat-icon green">
+                <ArrowUpRight size={22} />
+              </div>
+              <div className="stat-body">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="stat-label" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Cash ➔ Bank Deposit
+                  </span>
+                  {contraType === 'CASH_TO_BANK' && (
+                    <span className="badge badge-green" style={{ fontSize: '0.65rem' }}>SELECTED</span>
+                  )}
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Cash ➔ Bank Deposit</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Deposit counter cash into bank account</p>
-                </div>
+                <span className="stat-value" style={{ fontSize: '1rem', color: 'var(--accent-success)' }}>
+                  Deposit to Bank
+                </span>
+                <span className="stat-meta">
+                  Transfer counter cash into bank account
+                </span>
               </div>
             </div>
 
             {/* Bank to Cash */}
             <div
               onClick={() => applyContraTypePreset('BANK_TO_CASH')}
-              className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                contraType === 'BANK_TO_CASH'
-                  ? 'bg-blue-500/10 border-blue-500 shadow-lg shadow-blue-500/10'
-                  : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
-              }`}
+              className="stat-card"
+              style={{
+                cursor: 'pointer',
+                borderLeft: '4px solid var(--accent-warning)',
+                border: contraType === 'BANK_TO_CASH' ? '2px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                background: contraType === 'BANK_TO_CASH' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+                boxShadow: contraType === 'BANK_TO_CASH' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+                transition: 'all var(--transition-fast)'
+              }}
             >
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
-                  <ArrowDownRight className="w-5 h-5" />
+              <div className="stat-icon amber">
+                <ArrowDownRight size={22} />
+              </div>
+              <div className="stat-body">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="stat-label" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Bank ➔ Cash Float
+                  </span>
+                  {contraType === 'BANK_TO_CASH' && (
+                    <span className="badge badge-amber" style={{ fontSize: '0.65rem' }}>SELECTED</span>
+                  )}
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Bank ➔ Cash Float (ATM)</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Withdraw cash for daily counter change</p>
-                </div>
+                <span className="stat-value" style={{ fontSize: '1rem', color: 'var(--accent-warning)' }}>
+                  ATM / Bank Withdrawal
+                </span>
+                <span className="stat-meta">
+                  Replenish counter cash drawer
+                </span>
               </div>
             </div>
 
             {/* Bank to Bank */}
             <div
               onClick={() => applyContraTypePreset('BANK_TO_BANK')}
-              className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                contraType === 'BANK_TO_BANK'
-                  ? 'bg-blue-500/10 border-blue-500 shadow-lg shadow-blue-500/10'
-                  : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
-              }`}
+              className="stat-card"
+              style={{
+                cursor: 'pointer',
+                borderLeft: '4px solid #3b82f6',
+                border: contraType === 'BANK_TO_BANK' ? '2px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                background: contraType === 'BANK_TO_BANK' ? 'var(--glass-bg-active)' : 'var(--bg-secondary)',
+                boxShadow: contraType === 'BANK_TO_BANK' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+                transition: 'all var(--transition-fast)'
+              }}
             >
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-purple-500/20 text-purple-400">
-                  <Building2 className="w-5 h-5" />
+              <div className="stat-icon blue">
+                <Building2 size={22} />
+              </div>
+              <div className="stat-body">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="stat-label" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Inter-Bank Transfer
+                  </span>
+                  {contraType === 'BANK_TO_BANK' && (
+                    <span className="badge badge-blue" style={{ fontSize: '0.65rem' }}>SELECTED</span>
+                  )}
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Inter-Bank Transfer</h4>
-                  <p className="text-xs text-zinc-400 mt-0.5">Transfer between company bank accounts</p>
-                </div>
+                <span className="stat-value" style={{ fontSize: '1rem', color: '#3b82f6' }}>
+                  Bank ➔ Bank
+                </span>
+                <span className="stat-meta">
+                  Transfer between company accounts
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Last Recorded Notification */}
+          {/* Last Recorded Notification Banner */}
           {lastRecorded && (
-            <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-300 flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                Contra Voucher <strong className="text-white font-mono">#{lastRecorded.vchNo}</strong> for ₹{lastRecorded.amount.toLocaleString('en-IN')} has been posted into BUSY BDS!
+            <div className="content-card" style={{
+              background: 'var(--badge-green-bg)',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '0.85rem 1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem'
+            }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.84rem', color: 'var(--badge-green-text)', fontWeight: 600 }}>
+                <CheckCircle2 size={16} color="var(--accent-success)" />
+                Contra Voucher <strong style={{ fontFamily: 'monospace' }}>#{lastRecorded.vchNo}</strong> for ₹{lastRecorded.amount.toLocaleString('en-IN')} has been posted directly into BUSY BDS!
               </span>
               <button
                 type="button"
                 onClick={() => setLastRecorded(null)}
-                className="text-zinc-500 hover:text-white"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: '0.75rem', padding: '0.25rem 0.55rem' }}
               >
                 Dismiss
               </button>
@@ -330,302 +433,454 @@ export default function ContraCashFlowEntry({
           )}
 
           {/* Form Card */}
-          <form onSubmit={handleSubmitContra} className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-6 shadow-xl backdrop-blur-md space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* From Account */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1.5 flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5 text-rose-400" />
-                  From Account (Sending / Credit) *
-                </label>
-                <select
-                  value={fromAccount}
-                  onChange={(e) => setFromAccount(e.target.value)}
-                  className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                >
-                  <option value="">Select Sending Account...</option>
-                  {accounts.map(a => (
-                    <option key={a.code} value={a.code}>
-                      {a.name} ({a.type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* To Account */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1.5 flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-emerald-400" />
-                  To Account (Receiving / Debit) *
-                </label>
-                <select
-                  value={toAccount}
-                  onChange={(e) => setToAccount(e.target.value)}
-                  className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                >
-                  <option value="">Select Receiving Account...</option>
-                  {accounts.map(a => (
-                    <option key={a.code} value={a.code}>
-                      {a.name} ({a.type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Amount */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1.5 flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-                  Transfer Amount (₹) *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-base font-extrabold text-emerald-400 font-mono focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
-
-              {/* Date */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1.5 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-blue-400" />
-                  Voucher Date *
-                </label>
-                <input
-                  type="date"
-                  value={contraDate}
-                  onChange={(e) => setContraDate(e.target.value)}
-                  className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
-
-              {/* Reference / Cheque / UTR */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-                  Cheque No / UTR / Slip Ref
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. UTR-982144 or Slip #402"
-                  value={refNo}
-                  onChange={(e) => setRefNo(e.target.value)}
-                  className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
-            </div>
-
-            {/* Narration */}
-            <div>
-              <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-                Narration / Transfer Remarks
-              </label>
-              <input
-                type="text"
-                placeholder="Optional transfer remarks for accounts book..."
-                value={narration}
-                onChange={(e) => setNarration(e.target.value)}
-                className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-              />
-            </div>
-
-            {/* Submit Bar */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-zinc-800">
-              <span className="text-xs text-zinc-500 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-blue-400" />
-                Atomic write via Batch OLEDB Engine
+          <div className="content-card" style={{
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-xl)',
+            overflow: 'hidden'
+          }}>
+            <div className="content-card-header">
+              <span className="content-card-title">
+                <ArrowLeftRight size={16} color="var(--accent-primary)" />
+                Contra Voucher Entry Details
               </span>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50 text-white font-bold text-sm rounded-xl transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                {saving ? 'Posting to BUSY...' : `Record Contra Voucher`}
-              </button>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                Direct BDS Transaction &bull; Tran1 + Tran2 Double-Entry Balanced
+              </span>
             </div>
-          </form>
+
+            <div className="content-card-body">
+              <form onSubmit={handleSubmitContra} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                
+                {/* Sending & Receiving Accounts Row */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: '1.25rem'
+                }}>
+                  {/* From Account */}
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                      <Wallet size={13} color="var(--accent-danger)" />
+                      From Account (Sending / Credit) *
+                    </label>
+                    <select
+                      value={fromAccount}
+                      onChange={(e) => setFromAccount(e.target.value)}
+                      required
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.875rem'
+                      }}
+                    >
+                      <option value="">Select Sending Account...</option>
+                      {accounts.map(a => (
+                        <option key={a.code} value={a.code}>
+                          {a.name} ({a.type})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* To Account */}
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                      <Building2 size={13} color="var(--accent-success)" />
+                      To Account (Receiving / Debit) *
+                    </label>
+                    <select
+                      value={toAccount}
+                      onChange={(e) => setToAccount(e.target.value)}
+                      required
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.875rem'
+                      }}
+                    >
+                      <option value="">Select Receiving Account...</option>
+                      {accounts.map(a => (
+                        <option key={a.code} value={a.code}>
+                          {a.name} ({a.type})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Amount, Date, Reference */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gap: '1.25rem'
+                }}>
+                  {/* Amount */}
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                      <DollarSign size={13} color="var(--accent-success)" />
+                      Transfer Amount (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      required
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--accent-success)',
+                        fontSize: '1.05rem',
+                        fontWeight: 800,
+                        fontFamily: 'monospace'
+                      }}
+                    />
+                  </div>
+
+                  {/* Date */}
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                      <Calendar size={13} color="var(--accent-primary)" />
+                      Voucher Date *
+                    </label>
+                    <input
+                      type="date"
+                      value={contraDate}
+                      onChange={(e) => setContraDate(e.target.value)}
+                      required
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.875rem'
+                      }}
+                    >
+                    </input>
+                  </div>
+
+                  {/* Reference */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                      Cheque No / UTR / Slip Ref
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. UTR-982144 or Slip #402"
+                      value={refNo}
+                      onChange={(e) => setRefNo(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.875rem',
+                        fontFamily: 'monospace'
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Narration */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                    Narration / Transfer Remarks
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Optional transfer remarks for accounts book..."
+                    value={narration}
+                    onChange={(e) => setNarration(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '0.6rem 0.85rem',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.875rem'
+                    }}
+                  />
+                </div>
+
+                {/* Action Footer */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  borderTop: '1px solid var(--border-subtle)',
+                  paddingTop: '1.25rem',
+                  marginTop: '0.5rem',
+                  flexWrap: 'wrap',
+                  gap: '1rem'
+                }}>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <ShieldCheck size={14} color="var(--accent-primary)" />
+                    Atomic double-entry write directly to Busy BDS Access Database
+                  </span>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="btn btn-primary"
+                    style={{
+                      padding: '0.65rem 1.6rem',
+                      fontSize: '0.88rem',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      boxShadow: '0 4px 14px rgba(37, 99, 235, 0.3)'
+                    }}
+                  >
+                    {saving ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                    {saving ? 'Posting to BDS...' : 'Record Contra Voucher'}
+                  </button>
+                </div>
+
+              </form>
+            </div>
+          </div>
+
         </div>
       )}
 
-      {/* Sub Tab 2: Live Cash Flow Register (Handover Slip) */}
+      {/* ── 3. SUB-TAB 2: LIVE CASH FLOW REGISTER (DRAWER HANDOVER) ── */}
       {activeSubTab === 'CASH_REGISTER' && (
-        <div className="space-y-6">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          
           {/* Controls Bar */}
-          <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 shadow-lg backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-zinc-400">Date Range:</span>
-              <div className="flex p-0.5 bg-zinc-950 rounded-xl border border-zinc-800">
+          <div className="content-card" style={{
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-xl)',
+            padding: '1rem 1.25rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                Period:
+              </span>
+              <div style={{ display: 'flex', gap: '0.35rem' }}>
                 <button
                   type="button"
                   onClick={() => setRegisterDateRange('TODAY')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                    registerDateRange === 'TODAY' ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={`duration-pill-btn ${registerDateRange === 'TODAY' ? 'active' : ''}`}
                 >
                   Today
                 </button>
                 <button
                   type="button"
                   onClick={() => setRegisterDateRange('YESTERDAY')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                    registerDateRange === 'YESTERDAY' ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={`duration-pill-btn ${registerDateRange === 'YESTERDAY' ? 'active' : ''}`}
                 >
                   Yesterday
                 </button>
                 <button
                   type="button"
                   onClick={() => setRegisterDateRange('WEEK')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                    registerDateRange === 'WEEK' ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={`duration-pill-btn ${registerDateRange === 'WEEK' ? 'active' : ''}`}
                 >
                   Past 7 Days
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
               <button
                 type="button"
                 onClick={fetchCashFlowRegister}
                 disabled={loadingCashFlow}
-                className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold rounded-xl border border-zinc-700 transition-colors flex items-center gap-1.5"
+                className="btn btn-secondary btn-sm"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingCashFlow ? 'animate-spin' : ''}`} />
+                <RefreshCw size={13} className={loadingCashFlow ? 'animate-spin' : ''} />
                 Refresh
               </button>
               <button
                 type="button"
                 onClick={handlePrintDrawerSlip}
-                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow transition-colors flex items-center gap-1.5"
+                className="btn btn-success btn-sm"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer size={13} />
                 Print Cashier Handover
               </button>
             </div>
           </div>
 
-          {/* KPI Stat Cards */}
+          {/* KPI Stat Cards (4 Cards Grid) */}
           {cashFlowData?.summary && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Cash Sales */}
-              <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 shadow-lg">
-                <div className="flex items-center justify-between text-zinc-400 text-xs mb-1">
-                  <span>Cash Counter Sales</span>
-                  <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: '1rem'
+            }}>
+              {/* Cash Counter Sales */}
+              <div className="stat-card" style={{ borderLeft: '4px solid var(--accent-success)' }}>
+                <div className="stat-icon green">
+                  <TrendingUp size={22} />
                 </div>
-                <div className="text-xl font-extrabold text-emerald-400 font-mono">
-                  ₹{(cashFlowData.summary.cashSales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                <div className="stat-body">
+                  <span className="stat-label">Counter Cash Sales</span>
+                  <span className="stat-value" style={{ color: 'var(--accent-success)' }}>
+                    ₹{(cashFlowData.summary.cashSales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="stat-meta positive">
+                    Direct POS Cash Invoices
+                  </span>
                 </div>
-                <div className="text-[10px] text-zinc-500 mt-1">Direct POS bill collections</div>
               </div>
 
               {/* Cash Receipts */}
-              <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 shadow-lg">
-                <div className="flex items-center justify-between text-zinc-400 text-xs mb-1">
-                  <span>Customer Cash Receipts</span>
-                  <Wallet className="w-4 h-4 text-emerald-400" />
+              <div className="stat-card" style={{ borderLeft: '4px solid #0284c7' }}>
+                <div className="stat-icon sky">
+                  <Wallet size={22} />
                 </div>
-                <div className="text-xl font-extrabold text-emerald-400 font-mono">
-                  ₹{(cashFlowData.summary.cashReceipts || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                <div className="stat-body">
+                  <span className="stat-label">Customer Receipts</span>
+                  <span className="stat-value" style={{ color: '#0284c7' }}>
+                    ₹{(cashFlowData.summary.cashReceipts || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="stat-meta">
+                    Party debt collections at counter
+                  </span>
                 </div>
-                <div className="text-[10px] text-zinc-500 mt-1">Party debt collections at counter</div>
               </div>
 
               {/* Contra Deposits Out */}
-              <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 shadow-lg">
-                <div className="flex items-center justify-between text-zinc-400 text-xs mb-1">
-                  <span>Deposited to Bank</span>
-                  <Building2 className="w-4 h-4 text-rose-400" />
+              <div className="stat-card" style={{ borderLeft: '4px solid var(--accent-danger)' }}>
+                <div className="stat-icon red">
+                  <Building2 size={22} />
                 </div>
-                <div className="text-xl font-extrabold text-rose-400 font-mono">
-                  -₹{(cashFlowData.summary.contraDeposits || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                <div className="stat-body">
+                  <span className="stat-label">Deposited to Bank</span>
+                  <span className="stat-value" style={{ color: 'var(--accent-danger)' }}>
+                    -₹{(cashFlowData.summary.contraDeposits || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="stat-meta negative">
+                    Contra bank deposit slips
+                  </span>
                 </div>
-                <div className="text-[10px] text-zinc-500 mt-1">Contra bank deposit slips</div>
               </div>
 
-              {/* Net Cash in Drawer */}
-              <div className="bg-gradient-to-br from-blue-950/60 to-zinc-900 border border-blue-500/40 rounded-2xl p-4 shadow-xl">
-                <div className="flex items-center justify-between text-blue-300 text-xs mb-1 font-semibold">
-                  <span>Expected Drawer Cash</span>
-                  <ShieldCheck className="w-4 h-4 text-blue-400" />
+              {/* Net Expected Drawer Cash */}
+              <div className="stat-card" style={{
+                borderLeft: '4px solid var(--accent-primary)',
+                background: 'var(--glass-bg-subtle)',
+                boxShadow: 'var(--shadow-md)'
+              }}>
+                <div className="stat-icon blue">
+                  <ShieldCheck size={22} />
                 </div>
-                <div className="text-2xl font-black text-white font-mono">
-                  ₹{(cashFlowData.summary.netCashPosition || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                <div className="stat-body">
+                  <span className="stat-label" style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>
+                    Expected Drawer Cash
+                  </span>
+                  <span className="stat-value" style={{ color: 'var(--text-primary)' }}>
+                    ₹{(cashFlowData.summary.netCashPosition || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="stat-meta positive">
+                    Physical count should match this
+                  </span>
                 </div>
-                <div className="text-[10px] text-blue-300/80 mt-1">Physical count should match this</div>
               </div>
             </div>
           )}
 
-          {/* Cash Transactions Table */}
-          <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-lg backdrop-blur-md">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 mb-4 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-400" />
-              Cash Drawer Movement Log ({cashFlowData?.timeline?.length || 0} Transactions)
-            </h3>
+          {/* Cash Drawer Transactions Table */}
+          <div className="content-card">
+            <div className="content-card-header">
+              <span className="content-card-title">
+                <Clock size={16} color="var(--accent-primary)" />
+                Cash Drawer Movement Log ({cashFlowData?.timeline?.length || 0} Transactions)
+              </span>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                Real-Time Busy BDS Cash Ledger Records
+              </span>
+            </div>
 
-            {!cashFlowData?.timeline || cashFlowData.timeline.length === 0 ? (
-              <div className="p-8 text-center text-zinc-500 text-xs">
-                No cash transactions recorded for this period.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-950/80 text-zinc-400 font-semibold border-b border-zinc-800">
+            <div className="content-card-body no-pad" style={{ overflowX: 'auto' }}>
+              {!cashFlowData?.timeline || cashFlowData.timeline.length === 0 ? (
+                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.84rem' }}>
+                  No cash transactions recorded for this period.
+                </div>
+              ) : (
+                <table className="page-table">
+                  <thead>
                     <tr>
-                      <th className="py-2.5 px-3">Date / Ref</th>
-                      <th className="py-2.5 px-3">Transaction Type</th>
-                      <th className="py-2.5 px-3">Party / Account</th>
-                      <th className="py-2.5 px-3 text-center">Flow</th>
-                      <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                      <th style={{ width: 140 }}>Date / Voucher</th>
+                      <th>Transaction Type</th>
+                      <th>Party / Account</th>
+                      <th className="text-center" style={{ width: 120 }}>Flow</th>
+                      <th className="text-right" style={{ width: 150 }}>Amount (₹)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-800/60 text-zinc-300">
+                  <tbody>
                     {cashFlowData.timeline.map((tx, idx) => (
-                      <tr key={tx.id || idx} className="hover:bg-zinc-800/30 transition-colors">
-                        <td className="py-2.5 px-3 font-mono text-zinc-400">
-                          <div>{new Date(tx.date).toLocaleDateString('en-IN')}</div>
-                          <div className="text-[10px] text-zinc-600">{tx.vchNo}</div>
+                      <tr key={tx.id || idx}>
+                        <td style={{ fontFamily: 'monospace' }}>
+                          <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                            {new Date(tx.date).toLocaleDateString('en-IN')}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                            {tx.vchNo || '—'}
+                          </div>
                         </td>
-                        <td className="py-2.5 px-3 font-medium text-white">
+
+                        <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                           {tx.title}
                         </td>
-                        <td className="py-2.5 px-3 text-zinc-300">
+
+                        <td className="muted">
                           {tx.party || 'Counter Cash'}
                         </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            tx.flow === 'IN'
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                          }`}>
+
+                        <td className="text-center">
+                          <span className={`badge ${tx.flow === 'IN' ? 'badge-green' : 'badge-red'}`} style={{ fontSize: '0.68rem', fontWeight: 700 }}>
                             {tx.flow === 'IN' ? 'INFLOW +' : 'OUTFLOW -'}
                           </span>
                         </td>
-                        <td className={`py-2.5 px-3 text-right font-bold font-mono ${
-                          tx.flow === 'IN' ? 'text-emerald-400' : 'text-rose-400'
-                        }`}>
+
+                        <td className="text-right" style={{
+                          fontWeight: 700,
+                          fontFamily: 'monospace',
+                          fontSize: '0.9rem',
+                          color: tx.flow === 'IN' ? 'var(--accent-success)' : 'var(--accent-danger)'
+                        }}>
                           {tx.flow === 'IN' ? '+' : '-'}₹{(tx.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
-            )}
+              )}
+            </div>
           </div>
+
         </div>
       )}
+
     </div>
   );
 }
-
