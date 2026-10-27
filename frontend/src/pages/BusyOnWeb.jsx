@@ -879,323 +879,154 @@ export default function BusyOnWeb() {
   return (
     <div className="page-wrapper" style={{ maxWidth: 1600, margin: '0 auto' }}>
       
-      {/* ── 1. UNIFIED SYSTEM EXECUTIVE COMMAND HERO BANNER ── */}
+      {/* ── 1. UNIFIED SYSTEM EXECUTIVE HEADER (SLIM SINGLE ROW) ── */}
       <div style={{
         background: 'var(--bg-secondary)',
         border: '1px solid var(--border-subtle)',
-        borderRadius: 'var(--radius-xl)',
-        padding: '1.25rem 1.5rem',
-        marginBottom: '1.25rem',
+        borderRadius: 'var(--radius-lg)',
+        padding: '0.65rem 1rem',
+        marginBottom: '0.75rem',
         boxShadow: 'var(--shadow-sm)',
-        position: 'relative',
-        overflow: 'hidden'
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.65rem'
       }}>
-        {/* Subtle decorative ambient gradient line at top */}
-        <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 3,
-          background: 'linear-gradient(90deg, #3b82f6 0%, #8b5cf6 50%, #10b981 100%)'
-        }} />
-
-        {/* Top Meta Bar: Breadcrumbs & Live Engine Indicators */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-          paddingBottom: '0.85rem',
-          marginBottom: '0.85rem',
-          borderBottom: '1px solid var(--border-subtle)'
-        }}>
-          {/* Breadcrumb + Active Company Pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              color: 'var(--text-tertiary)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em'
-            }}>
-              <Globe size={13} color="var(--accent-primary)" />
-              Operations &bull; Live Database Sync
-            </span>
-            <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>/</span>
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              background: 'var(--glass-bg-hover)',
-              padding: '0.25rem 0.65rem',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-subtle)',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: 'var(--text-primary)'
-            }}>
-              <Building2 size={13} color="var(--accent-primary)" />
-              <span>{selectedCompany?.name || 'G AND COUNTRY LIQUAR'}</span>
-              <span style={{
-                fontSize: '0.65rem',
-                padding: '0.1rem 0.35rem',
-                borderRadius: 4,
-                background: 'rgba(37, 99, 235, 0.1)',
-                color: 'var(--accent-primary)',
-                fontFamily: 'monospace'
-              }}>
-                {selectedCompany?.companyCode || selectedCompany?.code || 'COMP0002'}
-              </span>
-            </div>
+        {/* Left: Busy On Web + Active Company Pill */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            fontSize: '0.95rem',
+            fontWeight: 900,
+            color: 'var(--text-primary)',
+            letterSpacing: '-0.02em'
+          }}>
+            <Globe size={16} color="var(--accent-primary)" />
+            <span>Busy On Web</span>
           </div>
 
-          {/* Engine Status Cluster */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            {/* Direct BDS Engine Badge */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.25rem 0.65rem',
-              borderRadius: '999px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              background: 'rgba(16, 185, 129, 0.1)',
-              color: '#10b981',
-              border: '1px solid rgba(16, 185, 129, 0.3)'
-            }} title={`Direct BDS Engine: ${serverStatus.bdsPath || 'Direct Access via OLEDB'}`}>
-              <span style={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                background: '#10b981',
-                boxShadow: '0 0 8px #10b981',
-                display: 'inline-block'
-              }} />
-              <span>⚡ Direct BDS Engine: Active</span>
-            </div>
+          <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>/</span>
 
-            {/* Target Database File */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              padding: '0.25rem 0.6rem',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              fontFamily: 'monospace',
-              background: 'var(--bg-tertiary)',
-              color: 'var(--text-secondary)',
-              border: '1px solid var(--border-subtle)'
-            }} title={serverStatus.bdsPath || 'C:\\Busy Data\\db12026.bds'}>
-              <Database size={12} color="var(--accent-warning)" />
-              <span>{serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}</span>
-            </div>
-
-            {/* Bridge Port 981 / Latency */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              padding: '0.25rem 0.6rem',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
-              color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
-              border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            background: 'var(--glass-bg-hover)',
+            padding: '0.2rem 0.55rem',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid var(--border-subtle)',
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            color: 'var(--text-primary)'
+          }}>
+            <Building2 size={12} color="var(--accent-primary)" />
+            <span>{selectedCompany?.name || 'G AND COUNTRY LIQUAR'}</span>
+            <span style={{
+              fontSize: '0.65rem',
+              padding: '0.05rem 0.35rem',
+              borderRadius: 4,
+              background: 'rgba(37, 99, 235, 0.1)',
+              color: 'var(--accent-primary)',
+              fontFamily: 'monospace'
             }}>
-              <span style={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                background: serverStatus.online ? '#3b82f6' : '#64748b'
-              }} />
-              <span>{serverStatus.online ? `Desktop Bridge (Port ${serverStatus.port || 981})` : 'Standalone BDS Mode'}</span>
-              {serverStatus.latencyMs !== null && (
-                <span style={{ fontWeight: 800, color: '#10b981' }}>⚡ {serverStatus.latencyMs}ms</span>
-              )}
-            </div>
-
-            {/* Check Engine Refresh Button */}
-            <button
-              type="button"
-              onClick={checkServerStatus}
-              disabled={serverStatus.loading}
-              className="btn btn-secondary btn-sm"
-              style={{ padding: '0.25rem 0.65rem', fontSize: '0.72rem', height: 28 }}
-              title="Re-test BDS connection & latency"
-            >
-              <RefreshCw size={11} className={serverStatus.loading ? 'animate-spin' : ''} style={{ marginRight: 4 }} />
-              {serverStatus.loading ? 'Testing...' : 'Check'}
-            </button>
+              {selectedCompany?.companyCode || selectedCompany?.code || 'COMP0002'}
+            </span>
           </div>
         </div>
 
-        {/* Main Header Content: Title on Left, Quick Command Actions on Right */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '1.25rem'
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-              <h1 style={{
-                margin: 0,
-                fontSize: '1.6rem',
-                fontWeight: 900,
-                color: 'var(--text-primary)',
-                letterSpacing: '-0.025em'
-              }}>
-                Busy On Web
-              </h1>
-              <span className="badge badge-purple" style={{ fontSize: '0.7rem', fontWeight: 800 }}>
-                BDS Voucher &amp; Master Studio
-              </span>
-              <span className="badge badge-green" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
-                Direct OLEDB Sync
-              </span>
-            </div>
-            <p style={{
-              margin: '0.35rem 0 0',
-              fontSize: '0.82rem',
-              color: 'var(--text-tertiary)',
-              maxWidth: 720,
-              lineHeight: 1.45
-            }}>
-              Direct bidirectional Master &amp; Voucher database sync &bull; Zero delay (&lt;350ms) &bull; Operates with or without Busy Desktop open
-            </p>
+        {/* Right: Engine Status Cluster & Refresh */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          {/* Direct BDS Engine Badge */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            padding: '0.2rem 0.55rem',
+            borderRadius: '999px',
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            background: 'rgba(16, 185, 129, 0.1)',
+            color: '#10b981',
+            border: '1px solid rgba(16, 185, 129, 0.3)'
+          }} title={`Direct BDS Engine: ${serverStatus.bdsPath || 'Direct Access via OLEDB'}`}>
+            <span style={{
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: '#10b981',
+              boxShadow: '0 0 6px #10b981',
+              display: 'inline-block'
+            }} />
+            <span>⚡ Direct BDS Engine: Active</span>
           </div>
 
-          {/* Quick Action Button Cluster */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {/* Search & Jump (Ctrl+K) */}
-            <button
-              type="button"
-              onClick={() => setShowCommandPalette(true)}
-              className="btn btn-secondary btn-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                background: 'var(--glass-bg-hover)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--text-primary)',
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.8rem',
-                fontWeight: 600
-              }}
-              title="Global Command Palette (Ctrl + K)"
-            >
-              <Search size={13} color="var(--accent-primary)" />
-              <span>Search &amp; Jump</span>
-              <kbd style={{
-                fontSize: '0.65rem',
-                padding: '0.1rem 0.35rem',
-                borderRadius: 4,
-                background: 'var(--bg-tertiary)',
-                color: 'var(--text-tertiary)',
-                fontFamily: 'monospace'
-              }}>
-                Ctrl+K
-              </kbd>
-            </button>
-
-            {/* Quick Add Party */}
-            <button
-              type="button"
-              onClick={() => setShowQuickPartyModal(true)}
-              className="btn btn-secondary btn-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                color: '#ec4899',
-                borderColor: 'rgba(236, 72, 153, 0.35)',
-                padding: '0.45rem 0.75rem',
-                fontSize: '0.8rem',
-                fontWeight: 700
-              }}
-              title="Create new Party master directly in Busy BDS"
-            >
-              <UserPlus size={13} />
-              <span>+ Party</span>
-            </button>
-
-            {/* Quick Add Item */}
-            <button
-              type="button"
-              onClick={() => setShowQuickItemModal(true)}
-              className="btn btn-secondary btn-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                color: '#14b8a6',
-                borderColor: 'rgba(20, 184, 166, 0.35)',
-                padding: '0.45rem 0.75rem',
-                fontSize: '0.8rem',
-                fontWeight: 700
-              }}
-              title="Create new Item master directly in Busy BDS"
-            >
-              <Plus size={13} />
-              <span>+ Item</span>
-            </button>
-
-            {/* Quick POS Button */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('POS')}
-              className={`btn btn-sm ${activeTab === 'POS' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.45rem 0.95rem',
-                fontSize: '0.82rem',
-                fontWeight: 700
-              }}
-            >
-              <Zap size={13} />
-              <span>Quick POS</span>
-            </button>
-
-            {/* Modify Voucher Button */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('VOUCHER_MODIFY')}
-              className={`btn btn-sm ${activeTab === 'VOUCHER_MODIFY' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.45rem 0.95rem',
-                fontSize: '0.82rem',
-                fontWeight: 700
-              }}
-            >
-              <Edit3 size={13} />
-              <span>Modify Voucher</span>
-            </button>
+          {/* Target Database File */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.3rem',
+            padding: '0.2rem 0.5rem',
+            borderRadius: 'var(--radius-md)',
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            fontFamily: 'monospace',
+            background: 'var(--bg-tertiary)',
+            color: 'var(--text-secondary)',
+            border: '1px solid var(--border-subtle)'
+          }} title={serverStatus.bdsPath || 'C:\\Busy Data\\db12026.bds'}>
+            <Database size={11} color="var(--accent-warning)" />
+            <span>{serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}</span>
           </div>
+
+          {/* Bridge Port 981 / Latency */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.3rem',
+            padding: '0.2rem 0.5rem',
+            borderRadius: 'var(--radius-md)',
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
+            color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
+            border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`
+          }}>
+            <span style={{
+              width: 5,
+              height: 5,
+              borderRadius: '50%',
+              background: serverStatus.online ? '#3b82f6' : '#64748b'
+            }} />
+            <span>{serverStatus.online ? `Desktop Bridge (Port ${serverStatus.port || 981})` : 'Standalone BDS'}</span>
+            {serverStatus.latencyMs !== null && (
+              <span style={{ fontWeight: 800, color: '#10b981' }}>⚡ {serverStatus.latencyMs}ms</span>
+            )}
+          </div>
+
+          {/* Check Engine Refresh Button */}
+          <button
+            type="button"
+            onClick={checkServerStatus}
+            disabled={serverStatus.loading}
+            className="btn btn-secondary btn-sm"
+            style={{ padding: '0.18rem 0.55rem', fontSize: '0.7rem', height: 26 }}
+            title="Re-test BDS connection & latency"
+          >
+            <RefreshCw size={11} className={serverStatus.loading ? 'animate-spin' : ''} style={{ marginRight: 3 }} />
+            {serverStatus.loading ? 'Testing...' : 'Check Engine'}
+          </button>
         </div>
       </div>
 
-      {/* ── 2. EXECUTIVE KPI COMMAND TILES ── */}
+      {/* ── 2. EXECUTIVE KPI TILES (COMPACT SINGLE ROW) ── */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: '1rem',
-        marginBottom: '1.25rem'
+        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+        gap: '0.55rem',
+        marginBottom: '0.85rem'
       }}>
         {/* KPI 1: Quick POS Counter */}
         <div
@@ -1204,47 +1035,27 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'POS' ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'POS' ? '0 4px 20px rgba(99, 102, 241, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid #8b5cf6',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'POS' ? '0 2px 10px rgba(139, 92, 246, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#8b5cf6' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(139, 92, 246, 0.12)',
-              color: '#8b5cf6',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Zap size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Zap size={13} color="#8b5cf6" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                POS Counter
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'POS' ? 'var(--accent-primary)' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Launch <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'POS' ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Quick POS Counter
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             Fast POS
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Barcode &bull; 80mm Slip &bull; Split Tender
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Barcode &bull; Cash &bull; Slip
           </div>
         </div>
 
@@ -1255,46 +1066,26 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'PARTY_MODIFY' ? '1.5px solid #3b82f6' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'PARTY_MODIFY' ? '0 4px 20px rgba(59, 130, 246, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid #3b82f6',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'PARTY_MODIFY' ? '0 2px 10px rgba(59, 130, 246, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#3b82f6' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(59, 130, 246, 0.12)',
-              color: '#3b82f6',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Users size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Users size={13} color="#3b82f6" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Parties
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'PARTY_MODIFY' ? '#3b82f6' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Manage <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'PARTY_MODIFY' ? '#3b82f6' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Party Masters
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             {loadingAccounts ? 'Loading...' : `${accounts.length.toLocaleString()} Parties`}
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {accountStats.totalDebtors || 0} Debtors &bull; {accountStats.totalCreditors || 0} Creditors
           </div>
         </div>
@@ -1306,47 +1097,27 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'MODIFY' ? '1.5px solid var(--accent-warning)' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'MODIFY' ? '0 4px 20px rgba(245, 158, 11, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid var(--accent-warning)',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'MODIFY' ? '0 2px 10px rgba(245, 158, 11, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--accent-warning)' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(245, 158, 11, 0.12)',
-              color: 'var(--accent-warning)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Package size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Package size={13} color="var(--accent-warning)" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Items
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'MODIFY' ? 'var(--accent-warning)' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Catalog <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'MODIFY' ? 'var(--accent-warning)' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Item Masters
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             {loadingItems ? 'Loading...' : `${items.length.toLocaleString()} Items`}
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {groups.length} Groups &bull; Batch &amp; Expiry Active
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {groups.length} Groups &bull; Batch Active
           </div>
         </div>
 
@@ -1357,47 +1128,27 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'CONTRA' ? '1.5px solid var(--accent-success)' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'CONTRA' ? '0 4px 20px rgba(16, 185, 129, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid var(--accent-success)',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'CONTRA' ? '0 2px 10px rgba(16, 185, 129, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--accent-success)' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(16, 185, 129, 0.12)',
-              color: 'var(--accent-success)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Wallet size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Wallet size={13} color="var(--accent-success)" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Cash Desk
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'CONTRA' ? 'var(--accent-success)' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Desk <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'CONTRA' ? 'var(--accent-success)' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Live Cash Desk
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             Cash Flow
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Contra (Vch 6) &bull; Drawer Audit
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Contra Vch 6 &bull; Drawer
           </div>
         </div>
 
@@ -1408,46 +1159,26 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'VOUCHER_MODIFY' ? '1.5px solid #0284c7' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'VOUCHER_MODIFY' ? '0 4px 20px rgba(2, 132, 199, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid #0284c7',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'VOUCHER_MODIFY' ? '0 2px 10px rgba(2, 132, 199, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#0284c7' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(2, 132, 199, 0.12)',
-              color: '#0284c7',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Edit3 size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Edit3 size={13} color="#0284c7" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Voucher Studio
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'VOUCHER_MODIFY' ? '#0284c7' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Studio <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'VOUCHER_MODIFY' ? '#0284c7' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Voucher Studio
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             Modify Bills
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             Direct BDS Voucher Editor
           </div>
         </div>
@@ -1459,46 +1190,26 @@ export default function BusyOnWeb() {
             cursor: 'pointer',
             background: 'var(--bg-secondary)',
             border: activeTab === 'REGISTER' ? '1.5px solid #6366f1' : '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '1.1rem 1.25rem',
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: activeTab === 'REGISTER' ? '0 4px 20px rgba(99, 102, 241, 0.18)' : 'var(--shadow-sm)',
-            transition: 'all 0.2s ease'
+            borderLeft: '3px solid #6366f1',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.5rem 0.65rem',
+            boxShadow: activeTab === 'REGISTER' ? '0 2px 10px rgba(99, 102, 241, 0.2)' : 'var(--shadow-sm)',
+            transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#6366f1' }} />
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(99, 102, 241, 0.12)',
-              color: '#6366f1',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <ClipboardList size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <ClipboardList size={13} color="#6366f1" />
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Register
+              </span>
             </div>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              color: activeTab === 'REGISTER' ? '#6366f1' : 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2
-            }}>
-              Register <ArrowRight size={11} />
-            </span>
+            <ArrowRight size={10} color={activeTab === 'REGISTER' ? '#6366f1' : 'var(--text-tertiary)'} />
           </div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Vouchers Register
-          </div>
-          <div style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--text-primary)', margin: '0.2rem 0 0.35rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
             Live Register
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             Audit Trail &bull; Recent Vouchers
           </div>
         </div>
