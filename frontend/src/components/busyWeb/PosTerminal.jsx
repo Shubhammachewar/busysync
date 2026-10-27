@@ -9,6 +9,7 @@ import {
   Edit2, Eye, ShieldCheck, Percent, Receipt, Scale, Monitor,
   Repeat, ArrowDownLeft, Wallet, Building2, IndianRupee, UserPlus
 } from 'lucide-react';
+import PartyLedgerPeekModal from './PartyLedgerPeekModal';
 
 export default function PosTerminal({ 
   accounts = [], 
@@ -116,6 +117,7 @@ export default function PosTerminal({
   const [processing, setProcessing] = useState(false);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showPartyLedgerModal, setShowPartyLedgerModal] = useState(false);
 
   // ── 11. CONTINUOUS BARCODE SCANNING & DIGITAL WEIGHING SCALE ──
   const [continuousScanMode, setContinuousScanMode] = useState(true);
@@ -2018,6 +2020,27 @@ export default function PosTerminal({
                 }}
               />
             </div>
+            {selectedParty?.masterCode && (
+              <button
+                type="button"
+                onClick={() => setShowPartyLedgerModal(true)}
+                className="btn btn-secondary btn-sm"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: '0.74rem',
+                  padding: '0.4rem 0.65rem',
+                  color: '#818cf8',
+                  borderColor: 'rgba(99, 102, 241, 0.4)',
+                  whiteSpace: 'nowrap'
+                }}
+                title="View customer ledger balance & recent transactions"
+              >
+                <Eye size={12} />
+                <span>Ledger</span>
+              </button>
+            )}
           </div>
 
         </div>
@@ -3507,6 +3530,16 @@ export default function PosTerminal({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── LIVE CUSTOMER LEDGER PEEK MODAL ── */}
+      {selectedParty && (
+        <PartyLedgerPeekModal
+          isOpen={showPartyLedgerModal}
+          partyCode={selectedParty.masterCode}
+          partyName={selectedParty.name}
+          onClose={() => setShowPartyLedgerModal(false)}
+        />
       )}
 
     </div>

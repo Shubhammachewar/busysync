@@ -8,7 +8,7 @@ import {
   ExternalLink, Info, Filter, Plus, ChevronRight, Hash, Box,
   Users, UserPlus, Phone, MapPin, Building2, CreditCard, Shield, AlertTriangle,
   TrendingUp, ShoppingCart, Receipt as ReceiptIcon, ClipboardList,
-  FileText, Truck, ArrowLeftRight, Wallet, Database, Sparkles, ChevronDown
+  FileText, Truck, ArrowLeftRight, Wallet, Database, Sparkles, ChevronDown, Eye
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
@@ -24,6 +24,8 @@ import ContraCashFlowEntry from '../components/busyWeb/ContraCashFlowEntry';
 import PurchaseReturnEntry from '../components/busyWeb/PurchaseReturnEntry';
 import SupplierPaymentExpenseEntry from '../components/busyWeb/SupplierPaymentExpenseEntry';
 import UniversalVoucherModifier from '../components/busyWeb/UniversalVoucherModifier';
+import GlobalCommandPalette from '../components/busyWeb/GlobalCommandPalette';
+import PartyLedgerPeekModal from '../components/busyWeb/PartyLedgerPeekModal';
 
 export default function BusyOnWeb() {
   const { selectedCompany } = useAuth();
@@ -227,6 +229,8 @@ export default function BusyOnWeb() {
   const [activeTab, setActiveTabState] = useState(initialTab);
   const [activeCategory, setActiveCategory] = useState(() => getCategoryForTab(initialTab));
   const [modifyTargetVoucher, setModifyTargetVoucher] = useState(null);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [ledgerPeekTarget, setLedgerPeekTarget] = useState({ isOpen: false, partyCode: null, partyName: null });
 
   const setActiveTab = (tabId) => {
     setActiveTabState(tabId);
@@ -236,6 +240,59 @@ export default function BusyOnWeb() {
     if (tabId === 'PARTY_MODIFY' && typeof fetchAccounts === 'function') fetchAccounts();
     if (tabId === 'AUDIT' && typeof fetchAuditLogs === 'function') fetchAuditLogs();
   };
+
+  const handleOpenPartyModifyFromSearch = (code) => {
+    setActiveTab('PARTY_MODIFY');
+    const matched = accounts.find(a => String(a.masterCode) === String(code) || String(a.id) === String(code));
+    if (matched) selectAccountForEdit(matched);
+  };
+
+  const handleOpenItemModifyFromSearch = (code) => {
+    setActiveTab('MODIFY');
+    const matched = items.find(i => String(i.itemCode) === String(code) || String(i.id) === String(code));
+    if (matched) selectItemForEdit(matched);
+  };
+
+  const handleOpenVoucherModifyFromSearch = (vchNoOrCode) => {
+    setModifyTargetVoucher(vchNoOrCode);
+    setActiveTab('VOUCHER_MODIFY');
+  };
+
+  const handleOpenLedgerPeek = (partyCode, partyName) => {
+    setLedgerPeekTarget({ isOpen: true, partyCode, partyName });
+  };
+
+  // Global Keyboard Shortcuts (Ctrl+K, F2, F4, F7, F9)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName);
+      
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette(prev => !prev);
+        return;
+      }
+
+      if (!isInput) {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          setActiveTab('POS');
+        } else if (e.key === 'F4') {
+          e.preventDefault();
+          setActiveTab('CONTRA');
+        } else if (e.key === 'F7') {
+          e.preventDefault();
+          setActiveTab('VOUCHER_MODIFY');
+        } else if (e.key === 'F9') {
+          e.preventDefault();
+          setActiveTab('REGISTER');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Sync state if URL search param changes (e.g. user clicked sidebar submodule link or back button)
   useEffect(() => {
@@ -907,6 +964,27 @@ export default function BusyOnWeb() {
         <div className="page-header-right">
           <button
             type="button"
+            onClick={() => setShowCommandPalette(true)}
+            className="btn btn-secondary btn-sm"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              border: '1px solid rgba(99, 102, 241, 0.4)',
+              background: 'rgba(99, 102, 241, 0.1)',
+              color: 'var(--text-primary)'
+            }}
+            title="Global Command Palette (Ctrl + K)"
+          >
+            <Search size={13} color="var(--accent-primary)" />
+            <span>Search &amp; Jump</span>
+            <kbd style={{ fontSize: '0.65rem', padding: '0.1rem 0.35rem', borderRadius: 4, background: 'rgba(255,255,255,0.08)', color: 'var(--text-tertiary)' }}>
+              Ctrl+K
+            </kbd>
+          </button>
+
+          <button
+            type="button"
             onClick={checkServerStatus}
             disabled={serverStatus.loading}
             className="btn btn-secondary btn-sm"
@@ -1432,6 +1510,14 @@ export default function BusyOnWeb() {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLedgerPeek(selectedAccount.masterCode, selectedAccount.name)}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.78rem', padding: '0.45rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#818cf8', borderColor: 'rgba(99, 102, 241, 0.4)' }}
+                  >
+                    <Eye size={13} /> View Ledger
+                  </button>
                   <button
                     type="button"
                     onClick={() => selectAccountForEdit(selectedAccount)}
@@ -3512,6 +3598,127 @@ export default function BusyOnWeb() {
           </div>
         </div>
       )}
+
+      {/* ── STICKY SYSTEM STATUS & SHORTCUT BAR ── */}
+      <div style={{
+        position: 'sticky',
+        bottom: 0,
+        zIndex: 50,
+        margin: '2rem -1.5rem -1.5rem',
+        padding: '0.65rem 1.5rem',
+        background: 'var(--bg-secondary, #0f172a)',
+        borderTop: '1px solid var(--border-subtle, #334155)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.75rem',
+        boxShadow: '0 -4px 15px rgba(0, 0, 0, 0.25)',
+        fontSize: '0.76rem'
+      }}>
+        {/* Left: Engine Health */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontWeight: 700,
+            color: serverStatus.online ? '#34d399' : '#f87171'
+          }}>
+            <span style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: serverStatus.online ? '#10b981' : '#ef4444',
+              boxShadow: serverStatus.online ? '0 0 8px #10b981' : 'none'
+            }} />
+            {serverStatus.online ? 'BDS Engine Active' : 'Offline'}
+          </span>
+          <span style={{ color: 'var(--text-tertiary)' }}>&bull;</span>
+          <span style={{ color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
+            {serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}
+          </span>
+          {serverStatus.latencyMs && (
+            <span className="badge badge-success" style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem' }}>
+              {serverStatus.latencyMs}ms
+            </span>
+          )}
+        </div>
+
+        {/* Center: Interactive Shortcut Pills */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            className="duration-pill-btn"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: 4 }}
+          >
+            <Search size={11} color="var(--accent-primary)" />
+            <span>Search (Ctrl+K)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('POS')}
+            className={`duration-pill-btn ${activeTab === 'POS' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F2 POS
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('CONTRA')}
+            className={`duration-pill-btn ${activeTab === 'CONTRA' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F4 Cash Flow
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('VOUCHER_MODIFY')}
+            className={`duration-pill-btn ${activeTab === 'VOUCHER_MODIFY' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F7 Modify
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('REGISTER')}
+            className={`duration-pill-btn ${activeTab === 'REGISTER' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F9 Register
+          </button>
+        </div>
+
+        {/* Right: Master Counts & Synchronized Time */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text-tertiary)' }}>
+          <span>
+            👥 <strong>{accounts.length}</strong> Parties &bull; 📦 <strong>{items.length}</strong> Items
+          </span>
+          <span>&bull;</span>
+          <span>{serverStatus.checkedAt ? `Sync: ${serverStatus.checkedAt}` : 'Live'}</span>
+        </div>
+      </div>
+
+      {/* ── GLOBAL COMMAND PALETTE MODAL ── */}
+      <GlobalCommandPalette
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onSelectTab={(tabId) => setActiveTab(tabId)}
+        onOpenModifyParty={handleOpenPartyModifyFromSearch}
+        onOpenModifyItem={handleOpenItemModifyFromSearch}
+        onOpenModifyVoucher={handleOpenVoucherModifyFromSearch}
+        onOpenLedgerPeek={handleOpenLedgerPeek}
+      />
+
+      {/* ── LIVE PARTY LEDGER PEEK MODAL ── */}
+      <PartyLedgerPeekModal
+        isOpen={ledgerPeekTarget.isOpen}
+        partyCode={ledgerPeekTarget.partyCode}
+        partyName={ledgerPeekTarget.partyName}
+        onClose={() => setLedgerPeekTarget({ isOpen: false, partyCode: null, partyName: null })}
+        onOpenModifyParty={handleOpenPartyModifyFromSearch}
+      />
 
     </div>
   );

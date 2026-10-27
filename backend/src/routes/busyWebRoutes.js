@@ -975,6 +975,135 @@ router.get('/accounts', async (req, res) => {
 });
 
 /**
+ * 7A. GET /api/busy-web/account/:code/ledger-peek
+ * Live party ledger summary (balance, debit, credit, recent entries) for Quick Peek Modal
+ */
+router.get('/account/:code/ledger-peek', async (req, res) => {
+  try {
+    const { code } = req.params;
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
+    const ledgerDashboardService = require('../services/ledgerDashboardService');
+    const ledger = await ledgerDashboardService.fetchPartyLedgerData({
+      accountCode: code,
+      financialYearId: resolved.financialYearId
+    });
+
+    const entries = Array.isArray(ledger?.ledger) ? ledger.ledger : (Array.isArray(ledger?.ledgerEntries) ? ledger.ledgerEntries : []);
+    const recentEntries = entries.slice(-25).reverse();
+
+    return res.json({
+      success: true,
+      partyName: ledger.partyName,
+      mobileNo: ledger.mobileNo,
+      address: ledger.address,
+      gstNo: ledger.gstNo,
+      panNo: ledger.panNo,
+      parentGroup: ledger.parentGroup,
+      accountCode: ledger.accountCode,
+      creditLimit: ledger.creditLimit,
+      creditDays: ledger.creditDays,
+      openingBalance: ledger.openingBalance || 0,
+      totalDebit: ledger.totalDebit || 0,
+      totalCredit: ledger.totalCredit || 0,
+      closingBalance: ledger.closingBalance || ledger.currentBalance || 0,
+      entries: recentEntries
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error fetching party ledger peek:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 7C. GET /api/busy-web/global-search
+ * High-speed multi-domain search across Parties, Items, and Vouchers for Ctrl+K Command Palette
+ */
+router.get('/global-search', async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    if (!q) {
+      return res.json({ success: true, parties: [], items: [], vouchers: [] });
+    }
+
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
+    const companyId = resolved.companyId;
+
+    const [parties, items, vouchers] = await Promise.all([
+      prisma.account.findMany({
+        where: {
+          ...(companyId ? { companyId } : {}),
+          OR: [
+            { name: { contains: q } },
+            { mobileNo: { contains: q } },
+            { gstNo: { contains: q } },
+            { masterCode: { contains: q } }
+          ]
+        },
+        take: 8,
+        select: {
+          id: true,
+          masterCode: true,
+          name: true,
+          parentGrp: true,
+          mobileNo: true,
+          gstNo: true,
+          openingBal: true
+        }
+      }).catch(() => []),
+      prisma.item.findMany({
+        where: {
+          ...(companyId ? { companyId } : {}),
+          OR: [
+            { name: { contains: q } },
+            { itemCode: { contains: q } }
+          ]
+        },
+        take: 8,
+        select: {
+          id: true,
+          itemCode: true,
+          name: true,
+          parentGrp: true,
+          salePrice: true,
+          mrp: true,
+          mainUnit: true
+        }
+      }).catch(() => []),
+      prisma.voucher.findMany({
+        where: {
+          ...(companyId ? { financialYear: { companyId } } : {}),
+          OR: [
+            { vchNo: { contains: q } },
+            { partyName: { contains: q } }
+          ]
+        },
+        take: 8,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          vchNo: true,
+          type: true,
+          date: true,
+          partyName: true,
+          totalAmt: true
+        }
+      }).catch(() => [])
+    ]);
+
+    return res.json({
+      success: true,
+      query: q,
+      parties,
+      items,
+      vouchers
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error in global search:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * 7B. POST /api/busy-web/accounts/link-pricelist
  * Link specific accounts or account groups to a chosen price list (STANDARD, WHOLESALE, RETAIL, MRP)
  */

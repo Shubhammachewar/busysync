@@ -2,8 +2,9 @@ import React, { useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { 
   FileText, Plus, Trash2, CheckCircle2, User, Phone, 
-  Calendar, Check, ChevronDown, Package, DollarSign, Tag
+  Calendar, Check, ChevronDown, Package, DollarSign, Tag, Eye
 } from 'lucide-react';
+import PartyLedgerPeekModal from './PartyLedgerPeekModal';
 
 export default function SalesBillEntry({ 
   accounts = [], 
@@ -13,6 +14,7 @@ export default function SalesBillEntry({
   onPreviewXml 
 }) {
   const [selectedParty, setSelectedParty] = useState(null);
+  const [showPartyLedgerModal, setShowPartyLedgerModal] = useState(false);
   const [partySearch, setPartySearch] = useState('');
   const [showPartyDropdown, setShowPartyDropdown] = useState(false);
 
@@ -380,9 +382,29 @@ export default function SalesBillEntry({
                 
                 {/* Searchable Customer Picker */}
                 <div style={{ position: 'relative' }}>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                    Customer / Buyer Name *
-                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                    <label style={{ margin: 0, fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Customer / Buyer Name *
+                    </label>
+                    {selectedParty?.masterCode && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPartyLedgerModal(true)}
+                        className="btn btn-secondary btn-sm"
+                        style={{
+                          fontSize: '0.7rem',
+                          padding: '0.15rem 0.45rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          color: '#818cf8',
+                          borderColor: 'rgba(99, 102, 241, 0.4)'
+                        }}
+                      >
+                        <Eye size={11} /> Peek Ledger
+                      </button>
+                    )}
+                  </div>
                   <div style={{ position: 'relative' }}>
                     <input
                       type="text"
@@ -822,6 +844,16 @@ export default function SalesBillEntry({
         </div>
 
       </form>
+
+      {/* ── LIVE CUSTOMER LEDGER PEEK MODAL ── */}
+      {selectedParty && (
+        <PartyLedgerPeekModal
+          isOpen={showPartyLedgerModal}
+          partyCode={selectedParty.masterCode}
+          partyName={selectedParty.name}
+          onClose={() => setShowPartyLedgerModal(false)}
+        />
+      )}
 
     </div>
   );

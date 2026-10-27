@@ -4,8 +4,9 @@ import {
   Building2, Wallet, ArrowDownRight, ArrowUpRight, CheckCircle2, 
   Calendar, DollarSign, FileText, Printer, Check, RefreshCw, 
   Coffee, Zap, Truck, Users, Home, BookOpen, Wrench, Globe,
-  Shield, CreditCard, ChevronRight, Hash, Tag
+  Shield, CreditCard, ChevronRight, Hash, Tag, Eye
 } from 'lucide-react';
+import PartyLedgerPeekModal from './PartyLedgerPeekModal';
 
 const EXPENSE_PRESETS = [
   { label: 'Tea & Snacks', icon: <Coffee size={14} />, searchKey: 'Customer Entertainment', defaultNarration: 'Daily staff & guest tea snacks' },
@@ -43,6 +44,7 @@ export default function SupplierPaymentExpenseEntry({
   const [supplierRefNo, setSupplierRefNo] = useState('');
   const [supplierDate, setSupplierDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [supplierNarration, setSupplierNarration] = useState('');
+  const [showVendorLedgerModal, setShowVendorLedgerModal] = useState(false);
 
   // Form State: Shop Expense
   const [selectedExpenseAccount, setSelectedExpenseAccount] = useState('');
@@ -527,6 +529,27 @@ export default function SupplierPaymentExpenseEntry({
                       Pay Full
                     </button>
                   )}
+                  {selectedSupplier.masterCode && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVendorLedgerModal(true)}
+                      style={{
+                        background: 'rgba(99, 102, 241, 0.15)',
+                        border: '1px solid rgba(99, 102, 241, 0.35)',
+                        color: '#818cf8',
+                        padding: '0.1rem 0.45rem',
+                        borderRadius: 4,
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3
+                      }}
+                    >
+                      <Eye size={10} /> View Ledger
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -856,6 +879,16 @@ export default function SupplierPaymentExpenseEntry({
             </button>
           </div>
         </div>
+      )}
+
+      {/* ── LIVE VENDOR LEDGER PEEK MODAL ── */}
+      {selectedSupplier && (
+        <PartyLedgerPeekModal
+          isOpen={showVendorLedgerModal}
+          partyCode={selectedSupplier.masterCode || selectedSupplier.code}
+          partyName={selectedSupplier.name}
+          onClose={() => setShowVendorLedgerModal(false)}
+        />
       )}
 
     </div>
