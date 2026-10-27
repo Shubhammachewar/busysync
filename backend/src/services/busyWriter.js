@@ -2290,6 +2290,13 @@ class BusyWriterService {
         const batchNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
         if (batchNo) {
           const batchNoPadded = batchNo.padStart(25, ' ');
+          let dueDateStr = '#2099-12-31#';
+          if (it.expiryDate) {
+            const expObj = new Date(it.expiryDate);
+            if (!isNaN(expObj.getTime())) {
+              dueDateStr = `#${expObj.getFullYear()}-${String(expObj.getMonth() + 1).padStart(2, '0')}-${String(expObj.getDate()).padStart(2, '0')}#`;
+            }
+          }
           const insertTran3Sql = `
             INSERT INTO Tran3 (
               [RefCode], [RecType], [Method], [VchCode], [VchType],
@@ -2301,7 +2308,7 @@ class BusyWriterService {
               [NewRefVchType], [NewRefVchCode], [ShortNar]
             ) VALUES (
               0, 2, 0, ${nextVchCode}, 4,
-              ${itemCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+              ${itemCode}, ${mcCode}, 0, 1, ${dStr}, ${dueDateStr},
               '${batchNoPadded}', 2, 0, 0,
               -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
               ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
@@ -2637,14 +2644,25 @@ class BusyWriterService {
     // Batch load all Tran3 batches for this voucher
     const batchRows = await this.reader.queryMdb(
       bdsPath,
-      `SELECT MasterCode1, [No], ShortNar FROM Tran3 WHERE VchCode = ${targetCode}`,
+      `SELECT MasterCode1, [No], ShortNar, DueDate, MfgDate FROM Tran3 WHERE VchCode = ${targetCode} AND RecType = 2`,
       this.password,
       true
     ).catch(() => []);
     const itemBatchMap = {};
     for (const br of batchRows) {
       if (br.MasterCode1) {
-        itemBatchMap[br.MasterCode1] = (br.No ? br.No.toString().trim() : (br.ShortNar ? br.ShortNar.toString().trim() : ''));
+        const bNo = (br.No ? br.No.toString().trim() : (br.ShortNar ? br.ShortNar.toString().trim() : ''));
+        let expStr = '';
+        if (br.DueDate) {
+          const d = new Date(br.DueDate);
+          if (!isNaN(d.getTime()) && d.getFullYear() > 1900) {
+            expStr = d.toISOString().slice(0, 10);
+          }
+        }
+        itemBatchMap[br.MasterCode1] = {
+          batchNo: bNo,
+          expiryDate: expStr
+        };
       }
     }
 
@@ -2653,6 +2671,7 @@ class BusyWriterService {
       const qty = Math.abs(parseFloat(it.Value1) || 1);
       const price = parseFloat(it.D2) || 0;
       const amount = parseFloat(it.D5) || (qty * price);
+      const bInfo = itemBatchMap[iCode] || {};
       return {
         srNo: it.SrNo,
         itemCode: iCode,
@@ -2660,7 +2679,8 @@ class BusyWriterService {
         qty,
         price,
         amount,
-        batchNo: itemBatchMap[iCode] || ''
+        batchNo: bInfo.batchNo || '',
+        expiryDate: bInfo.expiryDate || ''
       };
     });
 
@@ -2854,6 +2874,13 @@ class BusyWriterService {
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
             const bNoPadded = bNo.padStart(25, ' ');
+            let dueDateStr = '#2099-12-31#';
+            if (it.expiryDate) {
+              const expObj = new Date(it.expiryDate);
+              if (!isNaN(expObj.getTime())) {
+                dueDateStr = `#${expObj.getFullYear()}-${String(expObj.getMonth() + 1).padStart(2, '0')}-${String(expObj.getDate()).padStart(2, '0')}#`;
+              }
+            }
             batchSqls.push(`
               INSERT INTO Tran3 (
                 [RefCode], [RecType], [Method], [VchCode], [VchType],
@@ -2865,7 +2892,7 @@ class BusyWriterService {
                 [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
                 0, 2, 0, ${targetCode}, 9,
-                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, ${dueDateStr},
                 '${bNoPadded}', 2, 0, 0,
                 -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
                 ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
@@ -2921,6 +2948,13 @@ class BusyWriterService {
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
             const bNoPadded = bNo.padStart(25, ' ');
+            let dueDateStr = '#2099-12-31#';
+            if (it.expiryDate) {
+              const expObj = new Date(it.expiryDate);
+              if (!isNaN(expObj.getTime())) {
+                dueDateStr = `#${expObj.getFullYear()}-${String(expObj.getMonth() + 1).padStart(2, '0')}-${String(expObj.getDate()).padStart(2, '0')}#`;
+              }
+            }
             batchSqls.push(`
               INSERT INTO Tran3 (
                 [RefCode], [RecType], [Method], [VchCode], [VchType],
@@ -2932,7 +2966,7 @@ class BusyWriterService {
                 [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
                 0, 2, 0, ${targetCode}, 10,
-                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, ${dueDateStr},
                 '${bNoPadded}', 1, 0, 0,
                 ${qty}, ${qty}, ${rate}, ${rate}, 0, 0,
                 ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
@@ -2988,6 +3022,13 @@ class BusyWriterService {
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
             const bNoPadded = bNo.padStart(25, ' ');
+            let dueDateStr = '#2099-12-31#';
+            if (it.expiryDate) {
+              const expObj = new Date(it.expiryDate);
+              if (!isNaN(expObj.getTime())) {
+                dueDateStr = `#${expObj.getFullYear()}-${String(expObj.getMonth() + 1).padStart(2, '0')}-${String(expObj.getDate()).padStart(2, '0')}#`;
+              }
+            }
             batchSqls.push(`
               INSERT INTO Tran3 (
                 [RefCode], [RecType], [Method], [VchCode], [VchType],
@@ -2999,7 +3040,7 @@ class BusyWriterService {
                 [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
                 0, 2, 0, ${targetCode}, 3,
-                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, ${dueDateStr},
                 '${bNoPadded}', 1, 0, 0,
                 ${qty}, ${qty}, ${rate}, ${rate}, 0, 0,
                 ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
@@ -3055,6 +3096,13 @@ class BusyWriterService {
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
             const bNoPadded = bNo.padStart(25, ' ');
+            let dueDateStr = '#2099-12-31#';
+            if (it.expiryDate) {
+              const expObj = new Date(it.expiryDate);
+              if (!isNaN(expObj.getTime())) {
+                dueDateStr = `#${expObj.getFullYear()}-${String(expObj.getMonth() + 1).padStart(2, '0')}-${String(expObj.getDate()).padStart(2, '0')}#`;
+              }
+            }
             batchSqls.push(`
               INSERT INTO Tran3 (
                 [RefCode], [RecType], [Method], [VchCode], [VchType],
@@ -3066,7 +3114,7 @@ class BusyWriterService {
                 [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
                 0, 2, 0, ${targetCode}, 4,
-                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, ${dueDateStr},
                 '${bNoPadded}', 2, 0, 0,
                 -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
                 ${i + 1}, #1899-12-30#, 0, 0, 0, 0,

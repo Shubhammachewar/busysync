@@ -88,7 +88,8 @@ export default function PurchaseReturnEntry({
           qty: parseFloat(it.qty) || 1,
           price: parseFloat(it.price) || 0,
           amount: parseFloat(it.amount) || ((parseFloat(it.qty) || 1) * (parseFloat(it.price) || 0)),
-          batchNo: it.batchNo || ''
+          batchNo: it.batchNo || '',
+          expiryDate: it.expiryDate || ''
         })));
         toast.success(`Purchase Invoice #${v.vchNo} loaded with ${v.items.length} line items`);
       } else {
@@ -114,7 +115,8 @@ export default function PurchaseReturnEntry({
         qty: 1,
         price: 0,
         amount: 0,
-        batchNo: ''
+        batchNo: '',
+        expiryDate: ''
       }
     ]);
   };
@@ -131,7 +133,10 @@ export default function PurchaseReturnEntry({
           item.name = found.name;
           item.price = parseFloat(found.purchasePrice) || parseFloat(found.salePrice) || 0;
           if (found.batches && found.batches.length > 0) {
-            item.batchNo = found.batches[0].batchNumber || '';
+            item.batchNo = found.batches[0].batchNumber || found.batches[0].batchNo || '';
+            item.expiryDate = found.batches[0].expiryDate ? found.batches[0].expiryDate.split('T')[0] : '';
+          } else if (found.expiryDate) {
+            item.expiryDate = found.expiryDate.split('T')[0];
           }
         }
       }
@@ -199,7 +204,8 @@ export default function PurchaseReturnEntry({
           qty: parseFloat(it.qty) || 1,
           price: parseFloat(it.price) || 0,
           amount: parseFloat(it.amount) || 0,
-          batchNo: it.batchNo || ''
+          batchNo: it.batchNo || '',
+          expiryDate: it.expiryDate || ''
         })),
         totalAmt: totalReturnAmount,
         narration: narration.trim(),
@@ -597,7 +603,8 @@ export default function PurchaseReturnEntry({
                 <tr style={{ borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-tertiary)' }}>
                   <th style={{ padding: '0.5rem 0.75rem', width: 40 }}>#</th>
                   <th style={{ padding: '0.5rem 0.75rem' }}>Item Description</th>
-                  <th style={{ padding: '0.5rem 0.75rem', width: 140 }}>Batch #</th>
+                  <th style={{ padding: '0.5rem 0.75rem', width: 130 }}>Batch #</th>
+                  <th style={{ padding: '0.5rem 0.75rem', width: 130 }}>Expiry Date</th>
                   <th style={{ padding: '0.5rem 0.75rem', width: 100, textAlign: 'right' }}>Return Qty</th>
                   <th style={{ padding: '0.5rem 0.75rem', width: 110, textAlign: 'right' }}>Purchase Rate (₹)</th>
                   <th style={{ padding: '0.5rem 0.75rem', width: 120, textAlign: 'right' }}>Amount (₹)</th>
@@ -628,6 +635,16 @@ export default function PurchaseReturnEntry({
                         placeholder="Batch / Lot #"
                         className="input"
                         style={{ width: '100%', fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+                      />
+                    </td>
+
+                    <td style={{ padding: '0.65rem 0.75rem' }}>
+                      <input
+                        type="date"
+                        value={it.expiryDate || ''}
+                        onChange={(e) => handleUpdateItem(idx, 'expiryDate', e.target.value)}
+                        className="input"
+                        style={{ width: '100%', fontSize: '0.8rem', padding: '0.35rem 0.5rem', fontFamily: 'monospace' }}
                       />
                     </td>
 

@@ -2924,6 +2924,79 @@ export default function BusyOnWeb() {
                   </div>
                 </div>
 
+                {/* 5. Active Batches & Expiry (BDS Tran3 Tracking) */}
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                    <h4 style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Tag size={13} color="#f59e0b" />
+                      5. Active Batches &amp; Expiry Dates ({selectedItem.batches?.length || 0})
+                    </h4>
+                    <span className="badge badge-info" style={{ fontSize: '0.68rem' }}>
+                      BDS Tran3 Batch Tracking Active
+                    </span>
+                  </div>
+
+                  {Array.isArray(selectedItem.batches) && selectedItem.batches.length > 0 ? (
+                    <div style={{ overflowX: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                        <thead>
+                          <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-tertiary)' }}>
+                            <th style={{ padding: '0.45rem 0.65rem' }}>Batch Number</th>
+                            <th style={{ padding: '0.45rem 0.65rem' }}>Expiry Date</th>
+                            <th style={{ padding: '0.45rem 0.65rem', textAlign: 'right' }}>Closing Stock</th>
+                            <th style={{ padding: '0.45rem 0.65rem', textAlign: 'center' }}>Health Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedItem.batches.map((b, bIdx) => {
+                            const bNum = b.batchNumber || b.batchNo;
+                            const isExpired = b.expiryDate && new Date(b.expiryDate) < new Date();
+                            const isNearExpiry = b.expiryDate && !isExpired && new Date(b.expiryDate) < new Date(Date.now() + 90 * 86400000);
+
+                            return (
+                              <tr key={b.id || bIdx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                                <td style={{ padding: '0.45rem 0.65rem', fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                  {bNum}
+                                </td>
+                                <td style={{ padding: '0.45rem 0.65rem', color: 'var(--text-secondary)' }}>
+                                  {b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN') : 'No Expiry Set'}
+                                </td>
+                                <td style={{ padding: '0.45rem 0.65rem', textAlign: 'right', fontWeight: 700, color: parseFloat(b.closingStock) > 0 ? 'var(--accent-success)' : 'var(--text-tertiary)' }}>
+                                  {b.closingStock || 0} {selectedItem.unit || 'PCS'}
+                                </td>
+                                <td style={{ padding: '0.45rem 0.65rem', textAlign: 'center' }}>
+                                  {isExpired ? (
+                                    <span className="badge badge-danger" style={{ fontSize: '0.66rem' }}>⚠️ Expired</span>
+                                  ) : isNearExpiry ? (
+                                    <span className="badge badge-warning" style={{ fontSize: '0.66rem' }}>⏰ Expiring Soon</span>
+                                  ) : (
+                                    <span className="badge badge-success" style={{ fontSize: '0.66rem' }}>✓ Fresh / Valid</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div style={{
+                      padding: '0.85rem',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'rgba(255,255,255,0.02)',
+                      border: '1px dashed var(--border-subtle)',
+                      fontSize: '0.78rem',
+                      color: 'var(--text-tertiary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem'
+                    }}>
+                      <Tag size={14} />
+                      <span>No batch records currently registered. Items inwarded via Purchase Bill will automatically populate here with their Batch # and Expiry Date.</span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Submit Action Button */}
                 <div style={{
                   display: 'flex',

@@ -2101,11 +2101,23 @@ export default function PosTerminal({
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: 3, fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: 3, fontSize: '0.7rem', color: 'var(--text-tertiary)', flexWrap: 'wrap' }}>
                       <span>₹{line.price} /{line.unit}</span>
                       {line.batchNumber && (
                         <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>
                           📦 B: {line.batchNumber}
+                        </span>
+                      )}
+                      {line.expiryDate && (
+                        <span style={{ 
+                          fontSize: '0.68rem', 
+                          fontWeight: 600,
+                          padding: '0.1rem 0.35rem',
+                          borderRadius: 3,
+                          background: new Date(line.expiryDate) < new Date() ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                          color: new Date(line.expiryDate) < new Date() ? '#ef4444' : '#10b981'
+                        }}>
+                          Exp: {new Date(line.expiryDate).toLocaleDateString('en-IN')}
                         </span>
                       )}
                     </div>
@@ -2830,6 +2842,8 @@ export default function PosTerminal({
                 {batchModalItem.batches.map(b => {
                   const stockNum = parseFloat(b.closingStock) || 0;
                   const expDate = b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN') : 'No Expiry';
+                  const isExp = b.expiryDate && new Date(b.expiryDate) < new Date();
+                  const isNearExp = b.expiryDate && !isExp && (new Date(b.expiryDate) - new Date()) / (1000 * 60 * 60 * 24) < 60;
 
                   return (
                     <div
@@ -2853,11 +2867,21 @@ export default function PosTerminal({
                       onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border-subtle)'; e.currentTarget.style.background = 'var(--bg-secondary)'; }}
                     >
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                          Batch: {b.batchNumber}
+                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span>Batch: {b.batchNumber}</span>
+                          {isExp && (
+                            <span style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem', borderRadius: 3, background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', fontWeight: 800 }}>
+                              ⚠️ EXPIRED
+                            </span>
+                          )}
+                          {isNearExp && (
+                            <span style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem', borderRadius: 3, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontWeight: 800 }}>
+                              ⏰ EXPIRING SOON
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-                          Expiry: <strong style={{ color: '#f59e0b' }}>{expDate}</strong>
+                          Expiry: <strong style={{ color: isExp ? '#ef4444' : isNearExp ? '#f59e0b' : '#10b981' }}>{expDate}</strong>
                         </div>
                       </div>
 
@@ -3450,7 +3474,7 @@ export default function PosTerminal({
                         {it.name}
                         {it.batchNumber && (
                           <div style={{ fontSize: '0.65rem', color: '#6b7280' }}>
-                            B: {it.batchNumber}
+                            B: {it.batchNumber}{it.expiryDate ? ` | Exp: ${new Date(it.expiryDate).toLocaleDateString('en-IN')}` : ''}
                           </div>
                         )}
                       </td>

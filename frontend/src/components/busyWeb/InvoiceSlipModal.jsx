@@ -70,9 +70,11 @@ export default function InvoiceSlipModal({
     const formattedNumber = cleanMob.length === 10 ? `91${cleanMob}` : cleanMob;
     
     // Construct item summary
-    let itemsText = items.map((it, idx) => 
-      `${idx + 1}. ${it.name}${it.batchNo ? ` (B: ${it.batchNo})` : ''} - ${it.qty} ${it.unit || ''} x ₹${it.price} = ₹${it.amount}`
-    ).join('\n');
+    let itemsText = items.map((it, idx) => {
+      const bText = it.batchNo || it.batchNumber;
+      const bInfo = bText ? ` (B: ${bText}${it.expiryDate ? `, Exp: ${new Date(it.expiryDate).toLocaleDateString('en-IN')}` : ''})` : '';
+      return `${idx + 1}. ${it.name}${bInfo} - ${it.qty} ${it.unit || ''} x ₹${it.price} = ₹${it.amount}`;
+    }).join('\n');
 
     const msg = `*TAX INVOICE / BILL*\n${compName}\nInvoice No: *#${vchNo}*\nDate: ${billDate}\nCustomer: *${partyName}*\n\n*Items:*\n${itemsText}\n\n*Total Amount: ₹${totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n\nThank you for your business!`;
     const url = `https://wa.me/${formattedNumber}?text=${encodeURIComponent(msg)}`;
@@ -205,10 +207,11 @@ export default function InvoiceSlipModal({
                 <tr style={{ background: '#f1f5f9', borderBottom: '1.5px solid #cbd5e1' }}>
                   <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left', width: 30 }}>#</th>
                   <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left' }}>Item Description</th>
-                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left', width: 95 }}>Batch #</th>
-                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 70 }}>Qty</th>
-                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 85 }}>Rate (₹)</th>
-                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 100 }}>Amount (₹)</th>
+                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left', width: 85 }}>Batch #</th>
+                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left', width: 80 }}>Exp Date</th>
+                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 65 }}>Qty</th>
+                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 80 }}>Rate (₹)</th>
+                  <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right', width: 95 }}>Amount (₹)</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,6 +224,9 @@ export default function InvoiceSlipModal({
                     </td>
                     <td style={{ padding: '0.5rem 0.6rem', fontFamily: 'monospace', color: '#475569' }}>
                       {it.batchNo || it.batchNumber || '—'}
+                    </td>
+                    <td style={{ padding: '0.5rem 0.6rem', color: '#475569', fontSize: '0.74rem' }}>
+                      {it.expiryDate ? new Date(it.expiryDate).toLocaleDateString('en-IN') : '—'}
                     </td>
                     <td style={{ padding: '0.5rem 0.6rem', textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>
                       {it.qty} {it.unit || ''}

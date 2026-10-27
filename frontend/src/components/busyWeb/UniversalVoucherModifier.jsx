@@ -196,7 +196,8 @@ export default function UniversalVoucherModifier({
           qty: 1,
           price: 0,
           amount: 0,
-          batchNo: ''
+          batchNo: '',
+          expiryDate: ''
         }
       ]
     }));
@@ -680,10 +681,11 @@ export default function UniversalVoucherModifier({
                     <tr style={{ borderBottom: '1px solid var(--border-subtle)', textAlign: 'left', color: 'var(--text-tertiary)' }}>
                       <th style={{ padding: '0.5rem 0.75rem', width: 40 }}>#</th>
                       <th style={{ padding: '0.5rem 0.75rem' }}>Item Description</th>
-                      <th style={{ padding: '0.5rem 0.75rem', width: 140 }}>Batch #</th>
-                      <th style={{ padding: '0.5rem 0.75rem', width: 100, textAlign: 'right' }}>Qty</th>
-                      <th style={{ padding: '0.5rem 0.75rem', width: 110, textAlign: 'right' }}>Rate (₹)</th>
-                      <th style={{ padding: '0.5rem 0.75rem', width: 120, textAlign: 'right' }}>Amount (₹)</th>
+                      <th style={{ padding: '0.5rem 0.75rem', width: 130 }}>Batch #</th>
+                      <th style={{ padding: '0.5rem 0.75rem', width: 130 }}>Expiry Date</th>
+                      <th style={{ padding: '0.5rem 0.75rem', width: 90, textAlign: 'right' }}>Qty</th>
+                      <th style={{ padding: '0.5rem 0.75rem', width: 100, textAlign: 'right' }}>Rate (₹)</th>
+                      <th style={{ padding: '0.5rem 0.75rem', width: 110, textAlign: 'right' }}>Amount (₹)</th>
                       <th style={{ padding: '0.5rem 0.75rem', width: 50, textAlign: 'center' }}></th>
                     </tr>
                   </thead>
@@ -706,6 +708,15 @@ export default function UniversalVoucherModifier({
                             value={it.batchNo || ''}
                             onChange={(e) => handleUpdateItem(idx, 'batchNo', e.target.value)}
                             placeholder="Batch #"
+                            className="input"
+                            style={{ width: '100%', fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+                          />
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem' }}>
+                          <input
+                            type="date"
+                            value={it.expiryDate || ''}
+                            onChange={(e) => handleUpdateItem(idx, 'expiryDate', e.target.value)}
                             className="input"
                             style={{ width: '100%', fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
                           />

@@ -30,7 +30,7 @@ export default function PurchaseBillEntry({
 
   // Line items for Purchase Bill
   const [billLines, setBillLines] = useState([
-    { id: 1, itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+    { id: 1, itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
   ]);
 
   const [saving, setSaving] = useState(false);
@@ -74,7 +74,7 @@ export default function PurchaseBillEntry({
   const handleAddLine = () => {
     setBillLines(prev => [
       ...prev,
-      { id: Date.now(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+      { id: Date.now(), itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
     ]);
   };
 
@@ -187,6 +187,7 @@ export default function PurchaseBillEntry({
           name: l.name,
           batchNo: (l.batchNo || '').trim(),
           batchNumber: (l.batchNo || '').trim(),
+          expiryDate: (l.expiryDate || '').trim(),
           qty: parseFloat(l.qty) || 1,
           price: parseFloat(l.price) || 0,
           amount: (parseFloat(l.qty) || 1) * (parseFloat(l.price) || 0),
@@ -322,7 +323,7 @@ export default function PurchaseBillEntry({
                 setSupplierBillNo('');
                 setMobileNo('');
                 setNarration('');
-                setBillLines([{ id: Date.now(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
+                setBillLines([{ id: Date.now(), itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
               }}
             >
               <RotateCcw size={14} style={{ marginRight: 4 }} />
@@ -521,12 +522,13 @@ export default function PurchaseBillEntry({
               <thead>
                 <tr>
                   <th style={{ width: '4%' }}>#</th>
-                  <th style={{ width: '42%' }}>Item (Saved in BUSY Master Only) *</th>
-                  <th style={{ width: '16%' }}>Batch #</th>
-                  <th style={{ width: '14%' }}>Qty Inward</th>
-                  <th style={{ width: '14%' }}>Purc Rate (₹)</th>
-                  <th style={{ width: '10%', textAlign: 'right' }}>Total (₹)</th>
-                  <th style={{ width: '4%', textAlign: 'center' }}></th>
+                  <th style={{ width: '36%' }}>Item (Saved in BUSY Master Only) *</th>
+                  <th style={{ width: '14%' }}>Batch #</th>
+                  <th style={{ width: '14%' }}>Expiry Date</th>
+                  <th style={{ width: '11%' }}>Qty Inward</th>
+                  <th style={{ width: '11%' }}>Purc Rate (₹)</th>
+                  <th style={{ width: '8%', textAlign: 'right' }}>Total (₹)</th>
+                  <th style={{ width: '2%', textAlign: 'center' }}></th>
                 </tr>
               </thead>
               <tbody>
@@ -598,6 +600,17 @@ export default function PurchaseBillEntry({
                           onChange={(e) => handleLineChange(line.id, 'batchNo', e.target.value)}
                           className="input"
                           style={{ fontSize: '0.82rem', fontFamily: 'monospace', padding: '0.45rem 0.6rem', width: '100%' }}
+                        />
+                      </td>
+
+                      {/* Expiry Date */}
+                      <td>
+                        <input
+                          type="date"
+                          value={line.expiryDate || ''}
+                          onChange={(e) => handleLineChange(line.id, 'expiryDate', e.target.value)}
+                          className="input"
+                          style={{ fontSize: '0.82rem', padding: '0.45rem 0.5rem', width: '100%' }}
                         />
                       </td>
 
@@ -773,6 +786,7 @@ export default function PurchaseBillEntry({
               itemCode: newItem.itemCode || newItem.code || '',
               name: newItem.name || '',
               batchNo: newItem.batchNo || '',
+              expiryDate: newItem.expiryDate || '',
               qty: 1,
               price: parseFloat(newItem.purchasePrice) || 0,
               mrp: parseFloat(newItem.mrp) || 0,

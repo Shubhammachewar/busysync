@@ -34,7 +34,7 @@ export default function SalesBillEntry({
 
   // Line items
   const [billLines, setBillLines] = useState([
-    { id: 1, itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+    { id: 1, itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
   ]);
 
   const [discountAmt, setDiscountAmt] = useState(0);
@@ -112,7 +112,7 @@ export default function SalesBillEntry({
   const handleAddLine = () => {
     setBillLines(prev => [
       ...prev,
-      { id: Date.now() + Math.random(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+      { id: Date.now() + Math.random(), itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
     ]);
   };
 
@@ -124,6 +124,7 @@ export default function SalesBillEntry({
         itemCode: '',
         name: '',
         batchNo: '',
+        expiryDate: '',
         qty: 1,
         price: 0,
         mrp: 0,
@@ -175,9 +176,9 @@ export default function SalesBillEntry({
     if (!item) return;
 
     const stock = getItemStock(item);
-    const defaultBatch = (Array.isArray(item.batches) && item.batches.length > 0)
-      ? (item.batches[0].batchNumber || item.batches[0].batchNo || '')
-      : '';
+    const firstBatch = (Array.isArray(item.batches) && item.batches.length > 0) ? item.batches[0] : null;
+    const defaultBatch = firstBatch ? (firstBatch.batchNumber || firstBatch.batchNo || '') : '';
+    const defaultExpiry = firstBatch?.expiryDate ? new Date(firstBatch.expiryDate).toISOString().slice(0, 10) : '';
 
     setBillLines(prev => prev.map(l => {
       if (l.id !== lineId) return l;
@@ -187,11 +188,30 @@ export default function SalesBillEntry({
         itemCode: item.itemCode,
         name: item.name,
         batchNo: defaultBatch,
+        expiryDate: defaultExpiry,
         price,
         mrp: parseFloat(item.mrp) || price,
         unit: item.unit || 'PCS',
         hsnCode: item.hsnCode || '',
         closingStock: stock
+      };
+    }));
+  };
+
+  const handleBatchSelect = (lineId, item, newBatchNo) => {
+    let expDate = '';
+    if (item && Array.isArray(item.batches)) {
+      const match = item.batches.find(b => (b.batchNumber || b.batchNo) === newBatchNo);
+      if (match?.expiryDate) {
+        expDate = new Date(match.expiryDate).toISOString().slice(0, 10);
+      }
+    }
+    setBillLines(prev => prev.map(l => {
+      if (l.id !== lineId) return l;
+      return {
+        ...l,
+        batchNo: newBatchNo,
+        ...(expDate ? { expiryDate: expDate } : {})
       };
     }));
   };
@@ -270,6 +290,7 @@ export default function SalesBillEntry({
           name: l.name,
           batchNo: (l.batchNo || '').trim(),
           batchNumber: (l.batchNo || '').trim(),
+          expiryDate: (l.expiryDate || '').trim(),
           qty: parseFloat(l.qty) || 1,
           price: parseFloat(l.price) || 0,
           amount: (parseFloat(l.qty) || 1) * (parseFloat(l.price) || 0),
@@ -323,7 +344,7 @@ export default function SalesBillEntry({
         setMobileNo('');
         setAddress('');
         setNarration('');
-        setBillLines([{ id: Date.now(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
+        setBillLines([{ id: Date.now(), itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
         setDiscountAmt(0);
         setPaymentMode('CREDIT');
         setCashTendered('');
@@ -626,12 +647,13 @@ export default function SalesBillEntry({
                   <tr>
                     <th style={{ width: 35 }}>#</th>
                     <th style={{ minWidth: 200 }}>Item Master</th>
-                    <th style={{ width: 140 }}>Batch #</th>
-                    <th className="text-center" style={{ width: 115 }}>Current Stock</th>
-                    <th className="text-center" style={{ width: 90 }}>Qty</th>
-                    <th className="text-right" style={{ width: 110 }}>Rate (₹)</th>
-                    <th className="text-right" style={{ width: 120 }}>Amount (₹)</th>
-                    <th style={{ width: 40 }}></th>
+                    <th style={{ width: 135 }}>Batch #</th>
+                    <th style={{ width: 135 }}>Expiry Date</th>
+                    <th className="text-center" style={{ width: 105 }}>Stock</th>
+                    <th className="text-center" style={{ width: 85 }}>Qty</th>
+                    <th className="text-right" style={{ width: 100 }}>Rate (₹)</th>
+                    <th className="text-right" style={{ width: 110 }}>Amount (₹)</th>
+                    <th style={{ width: 35 }}></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -727,7 +749,7 @@ export default function SalesBillEntry({
                           {selectedItem && Array.isArray(selectedItem.batches) && selectedItem.batches.length > 0 ? (
                             <select
                               value={line.batchNo || ''}
-                              onChange={e => handleLineChange(line.id, 'batchNo', e.target.value)}
+                              onChange={e => handleBatchSelect(line.id, selectedItem, e.target.value)}
                               style={{ 
                                 width: '100%', 
                                 fontSize: '0.8rem', 
@@ -739,9 +761,10 @@ export default function SalesBillEntry({
                               <option value="">-- Batch # --</option>
                               {selectedItem.batches.map(b => {
                                 const bNum = b.batchNumber || b.batchNo;
+                                const expText = b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN') : '';
                                 return (
                                   <option key={b.id || bNum} value={bNum}>
-                                    {bNum} ({b.closingStock || 0})
+                                    {bNum} {expText ? `(Exp: ${expText})` : ''} - Stk: {b.closingStock || 0}
                                   </option>
                                 );
                               })}
@@ -760,6 +783,47 @@ export default function SalesBillEntry({
                               }}
                             />
                           )}
+                        </td>
+
+                        {/* Expiry Date Column */}
+                        <td style={{ padding: '0.4rem 0.6rem' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                            <input
+                              type="date"
+                              value={line.expiryDate || ''}
+                              onChange={e => handleLineChange(line.id, 'expiryDate', e.target.value)}
+                              style={{ 
+                                width: '100%', 
+                                fontSize: '0.78rem', 
+                                padding: '0.3rem 0.4rem'
+                              }}
+                            />
+                            {line.expiryDate && (
+                              <span style={{
+                                fontSize: '0.64rem',
+                                fontWeight: 700,
+                                textAlign: 'center',
+                                borderRadius: 3,
+                                padding: '0.1rem 0.25rem',
+                                background: new Date(line.expiryDate) < new Date() 
+                                  ? 'rgba(239, 68, 68, 0.15)' 
+                                  : (new Date(line.expiryDate) < new Date(Date.now() + 90 * 86400000) 
+                                      ? 'rgba(245, 158, 11, 0.15)' 
+                                      : 'rgba(16, 185, 129, 0.15)'),
+                                color: new Date(line.expiryDate) < new Date() 
+                                  ? '#ef4444' 
+                                  : (new Date(line.expiryDate) < new Date(Date.now() + 90 * 86400000) 
+                                      ? '#f59e0b' 
+                                      : '#10b981')
+                              }}>
+                                {new Date(line.expiryDate) < new Date() 
+                                  ? '⚠️ Expired' 
+                                  : (new Date(line.expiryDate) < new Date(Date.now() + 90 * 86400000) 
+                                      ? '⏰ Expiring Soon' 
+                                      : '✓ Fresh')}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Current Stock Column */}

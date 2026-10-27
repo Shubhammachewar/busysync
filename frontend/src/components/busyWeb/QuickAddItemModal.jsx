@@ -24,7 +24,8 @@ export default function QuickAddItemModal({
     purchasePrice: '',
     mrp: '',
     openingStock: '0',
-    batchNo: ''
+    batchNo: '',
+    expiryDate: ''
   });
 
   const [saving, setSaving] = useState(false);
@@ -62,6 +63,7 @@ export default function QuickAddItemModal({
         mrp: mrpVal,
         openingStock: parseFloat(form.openingStock) || 0,
         batchNo: form.batchNo.trim(),
+        expiryDate: form.expiryDate || undefined,
         companyCode: compCode,
         companyId: selectedCompany?.id
       };
@@ -319,8 +321,8 @@ export default function QuickAddItemModal({
             </div>
           </div>
 
-          {/* Row 4: Initial Batch & Stock */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.75rem' }}>
+          {/* Row 4: Initial Batch, Expiry & Stock */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
                 Initial Batch # (Optional)
@@ -332,6 +334,19 @@ export default function QuickAddItemModal({
                 onChange={(e) => setForm(prev => ({ ...prev, batchNo: e.target.value.toUpperCase() }))}
                 className="input"
                 style={{ width: '100%', fontSize: '0.85rem', fontFamily: 'monospace' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                Expiry Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={form.expiryDate}
+                onChange={(e) => setForm(prev => ({ ...prev, expiryDate: e.target.value }))}
+                className="input"
+                style={{ width: '100%', fontSize: '0.85rem' }}
               />
             </div>
 
@@ -386,3 +401,4 @@ export default function QuickAddItemModal({
     </div>
   );
 }
+

@@ -131,11 +131,15 @@ export default function SalesReturnEntry({
     setReturnItems(prev => prev.map(row => {
       if (row.id === rowId) {
         const p = found ? (Number(found.salePrice) || Number(found.mrp) || 0) : 0;
+        const b = found?.batches?.[0]?.batchNo || found?.batchNo || '';
+        const exp = found?.batches?.[0]?.expiryDate ? found.batches[0].expiryDate.split('T')[0] : (found?.expiryDate ? found.expiryDate.split('T')[0] : '');
         return {
           ...row,
           itemCode,
           name: found?.name || '',
           price: p,
+          batchNo: row.batchNo || b,
+          expiryDate: row.expiryDate || exp,
           amount: Math.round(row.qty * p * 100) / 100
         };
       }
@@ -624,6 +628,7 @@ export default function SalesReturnEntry({
                 <tr>
                   <th>Item Details</th>
                   <th style={{ width: 140 }}>Batch #</th>
+                  <th style={{ width: 130 }}>Expiry Date</th>
                   <th className="text-right" style={{ width: 100 }}>Orig Qty</th>
                   <th className="text-center" style={{ width: 150 }}>Return Qty</th>
                   <th className="text-right" style={{ width: 130 }}>Return Rate (₹)</th>
@@ -665,6 +670,18 @@ export default function SalesReturnEntry({
                           setReturnItems(prev => prev.map(x => x.id === item.id ? { ...x, batchNo: val } : x));
                         }}
                         placeholder="Batch #"
+                        style={{ width: '100%', padding: '0.35rem 0.55rem', fontFamily: 'monospace', fontSize: '0.8rem' }}
+                      />
+                    </td>
+
+                    <td>
+                      <input
+                        type="date"
+                        value={item.expiryDate || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setReturnItems(prev => prev.map(x => x.id === item.id ? { ...x, expiryDate: val } : x));
+                        }}
                         style={{ width: '100%', padding: '0.35rem 0.55rem', fontFamily: 'monospace', fontSize: '0.8rem' }}
                       />
                     </td>

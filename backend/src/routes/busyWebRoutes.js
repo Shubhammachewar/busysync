@@ -676,7 +676,10 @@ router.post('/item/create', requireAuth, async (req, res) => {
       openingStock = 0,
       salePrice,
       purchasePrice,
-      mrp
+      mrp,
+      batchNo,
+      expiryDate,
+      mfgMonth
     } = req.body;
 
     if (!name || !name.trim()) {
@@ -759,6 +762,32 @@ router.post('/item/create', requireAuth, async (req, res) => {
           openingStock: parseFloat(openingStock) || 0
         }
       });
+    }
+
+    // 1.5 Create initial Batch in Prisma if batchNo specified
+    if (batchNo && batchNo.trim()) {
+      const cleanBNo = batchNo.trim();
+      const expObj = expiryDate ? new Date(expiryDate) : null;
+      await prisma.batch.upsert({
+        where: {
+          itemCode_batchNumber: {
+            itemCode: finalItemCode,
+            batchNumber: cleanBNo
+          }
+        },
+        create: {
+          itemCode: finalItemCode,
+          batchNumber: cleanBNo,
+          closingStock: parseFloat(openingStock) || 0,
+          expiryDate: expObj,
+          companyId,
+          financialYearId: resolved.financialYearId || null
+        },
+        update: {
+          expiryDate: expObj,
+          closingStock: parseFloat(openingStock) || 0
+        }
+      }).catch(err => console.warn('[BusyOnWeb] Initial batch creation note:', err.message));
     }
 
     // 2. Generate XML Backup
@@ -2433,6 +2462,7 @@ router.post('/voucher/purchase-bill', requireAuth, async (req, res) => {
             <QTY>${parseFloat(it.qty) || 1}</QTY>
           </BATCH_DETAIL>
         </BATCH_DETAILS>` : ''}
+        ${it.expiryDate ? `<EXPIRYDATE>${new Date(it.expiryDate).toISOString().slice(0, 10)}</EXPIRYDATE>` : ''}
       </ITEM>`).join('\n');
 
     const busyXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -3152,6 +3182,7 @@ router.post('/voucher/sales-return', requireAuth, async (req, res) => {
     // Generate Official BUSY XML Payload
     const itemsXml = items.map(it => {
       const bNo = String(it.batchNo || it.batchNumber || '').trim();
+      const expDate = it.expiryDate ? new Date(it.expiryDate).toISOString().slice(0, 10) : '';
       return `
       <ITEM>
         <CODE>${it.itemCode || ''}</CODE>
@@ -3160,6 +3191,7 @@ router.post('/voucher/sales-return', requireAuth, async (req, res) => {
         <PRICE>${parseFloat(it.price) || 0}</PRICE>
         <AMOUNT>${parseFloat(it.amount) || ((parseFloat(it.qty) || 1) * (parseFloat(it.price) || 0))}</AMOUNT>
         ${bNo ? `<BATCHNUMBER><![CDATA[${bNo}]]></BATCHNUMBER>` : ''}
+        ${expDate ? `<EXPIRYDATE>${expDate}</EXPIRYDATE>` : ''}
       </ITEM>`;
     }).join('\n');
 
@@ -3632,11 +3664,18 @@ router.get('/voucher/search-original-purchase-bill', async (req, res) => {
 
           const batchRows = await busyWriter.reader.queryMdb(
             bdsPath,
-            `SELECT [No], ShortNar, Status FROM Tran3 WHERE VchCode = ${row.VchCode} AND MasterCode1 = ${iCode}`,
+            `SELECT [No], ShortNar, Status, DueDate FROM Tran3 WHERE VchCode = ${row.VchCode} AND MasterCode1 = ${iCode}`,
             busyWriter.password,
             true
           ).catch(() => []);
           const batchNo = (batchRows[0]?.No ? batchRows[0].No.toString().trim() : (batchRows[0]?.ShortNar ? batchRows[0].ShortNar.toString().trim() : ''));
+          let expDate = null;
+          if (batchRows[0]?.DueDate) {
+            const d = new Date(batchRows[0].DueDate);
+            if (!isNaN(d.getTime()) && d.getFullYear() > 1900) {
+              expDate = d.toISOString().slice(0, 10);
+            }
+          }
 
           items.push({
             itemCode: iCode,
@@ -3645,7 +3684,7 @@ router.get('/voucher/search-original-purchase-bill', async (req, res) => {
             price,
             amount,
             batchNo,
-            expiryDate: null
+            expiryDate: expDate
           });
         }
 
@@ -3743,6 +3782,7 @@ router.post('/voucher/purchase-return', requireAuth, async (req, res) => {
     // 2. Generate XML and queue in WebImport
     const itemsXml = items.map(it => {
       const bNo = String(it.batchNo || it.batchNumber || '').trim();
+      const expDate = it.expiryDate ? new Date(it.expiryDate).toISOString().slice(0, 10) : '';
       return `
       <ITEM>
         <CODE>${it.itemCode || ''}</CODE>
@@ -3751,6 +3791,7 @@ router.post('/voucher/purchase-return', requireAuth, async (req, res) => {
         <PRICE>${parseFloat(it.price) || 0}</PRICE>
         <AMOUNT>${parseFloat(it.amount) || ((parseFloat(it.qty) || 1) * (parseFloat(it.price) || 0))}</AMOUNT>
         ${bNo ? `<BATCHNUMBER><![CDATA[${bNo}]]></BATCHNUMBER>` : ''}
+        ${expDate ? `<EXPIRYDATE>${expDate}</EXPIRYDATE>` : ''}
       </ITEM>`;
     }).join('\n');
 
