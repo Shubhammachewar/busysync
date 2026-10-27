@@ -1,0 +1,22 @@
+{
+  "companyCode": "COMP0001",
+  "companyName": "SHUBHAM KRUSHI KENDRA",
+  "generatedAt": "2026-10-23T02:35:21.591Z",
+  "counts": {
+    "accounts": 575,
+    "items": 652,
+    "batches": 1198,
+    "vouchers": 1000,
+    "voucherLines": 1615
+  },
+  "files": {
+    "excel": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\AdvPACK_COMP0001_Import.xlsx",
+    "csv": {
+      "accounts": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\csv\\Adv_Accounts_Import.csv",
+      "items": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\csv\\Adv_Items_Import.csv",
+      "batches": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\csv\\Adv_Batches_Import.csv",
+      "vouchers": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\csv\\Adv_Vouchers_Import.csv"
+    },
+    "xml": "C:\\Software\\BusySync\\AdvExportGenerator\\output\\COMP0001\\AdvPACK_COMP0001_Import.xml"
+  }
+}

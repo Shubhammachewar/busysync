@@ -1,0 +1,6 @@
+{
+  "enablePortal": true,
+  "loginMethod": "whatsapp_otp",
+  "otpLength": "6",
+  "welcomeMessage": "Welcome to our Supplier Portal! Please enter the OTP to access your dashboard."
+}

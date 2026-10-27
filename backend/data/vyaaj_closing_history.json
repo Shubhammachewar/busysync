@@ -1,0 +1,18 @@
+[
+  {
+    "id": "RUN-1793012867052",
+    "runDate": "2026-10-26T11:07:47.052Z",
+    "type": "MANUAL",
+    "triggerBy": "local_admin",
+    "totalParties": 40,
+    "partiesWithVyaaj": 40,
+    "totalPrincipal": 5269577,
+    "totalVyaaj": 579653,
+    "grandTotal": 5849230,
+    "recoveredLastMonth": 0,
+    "highRiskCount": 40,
+    "highRiskVyaaj": 579653,
+    "whatsappStatus": "SENT",
+    "summaryMessage": "🏛️ *KISAN AGRO CENTER - MONTHLY VYAAJ CLOSING REPORT*\n📅 *Closing Date:* 26 Oct 2026 (08:00 AM)\n━━━━━━━━━━━━━━━━━━━━━━━━━\n📊 *Executive Overview:*\n• Total Debit Accounts: *40*\n• Accounts with Vyaaj: *40*\n• Total Principal: *₹52,69,577*\n• Total Accrued Vyaaj: *₹5,79,653*\n• Grand Total Receivable: *₹58,49,230*\n• Settled / Recovered (30d): *₹0*\n\n🚨 *High-Risk Defaulters (>90d @ 2.5%):*\n• *40 Parties* owe *₹5,79,653* in interest.\n━━━━━━━━━━━━━━━━━━━━━━━━━\n⚡ *Action Required:*\nOpen BusySync ➔ Operations ➔ Overdue Interest to review queue and blast 1-click settlement reminders.\n\n_Automated by BusySync Vyaaj Supervisor_"
+  }
+]

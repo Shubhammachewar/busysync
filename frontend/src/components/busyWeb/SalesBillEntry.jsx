@@ -1,0 +1,828 @@
+import React, { useState, useMemo } from 'react';
+import toast from 'react-hot-toast';
+import { 
+  FileText, Plus, Trash2, CheckCircle2, User, Phone, 
+  Calendar, Check, ChevronDown, Package, DollarSign, Tag
+} from 'lucide-react';
+
+export default function SalesBillEntry({ 
+  accounts = [], 
+  items = [], 
+  selectedCompany, 
+  onBillCreated,
+  onPreviewXml 
+}) {
+  const [selectedParty, setSelectedParty] = useState(null);
+  const [partySearch, setPartySearch] = useState('');
+  const [showPartyDropdown, setShowPartyDropdown] = useState(false);
+
+  const [mobileNo, setMobileNo] = useState('');
+  const [address, setAddress] = useState('');
+  const [billDate, setBillDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [narration, setNarration] = useState('');
+  const [sendWhatsApp, setSendWhatsApp] = useState(true);
+
+  // Line items
+  const [billLines, setBillLines] = useState([
+    { id: 1, itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+  ]);
+
+  const [discountAmt, setDiscountAmt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [successBill, setSuccessBill] = useState(null);
+
+  // ── ACTIVE PRICE LIST STATE ──
+  const [activePriceList, setActivePriceList] = useState('STANDARD');
+
+  const filteredParties = useMemo(() => {
+    if (!partySearch.trim()) return accounts.slice(0, 20);
+    const q = partySearch.toLowerCase();
+    return accounts.filter(a => 
+      (a.name || '').toLowerCase().includes(q) ||
+      (a.mobileNo || '').includes(q) ||
+      (a.masterCode || '').toLowerCase().includes(q)
+    ).slice(0, 30);
+  }, [accounts, partySearch]);
+
+  const getItemPrice = (item, pList = activePriceList) => {
+    if (!item) return 0;
+    if (item.priceLists && item.priceLists[pList] !== undefined && item.priceLists[pList] > 0) {
+      return Number(item.priceLists[pList]);
+    }
+    if (pList === 'WHOLESALE') {
+      return Number(item.wholesalePrice || (item.salePrice ? Math.round(item.salePrice * 0.92 * 100) / 100 : 0) || item.mrp || 0);
+    }
+    if (pList === 'MRP' || pList === 'RETAIL') {
+      return Number(item.mrp || item.salePrice || 0);
+    }
+    return Number(item.salePrice || item.mrp || 0);
+  };
+
+  const applyPriceList = (newPList, customMsg) => {
+    setActivePriceList(newPList);
+    setBillLines(prev => prev.map(line => {
+      if (!line.itemCode) return line;
+      const it = items.find(i => String(i.itemCode) === String(line.itemCode));
+      const newRate = getItemPrice(it, newPList);
+      return {
+        ...line,
+        price: newRate > 0 ? newRate : line.price
+      };
+    }));
+    if (customMsg) {
+      toast.success(customMsg);
+    } else {
+      const labels = {
+        'STANDARD': 'Standard Sale Price',
+        'WHOLESALE': 'Wholesale Trade Price',
+        'RETAIL': 'Retail Counter Price',
+        'MRP': 'Maximum Retail Price (MRP)'
+      };
+      toast.success(`Price List switched to: ${labels[newPList] || newPList}`);
+    }
+  };
+
+  const handleSelectParty = (party) => {
+    setSelectedParty(party);
+    setPartySearch(party.name);
+    setMobileNo(party.mobileNo || '');
+    setAddress(party.address || '');
+    setShowPartyDropdown(false);
+
+    // Auto load price list associated with this account
+    const associatedList = party.defaultPriceList || party.priceList || (party.parentGrp?.toLowerCase().includes('company') ? 'WHOLESALE' : party.parentGrp?.toLowerCase().includes('retail') ? 'RETAIL' : 'STANDARD');
+    applyPriceList(associatedList, `Loaded ${associatedList} Price List for ${party.name}`);
+  };
+
+  const handleAddLine = () => {
+    setBillLines(prev => [
+      ...prev,
+      { id: Date.now() + Math.random(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+    ]);
+  };
+
+  const handleAddLineBelow = (index) => {
+    setBillLines(prev => {
+      const next = [...prev];
+      next.splice(index + 1, 0, {
+        id: Date.now() + Math.random(),
+        itemCode: '',
+        name: '',
+        qty: 1,
+        price: 0,
+        mrp: 0,
+        unit: 'PCS',
+        hsnCode: ''
+      });
+      return next;
+    });
+  };
+
+  const handleRemoveLine = (id) => {
+    if (billLines.length === 1) {
+      toast('Sales bill must have at least one item');
+      return;
+    }
+    setBillLines(prev => prev.filter(l => l.id !== id));
+  };
+
+  const getItemStock = (item) => {
+    if (!item) return 0;
+    if (item.closingStock !== undefined && item.closingStock !== null) return Number(item.closingStock);
+    if (item.currentStock !== undefined && item.currentStock !== null) return Number(item.currentStock);
+    if (Array.isArray(item.batches) && item.batches.length > 0) {
+      return item.batches.reduce((acc, b) => acc + (parseFloat(b.closingStock) || 0), 0);
+    }
+    return parseFloat(item.openingStock) || 0;
+  };
+
+  const handleLineItemSelect = (lineId, itemCode) => {
+    if (!itemCode) {
+      setBillLines(prev => prev.map(l => {
+        if (l.id !== lineId) return l;
+        return {
+          ...l,
+          itemCode: '',
+          name: '',
+          price: 0,
+          mrp: 0,
+          unit: 'PCS',
+          hsnCode: '',
+          closingStock: 0
+        };
+      }));
+      return;
+    }
+
+    const item = items.find(i => String(i.itemCode) === String(itemCode));
+    if (!item) return;
+
+    const stock = getItemStock(item);
+    setBillLines(prev => prev.map(l => {
+      if (l.id !== lineId) return l;
+      const price = getItemPrice(item, activePriceList);
+      return {
+        ...l,
+        itemCode: item.itemCode,
+        name: item.name,
+        price,
+        mrp: parseFloat(item.mrp) || price,
+        unit: item.unit || 'PCS',
+        hsnCode: item.hsnCode || '',
+        closingStock: stock
+      };
+    }));
+  };
+
+  const handleLineChange = (lineId, field, val) => {
+    setBillLines(prev => prev.map(l => {
+      if (l.id !== lineId) return l;
+      return { ...l, [field]: val };
+    }));
+  };
+
+  const subtotal = useMemo(() => {
+    return billLines.reduce((sum, line) => {
+      const q = parseFloat(line.qty) || 0;
+      const p = parseFloat(line.price) || 0;
+      return sum + (q * p);
+    }, 0);
+  }, [billLines]);
+
+  const totalAmount = useMemo(() => {
+    const disc = parseFloat(discountAmt) || 0;
+    return Math.max(0, subtotal - disc);
+  }, [subtotal, discountAmt]);
+
+  const handleSubmit = async (e) => {
+    if (e) e.preventDefault();
+
+    if (!selectedParty && !partySearch.trim()) {
+      toast.error('Please select or enter a Customer Name');
+      return;
+    }
+
+    const validLines = billLines.filter(l => l.name && l.name.trim() && parseFloat(l.qty) > 0);
+    if (validLines.length === 0) {
+      toast.error('Please add at least one item with quantity');
+      return;
+    }
+
+    setSaving(true);
+    const toastId = toast.loading('Generating Sales Bill and pushing to BUSY ERP...');
+
+    try {
+      const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code;
+
+      const payload = {
+        partyCode: selectedParty?.masterCode || '',
+        partyName: selectedParty?.name || partySearch.trim(),
+        mobileNo: mobileNo.trim(),
+        address: address.trim(),
+        date: billDate,
+        items: validLines.map(l => ({
+          itemCode: l.itemCode,
+          name: l.name,
+          qty: parseFloat(l.qty) || 1,
+          price: parseFloat(l.price) || 0,
+          amount: (parseFloat(l.qty) || 1) * (parseFloat(l.price) || 0),
+          unit: l.unit,
+          hsnCode: l.hsnCode
+        })),
+        totalAmt: totalAmount,
+        discountAmt: parseFloat(discountAmt) || 0,
+        narration: narration.trim(),
+        sendWhatsApp,
+        companyId: selectedCompany?.id,
+        companyCode: compCode
+      };
+
+      const res = await fetch('/api/busy-web/voucher/sales-bill', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'X-Company-Id': selectedCompany?.id || '',
+          'X-Company-Code': compCode || ''
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (data && data.success) {
+        toast.success(`Sales Bill #${data.vchNo} created successfully in BUSY!`, { id: toastId });
+        setSuccessBill({
+          vchNo: data.vchNo,
+          totalAmt: data.totalAmt,
+          partyName: payload.partyName,
+          mobileNo: payload.mobileNo,
+          whatsAppSent: data.whatsAppSent,
+          itemCount: validLines.length
+        });
+        setSelectedParty(null);
+        setPartySearch('');
+        setMobileNo('');
+        setAddress('');
+        setNarration('');
+        setBillLines([{ id: Date.now(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
+        setDiscountAmt(0);
+        if (onBillCreated) onBillCreated();
+      } else {
+        toast.error(data?.error || 'Failed to create sales bill', { id: toastId });
+      }
+    } catch (err) {
+      toast.error(`Error: ${err.message}`, { id: toastId });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      
+      {/* ── SUCCESS BANNER IF JUST CREATED ── */}
+      {successBill && (
+        <div className="content-card" style={{
+          borderLeft: '4px solid var(--accent-success)',
+          padding: '1.25rem 1.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <div className="stat-icon green">
+              <CheckCircle2 size={24} />
+            </div>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Sales Bill #{successBill.vchNo} Generated in BUSY!
+              </h4>
+              <p className="page-subtitle" style={{ margin: '0.2rem 0 0' }}>
+                Customer: <strong>{successBill.partyName}</strong> • {successBill.itemCount} Items • 
+                Total: <strong style={{ color: 'var(--accent-success)' }}>₹{successBill.totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                {successBill.whatsAppSent && ' • 📲 WhatsApp Invoice Dispatched!'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSuccessBill(null)}
+            className="btn btn-secondary btn-sm"
+          >
+            Create Another Bill
+          </button>
+        </div>
+      )}
+
+      {/* ── MAIN SALES BILL FORM ── */}
+      <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '1.25rem', alignItems: 'start' }}>
+        
+        {/* Left Column: Customer & Line Items */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          
+          {/* Customer Selection Card */}
+          <div className="content-card">
+            <div className="content-card-header">
+              <h4 className="content-card-title">
+                <User size={16} color="var(--accent-primary)" /> 1. Customer &amp; Billing Details
+              </h4>
+            </div>
+
+            <div className="content-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              
+              {/* Price List Option Selector */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.45rem 0.75rem',
+                background: 'var(--bg-tertiary)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-subtle)',
+                gap: '0.5rem'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Tag size={13} style={{ color: 'var(--accent-primary)' }} />
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Price List:
+                  </span>
+                  {selectedParty && (
+                    <span style={{ fontSize: '0.72rem', color: 'var(--accent-info)', fontWeight: 600 }}>
+                      ({selectedParty.parentGrp || 'Debtor'})
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '0.25rem' }}>
+                  {[
+                    { id: 'STANDARD', label: 'Standard' },
+                    { id: 'WHOLESALE', label: 'Wholesale' },
+                    { id: 'RETAIL', label: 'Retail' },
+                    { id: 'MRP', label: 'MRP' }
+                  ].map(pl => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => applyPriceList(pl.id)}
+                      className={`btn btn-sm ${activePriceList === pl.id ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+                    >
+                      {pl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '1rem' }}>
+                
+                {/* Searchable Customer Picker */}
+                <div style={{ position: 'relative' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                    Customer / Buyer Name *
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type="text"
+                      placeholder="Search customer name..."
+                      value={partySearch}
+                      onChange={e => {
+                        setPartySearch(e.target.value);
+                        setShowPartyDropdown(true);
+                        if (selectedParty && e.target.value !== selectedParty.name) {
+                          setSelectedParty(null);
+                        }
+                      }}
+                      onFocus={() => setShowPartyDropdown(true)}
+                      style={{ width: '100%', fontWeight: selectedParty ? 600 : 400 }}
+                      required
+                    />
+                    <ChevronDown size={14} style={{ position: 'absolute', right: 10, top: 12, color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+                  </div>
+
+                  {showPartyDropdown && filteredParties.length > 0 && (
+                    <div style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      maxHeight: 240,
+                      overflowY: 'auto',
+                      background: 'var(--bg-elevated)',
+                      border: 'var(--border-strong)',
+                      borderRadius: 'var(--radius-md)',
+                      boxShadow: 'var(--shadow-lg)',
+                      zIndex: 20,
+                      marginTop: 4
+                    }}>
+                      {filteredParties.map(p => (
+                        <div
+                          key={p.masterCode || p.id}
+                          onClick={() => handleSelectParty(p)}
+                          style={{
+                            padding: '0.6rem 0.85rem',
+                            borderBottom: 'var(--border-subtle)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            fontSize: '0.82rem'
+                          }}
+                          onMouseEnter={e => e.currentTarget.style.background = 'var(--glass-bg-hover)'}
+                          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                        >
+                          <div>
+                            <strong style={{ color: 'var(--text-primary)' }}>{p.name}</strong>
+                            <div className="muted" style={{ fontSize: '0.72rem' }}>
+                              {p.mobileNo ? `📞 ${p.mobileNo}` : ''} {p.address ? `• ${p.address.slice(0, 30)}` : ''}
+                            </div>
+                          </div>
+                          <span className="badge badge-neutral" style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem' }}>
+                            #{p.masterCode}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Mobile No */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                    Customer Mobile (for WhatsApp)
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Phone size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+                    <input
+                      type="tel"
+                      placeholder="10-digit mobile..."
+                      value={mobileNo}
+                      onChange={e => setMobileNo(e.target.value)}
+                      style={{ width: '100%', paddingLeft: '2rem' }}
+                    />
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Address */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                  Billing / Delivery Address
+                </label>
+                <input
+                  type="text"
+                  placeholder="Address..."
+                  value={address}
+                  onChange={e => setAddress(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Line Items Card */}
+          <div className="content-card">
+            <div className="content-card-header">
+              <h4 className="content-card-title">
+                <Package size={16} color="var(--accent-success)" /> 2. Invoice Line Items ({billLines.length})
+              </h4>
+
+              <button
+                type="button"
+                onClick={handleAddLine}
+                className="btn btn-secondary btn-sm"
+              >
+                <Plus size={13} style={{ marginRight: 4 }} /> Add Line
+              </button>
+            </div>
+
+            <div className="content-card-body no-pad" style={{ overflowX: 'auto' }}>
+              <table className="page-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 35 }}>#</th>
+                    <th style={{ minWidth: 220 }}>Item Master</th>
+                    <th className="text-center" style={{ width: 115 }}>Current Stock</th>
+                    <th className="text-center" style={{ width: 90 }}>Qty</th>
+                    <th className="text-right" style={{ width: 110 }}>Rate (₹)</th>
+                    <th className="text-right" style={{ width: 120 }}>Amount (₹)</th>
+                    <th style={{ width: 40 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {billLines.map((line, idx) => {
+                    const lineAmount = (parseFloat(line.qty) || 0) * (parseFloat(line.price) || 0);
+                    const selectedItem = items.find(i => String(i.itemCode) === String(line.itemCode));
+                    const stock = selectedItem ? getItemStock(selectedItem) : null;
+                    const isOverStock = selectedItem && stock !== null && parseFloat(line.qty) > stock;
+
+                    return (
+                      <tr key={line.id}>
+                        <td className="muted">{idx + 1}</td>
+
+                        <td style={{ padding: '0.4rem 0.6rem' }}>
+                          <select
+                            value={line.itemCode || ''}
+                            onChange={e => handleLineItemSelect(line.id, e.target.value)}
+                            style={{ 
+                              width: '100%', 
+                              fontSize: '0.82rem', 
+                              padding: '0.4rem 0.55rem', 
+                              fontWeight: line.itemCode ? 600 : 400 
+                            }}
+                          >
+                            <option value="">-- Choose Item from Inventory --</option>
+                            {items.map(it => {
+                              const itStock = getItemStock(it);
+                              return (
+                                <option key={it.itemCode} value={it.itemCode}>
+                                  {it.name} {it.parentGrp ? `(${it.parentGrp})` : ''} — Stock: {itStock} {it.unit || 'PCS'} [₹{it.salePrice || it.mrp || 0}]
+                                </option>
+                              );
+                            })}
+                          </select>
+
+                          {selectedItem ? (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <span>Group: <strong style={{ color: 'var(--text-secondary)' }}>{selectedItem.parentGrp || 'General'}</strong></span>
+                                <span>&bull;</span>
+                                <span>Unit: {selectedItem.unit || 'PCS'}</span>
+                                {selectedItem.hsnCode ? <span>&bull; HSN: {selectedItem.hsnCode}</span> : null}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleAddLineBelow(idx)}
+                                style={{
+                                  padding: '0.15rem 0.45rem',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                  color: '#3b82f6',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.2rem',
+                                  background: 'rgba(59, 130, 246, 0.08)',
+                                  border: '1px solid rgba(59, 130, 246, 0.25)',
+                                  borderRadius: '4px',
+                                  cursor: 'pointer'
+                                }}
+                                title="Insert new line below this item"
+                              >
+                                <Plus size={11} /> + Add Line Below
+                              </button>
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: '0.25rem', display: 'flex', justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleAddLineBelow(idx)}
+                                style={{
+                                  padding: '0.15rem 0.45rem',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                  color: '#3b82f6',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.2rem',
+                                  background: 'rgba(59, 130, 246, 0.08)',
+                                  border: '1px solid rgba(59, 130, 246, 0.25)',
+                                  borderRadius: '4px',
+                                  cursor: 'pointer'
+                                }}
+                                title="Insert new line below"
+                              >
+                                <Plus size={11} /> + Add Line Below
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Current Stock Column */}
+                        <td className="text-center" style={{ padding: '0.4rem 0.6rem' }}>
+                          {selectedItem ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem' }}>
+                              <span 
+                                className={`badge ${stock <= 0 ? 'badge-danger' : stock < 10 ? 'badge-warning' : 'badge-success'}`} 
+                                style={{ fontWeight: 700, fontSize: '0.76rem', whiteSpace: 'nowrap' }}
+                                title={`Available closing stock: ${stock} ${selectedItem.unit || 'PCS'}`}
+                              >
+                                {Number(stock).toLocaleString()} {selectedItem.unit || 'PCS'}
+                              </span>
+                              {stock <= 0 ? (
+                                <span style={{ fontSize: '0.67rem', color: 'var(--accent-danger)', fontWeight: 600 }}>Out of stock</span>
+                              ) : isOverStock ? (
+                                <span style={{ fontSize: '0.67rem', color: 'var(--accent-warning)', fontWeight: 600 }}>⚠️ Qty &gt; Stock</span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="muted" style={{ fontSize: '0.8rem' }}>—</span>
+                          )}
+                        </td>
+
+                        <td style={{ padding: '0.4rem 0.6rem' }}>
+                          <input
+                            type="number"
+                            min="1"
+                            step="any"
+                            value={line.qty}
+                            onChange={e => handleLineChange(line.id, 'qty', e.target.value)}
+                            style={{ 
+                              width: '100%', 
+                              textAlign: 'center', 
+                              fontWeight: 600, 
+                              padding: '0.35rem',
+                              borderColor: isOverStock ? 'var(--accent-warning)' : undefined
+                            }}
+                          />
+                        </td>
+
+                        <td style={{ padding: '0.4rem 0.6rem' }}>
+                          <input
+                            type="number"
+                            step="any"
+                            value={line.price}
+                            onChange={e => handleLineChange(line.id, 'price', e.target.value)}
+                            style={{ width: '100%', textAlign: 'right', fontWeight: 600, padding: '0.35rem' }}
+                          />
+                        </td>
+
+                        <td className="text-right" style={{ fontWeight: 700, color: 'var(--accent-success)' }}>
+                          ₹{lineAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+
+                        <td className="text-center" style={{ padding: '0.4rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleAddLineBelow(idx)}
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: '0.25rem', border: 'none', color: '#3b82f6' }}
+                              title="Insert new line below this row"
+                            >
+                              <Plus size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLine(line.id)}
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: '0.25rem', border: 'none' }}
+                              title="Remove row"
+                            >
+                              <Trash2 size={14} color="var(--accent-danger)" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ padding: '0.75rem 1rem', borderTop: 'var(--border-subtle)' }}>
+              <button
+                type="button"
+                onClick={handleAddLine}
+                className="btn btn-ghost btn-sm"
+                style={{ width: '100%', border: '1px dashed var(--glass-border-strong)' }}
+              >
+                <Plus size={13} style={{ marginRight: 4 }} /> Add Another Item Row
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        {/* Right Column: Invoice Totals & Submit */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          
+          <div className="content-card">
+            <div className="content-card-header">
+              <h4 className="content-card-title">Bill Summary &amp; Date</h4>
+            </div>
+
+            <div className="content-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              
+              {/* Bill Date */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                  <Calendar size={13} style={{ display: 'inline', marginRight: 4 }} /> Bill Date
+                </label>
+                <input
+                  type="date"
+                  value={billDate}
+                  onChange={e => setBillDate(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              {/* Narration */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                  <FileText size={13} style={{ display: 'inline', marginRight: 4 }} /> Bill Narration
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Sales tax bill via web..."
+                  value={narration}
+                  onChange={e => setNarration(e.target.value)}
+                  style={{ width: '100%', resize: 'vertical' }}
+                />
+              </div>
+
+              {/* Price Calculations */}
+              <div style={{
+                background: 'var(--glass-bg-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+                border: 'var(--border-subtle)'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem' }}>
+                  <span className="muted">Subtotal ({billLines.length} items):</span>
+                  <span style={{ fontWeight: 600 }}>₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem' }}>
+                  <span className="muted">Discount (₹):</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={discountAmt}
+                    onChange={e => setDiscountAmt(e.target.value)}
+                    style={{ width: 85, padding: '0.25rem 0.45rem', fontSize: '0.8rem', textAlign: 'right' }}
+                  />
+                </div>
+
+                <div style={{
+                  borderTop: 'var(--border-subtle)',
+                  paddingTop: '0.65rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline'
+                }}>
+                  <strong style={{ fontSize: '0.92rem' }}>Grand Total:</strong>
+                  <span style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--accent-success)' }}>
+                    ₹{totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              {/* WhatsApp Invoice Toggle */}
+              <label style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.65rem',
+                cursor: 'pointer',
+                padding: '0.5rem 0.75rem',
+                borderRadius: 'var(--radius-md)',
+                background: sendWhatsApp ? 'rgba(16, 185, 129, 0.1)' : 'transparent',
+                border: `1px solid ${sendWhatsApp ? 'rgba(16, 185, 129, 0.25)' : 'var(--border-subtle)'}`
+              }}>
+                <input
+                  type="checkbox"
+                  checked={sendWhatsApp}
+                  onChange={e => setSendWhatsApp(e.target.checked)}
+                  style={{ width: 16, height: 16, accentColor: 'var(--accent-success)' }}
+                />
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: sendWhatsApp ? 'var(--accent-success)' : 'var(--text-secondary)' }}>
+                  📲 Send WhatsApp Tax Invoice
+                </span>
+              </label>
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn btn-primary"
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  fontWeight: 700,
+                  background: 'var(--accent-success)',
+                  borderColor: 'var(--accent-success)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem'
+                }}
+              >
+                <Check size={16} /> {saving ? 'Pushing to BUSY...' : 'Generate Sales Bill in BUSY'}
+              </button>
+
+            </div>
+          </div>
+
+        </div>
+
+      </form>
+
+    </div>
+  );
+}

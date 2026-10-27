@@ -1,0 +1,73 @@
+[
+  {
+    "id": "120363230506026921@newsletter",
+    "name": "🌱 Krushak (कृषक)",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "owner",
+    "canSend": true,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363425626957050@newsletter",
+    "name": "𝗠𝗢𝗟𝗟𝗔 𝗙𝗘𝗥𝗧𝗜𝗟𝗜𝗭𝗘𝗥 & 𝗣𝗘𝗦𝗧𝗜𝗖𝗜𝗗𝗘𝗦",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363184941483206@newsletter",
+    "name": "कृषिक शेतकरी आधुनिक शेतकरी",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363187052250756@newsletter",
+    "name": "Agrowon",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363411397976675@newsletter",
+    "name": "AGRI DEAL",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363420631528274@newsletter",
+    "name": "Vasy",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  },
+  {
+    "id": "120363427160558081@newsletter",
+    "name": "BMW CROP CARE",
+    "isGroup": false,
+    "isChannel": true,
+    "role": "subscriber",
+    "canSend": false,
+    "type": "Channel",
+    "unreadCount": 0
+  }
+]
+

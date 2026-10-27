@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "scheduleTime": "21:00",
+  "frequency": "daily",
+  "primaryDestination": "C:\\BusySync\\Backups",
+  "secondaryDestination": "",
+  "retentionCount": 14,
+  "includeBusyMdb": true,
+  "includeInternalDb": true,
+  "includeSqlDump": true,
+  "lastBackupTime": "2026-10-16T11:27:09.660Z",
+  "lastBackupStatus": "SUCCESS",
+  "lastBackupFileName": "BusySync_Backup_2026-10-16_16-57-09.zip",
+  "lastBackupSizeBytes": 78044381,
+  "lastBackupSha256": "3de5f7764d1866f7d91461314d51fd41f596101a9a5deb74b00799bbf92e3b64",
+  "lastBackupDurationMs": 13647
+}

@@ -1,0 +1,42 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "jest"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "archiver": "^8.0.0",
+    "bullmq": "^6.3.11",
+    "compression": "^1.8.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "html-pdf-node": "^1.0.8",
+    "ioredis": "^6.0.0",
+    "localtunnel": "^2.0.2",
+    "multer": "^2.2.0",
+    "node-adodb": "^5.0.3",
+    "node-cron": "^4.5.0",
+    "pino": "^10.4.0",
+    "puppeteer-core": "^25.16.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4",
+    "sqlite3": "^6.0.1",
+    "xlsx": "^0.18.5",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "nodemon": "^3.1.14",
+    "prisma": "^5.22.0",
+    "supertest": "^7.3.0"
+  }
+}

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/pwa-192x192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8fafc" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="BusySync" />
+    <meta name="description" content="Busy Accounting Synchronization and Dashboard" />
+    <title>BusySync ERP Suite</title>
+    <style>
+      html {
+        margin: 0;
+        padding: 0;
+        overflow-y: scroll;
+        min-height: 100%;
+        background-color: #090d16;
+        color: #f8fafc;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        -webkit-overflow-scrolling: touch;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: transparent;
+        color: inherit;
+        font-family: inherit;
+        -webkit-overflow-scrolling: touch;
+      }
+      #busysync-boot-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 40%, #1e1b4b 0%, #090d16 80%);
+        z-index: 999999;
+        user-select: none;
+      }
+      .boot-spinner-wrap {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        margin-bottom: 24px;
+      }
+      .boot-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 3px solid transparent;
+        border-top-color: #6366f1;
+        animation: bootSpin 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+      }
+      .boot-ring:nth-child(2) {
+        border-top-color: #a855f7;
+        animation-delay: -0.4s;
+      }
+      .boot-ring:nth-child(3) {
+        border-top-color: #38bdf8;
+        animation-delay: -0.8s;
+      }
+      .boot-logo-icon {
+        position: absolute;
+        inset: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(99, 102, 241, 0.15);
+        border-radius: 50%;
+        color: #818cf8;
+        font-weight: 900;
+        font-size: 24px;
+        letter-spacing: -1px;
+      }
+      .boot-title {
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+        margin-bottom: 6px;
+        text-shadow: 0 0 24px rgba(99, 102, 241, 0.5);
+      }
+      .boot-status {
+        font-size: 13px;
+        color: #94a3b8;
+        font-weight: 500;
+        margin-bottom: 20px;
+        transition: color 0.3s;
+      }
+      .boot-progress-bar {
+        width: 220px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        overflow: hidden;
+        position: relative;
+      }
+      .boot-progress-fill {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 35%;
+        background: linear-gradient(90deg, #6366f1, #a855f7, #38bdf8);
+        border-radius: 999px;
+        animation: bootProgress 1.6s ease-in-out infinite alternate;
+      }
+      .boot-retry-btn {
+        margin-top: 18px;
+        padding: 8px 20px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffffff;
+        background: rgba(99, 102, 241, 0.3);
+        border: 1px solid rgba(99, 102, 241, 0.6);
+        border-radius: 8px;
+        cursor: pointer;
+        display: none;
+        transition: all 0.2s;
+      }
+      .boot-retry-btn:hover {
+        background: rgba(99, 102, 241, 0.5);
+        transform: translateY(-1px);
+      }
+      @keyframes bootSpin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      @keyframes bootProgress {
+        0% { left: 0%; width: 25%; }
+        100% { left: 75%; width: 25%; }
+      }
+    </style>
+    <script>
+      (function() {
+        // Instant passbook unblocker: If visitor is viewing a customer passbook magic link,
+        // unregister any stale service workers and purge cached HTML so scrolling is 100% unlocked
+        var p = window.location.pathname;
+        if (p.startsWith('/p/') || p === '/p' || p.startsWith('/passbook')) {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              for (var i = 0; i < regs.length; i++) regs[i].unregister();
+            });
+          }
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              for (var k = 0; k < keys.length; k++) caches.delete(keys[k]);
+            });
+          }
+        }
+      })();
+      (function() {
+        var bootStartTime = Date.now();
+        var reloaded = false;
+
+        // Auto-heal on unhandled script loading errors (chunk fail or cold boot)
+        window.addEventListener('error', function(e) {
+          var msg = (e && e.message) ? e.message.toLowerCase() : '';
+          var isModuleError = msg.includes('failed to fetch') || 
+                              msg.includes('dynamically imported') || 
+                              msg.includes('unexpected token') || 
+                              msg.includes('loading chunk');
+          if (isModuleError && !reloaded) {
+            reloaded = true;
+            console.warn('[BusySync Watchdog] Cold-start script error detected. Auto-reloading in 1.2s...');
+            setTimeout(function() { window.location.reload(); }, 1200);
+          }
+        }, true);
+
+        // Cold-boot heartbeat watchdog
+        var checkInterval = setInterval(function() {
+          var rootEl = document.getElementById('root');
+          var bootScreen = document.getElementById('busysync-boot-screen');
+          
+          if (!rootEl || !bootScreen) {
+            clearInterval(checkInterval);
+            return;
+          }
+
+          var elapsed = (Date.now() - bootStartTime) / 1000;
+          var statusEl = document.getElementById('boot-status-msg');
+          var retryBtn = document.getElementById('boot-retry-btn');
+
+          if (elapsed > 2.5 && statusEl) {
+            statusEl.textContent = 'Connecting to local BusySync engine...';
+          }
+          if (elapsed > 4.5) {
+            if (statusEl) statusEl.textContent = 'Starting services, auto-reconnecting...';
+            if (retryBtn) retryBtn.style.display = 'inline-block';
+            
+            // Ping server and auto-reload once alive
+            if (!reloaded && elapsed > 5) {
+              fetch('/health', { cache: 'no-store' })
+                .then(function(r) {
+                  if (r.ok && !reloaded) {
+                    reloaded = true;
+                    clearInterval(checkInterval);
+                    window.location.reload();
+                  }
+                })
+                .catch(function() {
+                  fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
+                    .then(function(r) {
+                      if (r.ok && !reloaded) {
+                        reloaded = true;
+                        clearInterval(checkInterval);
+                        window.location.reload();
+                      }
+                    }).catch(function() {});
+                });
+            }
+          }
+        }, 1000);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div id="busysync-boot-screen">
+        <div class="boot-spinner-wrap">
+          <div class="boot-ring"></div>
+          <div class="boot-ring"></div>
+          <div class="boot-ring"></div>
+          <div class="boot-logo-icon">BS</div>
+        </div>
+        <div class="boot-title">BusySync ERP Suite</div>
+        <div id="boot-status-msg" class="boot-status">Initializing workspace environment...</div>
+        <div class="boot-progress-bar">
+          <div class="boot-progress-fill"></div>
+        </div>
+        <button id="boot-retry-btn" class="boot-retry-btn" onclick="window.location.reload()">
+          ↻ Refresh Application
+        </button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

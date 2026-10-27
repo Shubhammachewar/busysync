@@ -1,0 +1,378 @@
+﻿[
+    {
+        "MasterType":  6,
+        "Name":  "BUDWEISER 500ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "BUDWEISER 650ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "BUDWEISER MAGNUM 500ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "FIRKI ND 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "HAYWARDS 5000 500ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "MAGNUM 650ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "KANGARO 1000 500ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "PREMIUM GOLD 90ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGIT CAPTAN 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SANTRI BLUE LABLE VD 90ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SANTRI BLUE LABEL VD 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SANTRY BLUE LABEL VD 750ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SOMRAS SOUAF N0 1 PET 90ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SNJ 10000 650ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SOMRAS SOUAF NO 1 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "VODKA NO 1 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "7STAR PUNCH 180ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer 330 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer 330ML (C)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer 500ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer 650ML (C)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "NAME"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU MANGO CRUSH -KDPL . 180 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU APPLE NO. 1 -KDPL . 180 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU APPLE NO. 1 -KDPL . 180 ML (P"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU APPLE NO. 1 -KDPL . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch No. 1 . 180 ML (P"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU MANGO CRUSH -KDPL . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU APPLE NO. 1 -KDPL . 750 ML (P"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU APPLE NO. 1 -KDPL . 90 ML(100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU MANGO CRUSH -KDPL . 750 ML (P"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU MANGO CRUSH -KDPL . 90 ML (Pe"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "DESHI DARU MANGO CRUSH -KDPL . 90 ML(100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch No. 1 . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch No. 1 . 750 ML (P"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch No. 1 . 90 ML (Pe"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 180 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch No. 1 . 90 ML(100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 90 ML (Pet)-"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Tango Punch-KD . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Volka No. 1 . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Volka No. 1 . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Volka No. 1 . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Volka No. 1 . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 375 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer . 330 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Firki Santri . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer . 500 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Kingfisher Strong Premium Beer . 650 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Premium Gold . 375 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Premium Gold . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Premium Gold . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 180 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 90 ML (Pet)-"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU TANGO GREEN NO. 1 . 7"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU CHARLI . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU TANGO GREEN NO. 1 . 1"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Premium Gold . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Rangit Desi Daru Captan No.1 . 90 ML (Pe"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Tuborg Strong International Premium Beer"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "SEVEN STAR PUNCH . 180 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Rangit Desi Daru Captan No.1 . 750 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Premium Gold . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Santri Blue Label VD . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 750 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 375 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Santri Blue Label VD . 180 ML (Pet)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Santri Blue Label VD . 375 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Santri Blue Label VD . 90 ML (Pet)-100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Tuborg Strong International? 330 ML"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Rangit Desi Daru Captan No.1 . 90 ML(100"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Deshi Daru Volka No. 1 . 90 ML(100)"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "RANGEET DESHI DARU TANGO GREEN NO. 1 . 9"
+    },
+    {
+        "MasterType":  6,
+        "Name":  "Somras Souaf No. 1 . 180 ML"
+    },
+    {
+        "MasterType":  2,
+        "Name":  "WHOLESALE PARCEL"
+    },
+    {
+        "MasterType":  2,
+        "Name":  "WHOLESALE SATALWADA"
+    }
+]

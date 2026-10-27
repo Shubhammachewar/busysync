@@ -1,0 +1,46 @@
+{
+  "defaultOriginPincode": "441806",
+  "warehouseName": "SOUNDAD",
+  "warehousePhone": "9876543210",
+  "warehouseAddress": "Plot No. 12, MIDC Industrial Area, Akola, Maharashtra",
+  "activePartners": {
+    "DELHIVERY": {
+      "enabled": true,
+      "mode": "auto",
+      "apiKey": "",
+      "clientCode": ""
+    },
+    "INDIAPOST": {
+      "enabled": true,
+      "mode": "auto",
+      "customerId": "",
+      "contractNo": ""
+    },
+    "BLUEDART": {
+      "enabled": true,
+      "mode": "auto",
+      "loginId": "",
+      "licenseKey": ""
+    },
+    "DTDC": {
+      "enabled": true,
+      "mode": "auto",
+      "customerCode": "",
+      "apiKey": ""
+    },
+    "SHADOWFAX": {
+      "enabled": true,
+      "mode": "auto",
+      "token": ""
+    },
+    "SHIPROCKET": {
+      "enabled": false,
+      "mode": "aggregator",
+      "email": "",
+      "password": "",
+      "token": ""
+    }
+  },
+  "autoWhatsAppOnShip": true,
+  "autoSyncBusyGrNo": true
+}

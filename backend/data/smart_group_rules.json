@@ -1,0 +1,38 @@
+[
+  {
+    "id": "preset_grp_insecticide",
+    "type": "GROUP",
+    "targetName": "Insecticide",
+    "smartMessage": "नमस्कार {{customerName}} जी, आपल्या खरेदीबद्दल धन्यवाद! 🙏\n\n🐛 *{{itemName}} (कीटकनाशक) फवारणी मार्गदर्शन:*\n• *प्रमाण:* २ ते २.५ मिली प्रति लिटर पाणी (३०-३५ मिली प्रति १५ लिटर पंप).\n• औषध चांगले विरघळण्यासाठी *स्टिकर (Gond/Spreader)* अवश्य वापरा.\n• फवारणी करताना तोंडाला मास्क व हातमोजे वापरा.\n\nअधिक माहितीसाठी संपर्क: {{storePhone}}\n{{storeName}} 🌾",
+    "mediaUrl": "",
+    "isEnabled": true,
+    "updatedAt": "2026-10-11T05:45:56.833Z"
+  },
+  {
+    "id": "preset_grp_weedicide",
+    "type": "GROUP",
+    "targetName": "Weedicide",
+    "smartMessage": "नमस्कार {{customerName}} जी! 🙏\n\n🌾 *{{itemName}} (तणनाशक) वापरताना महत्त्वाची काळजी:*\n• जमिनीत पुरेसा ओलावा (वाफसा) असतानाच फवारणी करावी.\n• फवारणीसाठी *फ्लॅट फॅन (कट) नोझल* वापरा.\n• स्वच्छ पाणी वापरा, गढूळ पाण्याचा वापर टाळा.\n\nबिल क्र: {{billNo}} | {{storeName}} 📞 {{storePhone}}",
+    "mediaUrl": "",
+    "isEnabled": true,
+    "updatedAt": "2026-10-11T05:45:56.833Z"
+  },
+  {
+    "id": "preset_grp_fungicide",
+    "type": "GROUP",
+    "targetName": "Fungicide",
+    "smartMessage": "नमस्कार {{customerName}} जी! 🙏\n\n🍄 *{{itemName}} (बुरशीनाशक) फवारणी सल्ला:*\n• *प्रमाण:* २ ग्रॅम/मिली प्रति लिटर पाणी (३० ग्रॅम/मिली प्रति पंप).\n• प्रादुर्भाव दिसताच त्वरित पहिली फवारणी घ्या, गरज भासल्यास ८-१० दिवसांनी दुसरी फवारणी करा.\n• कीटकनाशकासोबत मिश्रण करताना सुसंगतता तपासा.\n\nआपल्या सेवेत: {{storeName}} ({{storePhone}})",
+    "mediaUrl": "",
+    "isEnabled": true,
+    "updatedAt": "2026-10-11T05:45:56.833Z"
+  },
+  {
+    "id": "preset_grp_fertilizer",
+    "type": "GROUP",
+    "targetName": "Fertilizer",
+    "smartMessage": "प्रिय {{customerName}} जी, {{storeName}} कडून सस्नेह नमस्कार! 🌱\n\n🌿 *{{itemName}} वापर मार्गदर्शन:*\n• रासायनिक खते पिकाच्या मुळांजवळ ओलावा असतानाच द्यावीत.\n• एकाच वेळी अतिरिक्त खत देण्याऐवजी विभागून दिल्यास पिकास उत्तम पोषण मिळते.\n• खत दिल्यानंतर हलके पाणी (सिंचन) द्यावे.\n\nखरेदी: {{qty}} नग | बिल क्र: {{billNo}}\nआपला डिजिटल पासबुक: {{passbookUrl}}",
+    "mediaUrl": "",
+    "isEnabled": true,
+    "updatedAt": "2026-10-11T05:45:56.833Z"
+  }
+]

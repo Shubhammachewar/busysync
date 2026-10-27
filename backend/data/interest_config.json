@@ -1,0 +1,39 @@
+{
+  "monthlyRate": 1.5,
+  "gracePeriodDays": 30,
+  "calculationMode": "TIERED",
+  "slabs": [
+    {
+      "minDays": 0,
+      "maxDays": 30,
+      "rate": 0,
+      "label": "Grace Period",
+      "color": "#10b981"
+    },
+    {
+      "minDays": 31,
+      "maxDays": 60,
+      "rate": 1.5,
+      "label": "Standard Rate",
+      "color": "#f59e0b"
+    },
+    {
+      "minDays": 61,
+      "maxDays": 90,
+      "rate": 2,
+      "label": "Overdue Penalty",
+      "color": "#f97316"
+    },
+    {
+      "minDays": 91,
+      "maxDays": 9999,
+      "rate": 2.5,
+      "label": "High-Risk Penalty",
+      "color": "#ef4444"
+    }
+  ],
+  "upiVpa": "",
+  "shopName": "Shubham Krushi Kendra",
+  "ownerPhone": "7020954451",
+  "autoCronEnabled": true
+}

@@ -1,0 +1,2870 @@
+/* eslint-disable react-hooks/exhaustive-deps, react-refresh/only-export-components, no-unused-vars */
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import toast from 'react-hot-toast';
+import { useParams } from 'react-router-dom';
+import { 
+  FileText, Download, CreditCard, QrCode, CheckCircle2, AlertCircle, 
+  Phone, MessageSquare, ArrowUpRight, ChevronDown, 
+  ChevronUp, ShieldCheck, RefreshCw, Copy, Check, ExternalLink,
+  MapPin, User, Receipt, Clock, Banknote, Calendar, SlidersHorizontal,
+  X, Smartphone, Share2, Languages, Sun, Users,
+  WifiOff, Send, HelpCircle, Tag, Sprout, Home, Moon, Image as ImageIcon,
+  Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award
+} from 'lucide-react';
+import QRCode from 'react-qr-code';
+
+const CustomerPassbook = () => {
+  const pullStartY = useRef(null);
+  const { token: paramToken } = useParams();
+  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const queryToken = searchParams.get('token');
+  const queryPhone = searchParams.get('c') || searchParams.get('phone') || searchParams.get('m');
+  const queryAcc = searchParams.get('acc') || searchParams.get('accountCode');
+  const token = paramToken || queryToken || queryPhone || queryAcc || '';
+
+  // 1. Language State
+  const [lang, setLang] = useState('MR'); // 'MR' | 'EN'
+
+  // 2. Data & Fetching States
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [data, setData] = useState(null);
+  const [selectedAccountCode, setSelectedAccountCode] = useState(() => searchParams.get('acc') || '');
+
+  // 3. App Bottom Navigation ('home' | 'bills' | 'guides' | 'profile')
+  const [activeNav, setActiveNav] = useState('home');
+
+  // 4. Bills Sub-Tabs ('INVOICE' | 'RECEIPT' | 'SALE_RETURN' | 'PRODUCTS')
+  const [billSubTab, setBillSubTab] = useState('INVOICE');
+  const [billsSearch, setBillsSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('ALL'); // 'ALL' | 'FERTILIZER' | 'SEED' | 'PESTICIDE' | 'OTHER'
+
+  // 5. Ledger / Home Date Filter
+  const [datePreset, setDatePreset] = useState('THIS_FY');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [showCustomDate, setShowCustomDate] = useState(false);
+
+  // 6. Modal States
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [selectedAmount, setSelectedAmount] = useState(0);
+  const [customAmount, setCustomAmount] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  const [selectedBillVoucher, setSelectedBillVoucher] = useState(null);
+
+  const [showUtrModal, setShowUtrModal] = useState(false);
+  const [utrAmount, setUtrAmount] = useState('');
+  const [utrNumber, setUtrNumber] = useState('');
+  const [utrApp, setUtrApp] = useState('Google Pay');
+  const [utrVchRef, setUtrVchRef] = useState('');
+  const [utrNotes, setUtrNotes] = useState('');
+  const [utrSubmitting, setUtrSubmitting] = useState(false);
+  const [utrSuccessData, setUtrSuccessData] = useState(null);
+
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [receiptImageData, setReceiptImageData] = useState(null);
+
+  // 7. PWA Install State
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+  const [showIosModal, setShowIosModal] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  // 8. Offline & Pull-to-Refresh
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const [cachedTimestamp, setCachedTimestamp] = useState(null);
+  const [isPulling, setIsPulling] = useState(false);
+  const [pullY, setPullY] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // 9. Guides Accordion State
+  const [expandedGuide, setExpandedGuide] = useState('guide-1');
+
+  // 10. Dark Mode & Daylight High-Contrast Mode
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('busy_passbook_dark_mode');
+      if (saved !== null) return saved === 'true';
+      return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch { return false; }
+  });
+
+  const [daylightMode, setDaylightMode] = useState(() => {
+    try {
+      return localStorage.getItem('busy_passbook_daylight_mode') === 'true';
+    } catch { return false; }
+  });
+
+  const toggleDarkMode = () => {
+    setDarkMode(prev => {
+      const next = !prev;
+      try { localStorage.setItem('busy_passbook_dark_mode', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  const toggleDaylightMode = () => {
+    setDaylightMode(prev => {
+      const next = !prev;
+      try { localStorage.setItem('busy_passbook_daylight_mode', String(next)); } catch {}
+      return next;
+    });
+  };
+
+  // Color theme tokens based on Dark/Daylight mode
+  const dm = darkMode && !daylightMode;
+  const theme = {
+    bg: daylightMode ? '#ffffff' : (dm ? '#0b1120' : '#f8fafc'),
+    cardBg: daylightMode ? '#ffffff' : (dm ? '#131e32' : '#ffffff'),
+    cardBorder: daylightMode ? '#000000' : (dm ? '#22324d' : '#e2e8f0'),
+    text: daylightMode ? '#000000' : (dm ? '#f1f5f9' : '#0f172a'),
+    textMuted: daylightMode ? '#1e293b' : (dm ? '#94a3b8' : '#64748b'),
+    primary: '#059669', // Emerald 600
+    primaryLight: dm ? 'rgba(5, 150, 105, 0.2)' : '#ecfdf5',
+    accent: '#10b981',
+    danger: '#dc2626',
+    dangerLight: dm ? 'rgba(220, 38, 38, 0.2)' : '#fef2f2',
+    navBg: daylightMode ? '#ffffff' : (dm ? '#0f172a' : '#ffffff'),
+    navBorder: daylightMode ? '#000000' : (dm ? '#1e293b' : '#e2e8f0')
+  };
+
+  // PWA Prompt Detection
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      setIsStandalone(true);
+      setIsInstalled(true);
+    }
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    if (/iphone|ipad|ipod/.test(userAgent) && !window.MSStream) {
+      setIsIos(true);
+    }
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setIsInstalled(true);
+        toast.success(lang === 'MR' ? 'अ‍ॅप यशस्वीरित्या इन्स्टॉल झाले! 🎉' : 'App installed successfully! 🎉');
+      }
+      setDeferredPrompt(null);
+    } else if (isIos) {
+      setShowIosModal(true);
+    } else {
+      toast(lang === 'MR' ? 'ब्राउझरच्या मेनूमधून "Add to Home Screen" निवडा' : 'Select "Add to Home Screen" in your browser menu', { icon: '📲' });
+    }
+  };
+
+  // Fetch Passbook Data
+  const fetchPassbookData = useCallback(async (targetAcc = selectedAccountCode) => {
+    if (!token) {
+      setLoading(false);
+      setError('कृपया व्हॉट्सअॅप मेसेजमधील वैध पासबुक लिंक वापरा.');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const accQuery = targetAcc ? `?acc=${encodeURIComponent(targetAcc)}` : '';
+      const res = await fetch(`/api/passbook/${token}${accQuery}`);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'अवैध किंवा अपूर्ण पासबुक लिंक.');
+      }
+      setData(json.data);
+      setIsOffline(false);
+
+      // Cache locally for offline field use
+      try {
+        const nowIso = new Date().toISOString();
+        localStorage.setItem(`busy_passbook_offline_${token}`, JSON.stringify({
+          data: json.data,
+          cachedAt: nowIso
+        }));
+        setCachedTimestamp(nowIso);
+      } catch (e) {
+        console.warn('Cache error:', e);
+      }
+
+      const outBal = json.data?.financials?.outstandingBalance || 0;
+      setSelectedAmount(outBal);
+      if (json.data?.customer?.accountCode && !selectedAccountCode) {
+        setSelectedAccountCode(json.data.customer.accountCode);
+      }
+      if (json.data?.financialYear) {
+        setStartDate(json.data.financialYear.startDate);
+        setEndDate(json.data.financialYear.endDate);
+      }
+    } catch (err) {
+      // Offline fallback
+      try {
+        const cachedRaw = localStorage.getItem(`busy_passbook_offline_${token}`);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed?.data) {
+            setData(parsed.data);
+            setCachedTimestamp(parsed.cachedAt);
+            setIsOffline(true);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {}
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [token, selectedAccountCode]);
+
+  useEffect(() => {
+    fetchPassbookData();
+  }, [fetchPassbookData]);
+
+  // Account Switching
+  const handleSwitchAccount = (newAccCode) => {
+    if (!newAccCode || newAccCode === selectedAccountCode) return;
+    setSelectedAccountCode(newAccCode);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('acc', newAccCode);
+      window.history.replaceState({}, '', url.toString());
+    } catch {}
+    fetchPassbookData(newAccCode);
+    toast.success(lang === 'MR' ? 'खाते यशस्वीरित्या बदलले! ✅' : 'Account switched successfully! ✅');
+  };
+
+  // Date Presets Handler
+  const handleDatePreset = (preset) => {
+    setDatePreset(preset);
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const toIsoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    if (preset === 'ALL') {
+      setStartDate('');
+      setEndDate('');
+      setShowCustomDate(false);
+    } else if (preset === 'THIS_MONTH') {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(toIsoDate(firstDay));
+      setEndDate(toIsoDate(now));
+      setShowCustomDate(false);
+    } else if (preset === 'LAST_30_DAYS') {
+      const past30 = new Date(now);
+      past30.setDate(now.getDate() - 30);
+      setStartDate(toIsoDate(past30));
+      setEndDate(toIsoDate(now));
+      setShowCustomDate(false);
+    } else if (preset === 'THIS_FY') {
+      if (data?.financialYear?.startDate && data?.financialYear?.endDate) {
+        setStartDate(data.financialYear.startDate);
+        setEndDate(data.financialYear.endDate);
+      } else {
+        const yr = now.getFullYear();
+        const mo = now.getMonth();
+        const startYr = mo >= 3 ? yr : yr - 1;
+        setStartDate(`${startYr}-04-01`);
+        setEndDate(`${startYr + 1}-03-31`);
+      }
+      setShowCustomDate(false);
+    } else if (preset === 'CUSTOM') {
+      setShowCustomDate(true);
+    }
+  };
+
+  // Filtered Vouchers (Date filtered for Ledger)
+  const ledgerVouchers = useMemo(() => {
+    if (!data?.vouchers) return [];
+    let list = [...data.vouchers];
+    if (startDate) list = list.filter(v => v.date && v.date >= startDate);
+    if (endDate) list = list.filter(v => v.date && v.date <= endDate);
+    // Sort chronological for ledger
+    list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id - a.id));
+    return list;
+  }, [data?.vouchers, startDate, endDate]);
+
+  // Bills List filtered by subTab and search
+  const filteredBills = useMemo(() => {
+    if (!data?.vouchers) return [];
+    let list = [...data.vouchers];
+
+    // Filter by Tab Type
+    if (billSubTab === 'INVOICE') {
+      list = list.filter(v => v.type === 'INVOICE');
+    } else if (billSubTab === 'RECEIPT') {
+      list = list.filter(v => v.type === 'RECEIPT');
+    } else if (billSubTab === 'SALE_RETURN') {
+      list = list.filter(v => v.type === 'SALE_RETURN');
+    }
+
+    // Search filter
+    if (billsSearch.trim()) {
+      const q = billsSearch.trim().toLowerCase();
+      list = list.filter(v => {
+        const vchMatch = (v.vchNo || '').toLowerCase().includes(q);
+        const amtMatch = String(v.totalAmount || '').includes(q);
+        const itemMatch = (v.items || []).some(i => (i.itemName || '').toLowerCase().includes(q));
+        const narrMatch = (v.narration || '').toLowerCase().includes(q);
+        return vchMatch || amtMatch || itemMatch || narrMatch;
+      });
+    }
+
+    // Category filter
+    if (categoryFilter !== 'ALL') {
+      const fertRegex = /खत|युरिया|urea|dap|potash|mop|ssp|npk|10:26:26|12:32:16|20:20:0|zinc|boron|magnesium|sulphur|fert|खाद|complex/i;
+      const seedRegex = /बियाणे|seed|soyabean|soya|cotton|bg ii|paddy|chana|wheat|maize|moong|urad|hybrid|बीज/i;
+      const pestRegex = /कीटक|औषध|तण|बुरशी|pest|insect|herb|fung|chlorpyri|glyphosate|atrazine|confidor|imidacloprid|coragen|कीटनाशक|दवा/i;
+
+      list = list.filter(v => {
+        const itemNames = (v.items || []).map(i => `${i.itemName || ''}`).join(' ');
+        if (categoryFilter === 'FERTILIZER') return fertRegex.test(itemNames);
+        if (categoryFilter === 'SEED') return seedRegex.test(itemNames);
+        if (categoryFilter === 'PESTICIDE') return pestRegex.test(itemNames);
+        if (categoryFilter === 'OTHER') return !fertRegex.test(itemNames) && !seedRegex.test(itemNames) && !pestRegex.test(itemNames);
+        return true;
+      });
+    }
+
+    list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id - a.id));
+    return list;
+  }, [data?.vouchers, billSubTab, billsSearch, categoryFilter]);
+
+  // Aggregated Products List from all Invoices
+  const productInfoList = useMemo(() => {
+    if (!data?.vouchers) return [];
+    const map = new Map();
+
+    data.vouchers.forEach(v => {
+      if (v.type === 'INVOICE' && Array.isArray(v.items)) {
+        v.items.forEach(i => {
+          const name = (i.itemName || 'Unnamed Item').trim();
+          const key = name.toLowerCase();
+          const qty = Number(i.qty || i.quantity || 1);
+          const amt = Number(i.amount || (qty * (Number(i.price || i.rate) || 0)));
+          const unit = i.unit || 'नग';
+          const rate = Number(i.price || i.rate || 0);
+
+          if (!map.has(key)) {
+            map.set(key, {
+              itemName: name,
+              totalQty: 0,
+              unit,
+              totalAmount: 0,
+              rates: [],
+              lastDate: v.date,
+              lastBillNo: v.vchNo || v.id,
+              count: 0
+            });
+          }
+          const itemObj = map.get(key);
+          itemObj.totalQty += qty;
+          itemObj.totalAmount += amt;
+          itemObj.count += 1;
+          if (rate > 0) itemObj.rates.push(rate);
+          if (v.date && (!itemObj.lastDate || v.date > itemObj.lastDate)) {
+            itemObj.lastDate = v.date;
+            itemObj.lastBillNo = v.vchNo || v.id;
+          }
+        });
+      }
+    });
+
+    let items = Array.from(map.values()).map(it => {
+      const avgRate = it.rates.length > 0 ? (it.rates.reduce((a, b) => a + b, 0) / it.rates.length) : (it.totalAmount / (it.totalQty || 1));
+      return {
+        ...it,
+        avgRate: Math.round(avgRate * 100) / 100
+      };
+    });
+
+    // Search filter for products
+    if (billsSearch.trim()) {
+      const q = billsSearch.trim().toLowerCase();
+      items = items.filter(it => it.itemName.toLowerCase().includes(q));
+    }
+
+    // Category filter for products
+    if (categoryFilter !== 'ALL') {
+      const fertRegex = /खत|युरिया|urea|dap|potash|mop|ssp|npk|10:26:26|12:32:16|20:20:0|zinc|boron|magnesium|sulphur|fert|खाद|complex/i;
+      const seedRegex = /बियाणे|seed|soyabean|soya|cotton|bg ii|paddy|chana|wheat|maize|moong|urad|hybrid|बीज/i;
+      const pestRegex = /कीटक|औषध|तण|बुरशी|pest|insect|herb|fung|chlorpyri|glyphosate|atrazine|confidor|imidacloprid|coragen|कीटनाशक|दवा/i;
+
+      items = items.filter(it => {
+        if (categoryFilter === 'FERTILIZER') return fertRegex.test(it.itemName);
+        if (categoryFilter === 'SEED') return seedRegex.test(it.itemName);
+        if (categoryFilter === 'PESTICIDE') return pestRegex.test(it.itemName);
+        if (categoryFilter === 'OTHER') return !fertRegex.test(it.itemName) && !seedRegex.test(it.itemName) && !pestRegex.test(it.itemName);
+        return true;
+      });
+    }
+
+    items.sort((a, b) => b.totalAmount - a.totalAmount);
+    return items;
+  }, [data?.vouchers, billsSearch, categoryFilter]);
+
+  // UPI Link Generator
+  const currentPayAmount = customAmount ? parseFloat(customAmount) : selectedAmount;
+  const upiId = data?.shop?.upiId || '8928313708@okaxis';
+  const shopName = data?.shop?.name || 'Krushak Media';
+  const upiPayLink = useMemo(() => {
+    const amt = (currentPayAmount > 0) ? currentPayAmount.toFixed(2) : '0';
+    return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName)}&am=${amt}&cu=INR&tn=${encodeURIComponent(`Passbook-${data?.customer?.name || 'Customer'}`)}`;
+  }, [upiId, shopName, currentPayAmount, data?.customer?.name]);
+
+  // Dispute / Inquiry on WhatsApp
+  const handleDisputeBill = (v) => {
+    if (!v) return;
+    const shopPhone = data?.shop?.phone || '8928313708';
+    const cleanPhone = String(shopPhone).replace(/\D/g, '').slice(-10);
+    const partyName = data?.customer?.name || 'ग्राहक';
+    const sName = data?.shop?.name || 'दुकानदार';
+    const vchTitle = v.type === 'RECEIPT' ? (lang === 'MR' ? 'जमा पावती' : 'Payment Receipt') : (lang === 'MR' ? 'खरेदी बिल' : 'Tax Invoice');
+
+    const disputeText = lang === 'MR'
+      ? `नमस्कार *${sName}* 🙏\n\nमी *${partyName}* बोलत आहे. माझ्या डिजिटल पासबुकमधील खालील व्यवहाराबाबत मला माहिती हवी आहे:\n\n` +
+        `🧾 *प्रकार:* ${vchTitle}\n` +
+        `🔢 *बिल क्र:* *${v.vchNo || v.id}*\n` +
+        `📅 *तारीख:* ${v.formattedDate || v.date}\n` +
+        `💵 *रक्कम:* ₹${Number(v.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
+        `👉 कृपया खात्री करून सांगावे.`
+      : `Hello *${sName}* 🙏\n\nI am *${partyName}*. I have a query regarding this entry in my Passbook:\n\n` +
+        `🧾 *Type:* ${vchTitle}\n` +
+        `🔢 *Bill No:* *${v.vchNo || v.id}*\n` +
+        `📅 *Date:* ${v.formattedDate || v.date}\n` +
+        `💵 *Amount:* ₹${Number(v.totalAmount || 0).toLocaleString('en-IN')}`;
+
+    window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(disputeText)}`, '_blank');
+  };
+
+  // Connect to Shopkeeper on WhatsApp
+  const handleConnectWhatsApp = () => {
+    const shopPhone = data?.shop?.phone || '8928313708';
+    const cleanPhone = String(shopPhone).replace(/\D/g, '').slice(-10);
+    const partyName = data?.customer?.name || '';
+    const text = lang === 'MR'
+      ? `नमस्कार ${data?.shop?.name || ''} 🙏, मी ${partyName} बोलत आहे.`
+      : `Hello ${data?.shop?.name || ''} 🙏, I am ${partyName}.`;
+    window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  // Connect to Shopkeeper via Phone call
+  const handleCallShop = () => {
+    const shopPhone = data?.shop?.phone || '8928313708';
+    const cleanPhone = String(shopPhone).replace(/\D/g, '').slice(-10);
+    window.location.href = `tel:+91${cleanPhone}`;
+  };
+
+  // Submit UTR
+  const handleSubmitUtr = async (e) => {
+    e.preventDefault();
+    if (!utrNumber || utrNumber.trim().length < 6) {
+      toast.error(lang === 'MR' ? 'कृपया वैध 12 अंकी UTR / Transaction No टाका.' : 'Please enter valid UTR / Ref No.');
+      return;
+    }
+    const amt = parseFloat(utrAmount);
+    if (!amt || amt <= 0) {
+      toast.error(lang === 'MR' ? 'कृपया योग्य रक्कम प्रविष्ट करा.' : 'Please enter a valid amount.');
+      return;
+    }
+
+    setUtrSubmitting(true);
+    try {
+      const res = await fetch(`/api/passbook/${token}/submit-payment-utr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: amt,
+          utrNumber: utrNumber.trim(),
+          paymentApp: utrApp,
+          voucherRef: utrVchRef || undefined,
+          notes: utrNotes || undefined,
+          customerName: data?.customer?.name,
+          customerPhone: data?.customer?.phone
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to submit UTR');
+      }
+      setUtrSuccessData(json.data || { utrNumber, amount: amt, submittedAt: new Date().toISOString() });
+      toast.success(lang === 'MR' ? 'पेमेंट पडताळणी नोंद यशस्वी झाली! 🎉' : 'Payment proof submitted successfully! 🎉');
+    } catch (err) {
+      toast.error(err.message || 'त्रुटी आढळली.');
+    } finally {
+      setUtrSubmitting(false);
+    }
+  };
+
+  // Generate Branded Shareable Receipt Image
+  const generateReceiptImage = useCallback(() => {
+    if (!data) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 440;
+      const ctx = canvas.getContext('2d');
+
+      // Gradient background
+      const grad = ctx.createLinearGradient(0, 0, 720, 440);
+      grad.addColorStop(0, '#047857');
+      grad.addColorStop(1, '#065f46');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 720, 440);
+
+      // Shop Name
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(data.shop?.name || 'BusySync Store', 36, 60);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(36, 76, 648, 2);
+
+      // Customer
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.font = '16px sans-serif';
+      ctx.fillText(lang === 'MR' ? 'ग्राहक नाव:' : 'Customer:', 36, 115);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(data.customer?.name || '', 36, 145);
+
+      // Balance
+      const outBal = Number(data.financials?.outstandingBalance || 0);
+      const isPaidFull = data.financials?.isPaidInFull;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.font = '16px sans-serif';
+      ctx.fillText(lang === 'MR' ? 'चालू एकूण बाकी:' : 'Current Balance:', 36, 205);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 46px sans-serif';
+      ctx.fillText(`₹${outBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 36, 260);
+
+      // Badge
+      ctx.fillStyle = isPaidFull ? '#10b981' : '#ef4444';
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(36, 290, 180, 36, 18) : ctx.rect(36, 290, 180, 36);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(isPaidFull ? '✓ PAID IN FULL' : '⚠ PAYMENT DUE', 52, 314);
+
+      // Footer
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('Digital Passbook | Powered by BusySync', 36, 405);
+
+      const now = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      ctx.textAlign = 'right';
+      ctx.fillText(now, 684, 405);
+
+      setReceiptImageData(canvas.toDataURL('image/png'));
+      setShowReceiptModal(true);
+    } catch (e) {
+      toast.error('Could not generate receipt image.');
+    }
+  }, [data, lang]);
+
+  if (loading) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: theme.bg,
+        color: theme.text,
+        fontFamily: 'system-ui, -apple-system, sans-serif'
+      }}>
+        <div style={{
+          width: '48px',
+          height: '48px',
+          borderRadius: '50%',
+          border: '4px solid #e2e8f0',
+          borderTopColor: '#059669',
+          animation: 'spin 0.8s linear infinite'
+        }} />
+        <p style={{ marginTop: '1rem', fontSize: '0.95rem', fontWeight: 600, color: theme.textMuted }}>
+          {lang === 'MR' ? 'डिजिटल पासबुक उघडत आहे...' : 'Loading Digital Passbook...'}
+        </p>
+        <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: theme.bg,
+        color: theme.text,
+        padding: '1.5rem',
+        textAlign: 'center',
+        fontFamily: 'system-ui, -apple-system, sans-serif'
+      }}>
+        <div style={{
+          width: '64px',
+          height: '64px',
+          borderRadius: '20px',
+          background: theme.dangerLight,
+          color: theme.danger,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginBottom: '1rem'
+        }}>
+          <AlertCircle size={32} />
+        </div>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+          {lang === 'MR' ? 'पासबुक लिंक अवैध आहे' : 'Invalid Passbook Link'}
+        </h2>
+        <p style={{ fontSize: '0.88rem', color: theme.textMuted, maxWidth: '400px', lineHeight: 1.5, marginBottom: '1.5rem' }}>
+          {error || 'कृपया दुकानदाराने पाठवलेली अधिकृत व्हॉट्सअॅप लिंक वापरा.'}
+        </p>
+        <button
+          onClick={() => window.location.reload()}
+          style={{
+            background: theme.primary,
+            color: '#fff',
+            border: 'none',
+            padding: '0.65rem 1.4rem',
+            borderRadius: '12px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          {lang === 'MR' ? 'पुन्हा प्रयत्न करा' : 'Retry'}
+        </button>
+      </div>
+    );
+  }
+
+  const outBal = Number(data.financials?.outstandingBalance || 0);
+  const isPaidFull = data.financials?.isPaidInFull || outBal <= 0;
+  const multiAccounts = Array.isArray(data.accounts) && data.accounts.length > 1 ? data.accounts : null;
+
+  return (
+    <div style={{
+      minHeight: '100vh',
+      background: theme.bg,
+      color: theme.text,
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      paddingBottom: '80px', // Space for fixed bottom bar
+      position: 'relative'
+    }}>
+      {/* 1. TOP APP BAR (Minimal UI) */}
+      <header style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 40,
+        background: theme.cardBg,
+        borderBottom: `1px solid ${theme.cardBorder}`,
+        backdropFilter: 'blur(10px)',
+        padding: '0.75rem 1rem'
+      }}>
+        <div style={{
+          maxWidth: '680px',
+          margin: '0 auto',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between'
+        }}>
+          {/* Shop Brand & Title */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <div style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              fontSize: '1.1rem',
+              boxShadow: '0 2px 8px rgba(5, 150, 105, 0.25)'
+            }}>
+              {data.shop?.name ? data.shop.name.charAt(0) : 'P'}
+            </div>
+            <div>
+              <h1 style={{ fontSize: '0.96rem', fontWeight: 700, margin: 0, lineHeight: 1.2 }}>
+                {data.shop?.name || 'BusySync'}
+              </h1>
+              <span style={{ fontSize: '0.72rem', color: theme.textMuted, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <ShieldCheck size={12} color="#059669" />
+                {lang === 'MR' ? 'डिजिटल पासबुक' : 'Digital Passbook'}
+              </span>
+            </div>
+          </div>
+
+          {/* Quick Actions in Header */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            {/* Multi-Account Switcher */}
+            {multiAccounts && (
+              <select
+                value={selectedAccountCode}
+                onChange={(e) => handleSwitchAccount(e.target.value)}
+                style={{
+                  padding: '0.35rem 0.6rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  borderRadius: '10px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                {multiAccounts.map(acc => (
+                  <option key={acc.code} value={acc.code}>
+                    {acc.name || acc.code}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Language Switcher */}
+            <button
+              onClick={() => setLang(l => l === 'MR' ? 'EN' : 'MR')}
+              title="Change Language"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.2rem',
+                padding: '0.35rem 0.6rem',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                borderRadius: '10px',
+                border: `1px solid ${theme.cardBorder}`,
+                background: theme.cardBg,
+                color: theme.primary,
+                cursor: 'pointer'
+              }}
+            >
+              <Languages size={14} />
+              <span>{lang === 'MR' ? 'EN' : 'मराठी'}</span>
+            </button>
+
+            {/* Dark Mode Toggle */}
+            <button
+              onClick={toggleDarkMode}
+              title="Toggle Dark Mode"
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '10px',
+                border: `1px solid ${theme.cardBorder}`,
+                background: theme.cardBg,
+                color: theme.textMuted,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              {dm ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            {/* Install PWA Icon (if available) */}
+            {!isInstalled && deferredPrompt && (
+              <button
+                onClick={handleInstallClick}
+                title="Install App"
+                style={{
+                  background: theme.primary,
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '0.35rem 0.65rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Download size={13} />
+                <span>{lang === 'MR' ? 'अ‍ॅप घ्या' : 'Install'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Offline Warning Banner */}
+        {isOffline && (
+          <div style={{
+            maxWidth: '680px',
+            margin: '0.5rem auto 0 auto',
+            background: '#fef3c7',
+            color: '#92400e',
+            borderRadius: '8px',
+            padding: '0.4rem 0.8rem',
+            fontSize: '0.76rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            fontWeight: 600
+          }}>
+            <WifiOff size={14} />
+            <span>{lang === 'MR' ? '📡 ऑफलाइन मोड: कॅशे केलेला खाते उतारा दाखवत आहे.' : '📡 Offline Mode: Showing cached passbook.'}</span>
+          </div>
+        )}
+      </header>
+
+      {/* 2. MAIN APP CONTENT CONTAINER */}
+      <main style={{ maxWidth: '680px', margin: '0 auto', padding: '1rem' }}>
+
+        {/* ======================================================== */}
+        {/* TAB 1: HOME (LEDGER & BALANCE)                           */}
+        {/* ======================================================== */}
+        {activeNav === 'home' && (
+          <div>
+            {/* Customer Greeting Bar */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '0.9rem'
+            }}>
+              <div>
+                <span style={{ fontSize: '0.76rem', color: theme.textMuted }}>
+                  {lang === 'MR' ? 'सन्माननीय ग्राहक' : 'Customer Account'}
+                </span>
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
+                  {data.customer?.name}
+                </h2>
+              </div>
+              {data.customer?.accountCode && (
+                <span style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  background: theme.primaryLight,
+                  color: theme.primary,
+                  padding: '0.25rem 0.6rem',
+                  borderRadius: '8px'
+                }}>
+                  {data.customer.accountCode}
+                </span>
+              )}
+            </div>
+
+            {/* Financial Hero Balance Card (Minimal Modern) */}
+            <div style={{
+              background: isPaidFull ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : (dm ? '#19263e' : '#ffffff'),
+              border: `1px solid ${isPaidFull ? '#047857' : (dm ? '#2b3d5c' : '#e2e8f0')}`,
+              borderRadius: '20px',
+              padding: '1.3rem',
+              color: isPaidFull ? '#ffffff' : theme.text,
+              boxShadow: dm ? '0 4px 20px rgba(0,0,0,0.3)' : '0 4px 20px rgba(0,0,0,0.05)',
+              marginBottom: '1rem',
+              position: 'relative',
+              overflow: 'hidden'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <span style={{
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: isPaidFull ? 'rgba(255,255,255,0.85)' : theme.textMuted
+                  }}>
+                    {lang === 'MR' ? 'चालू एकूण बाकी (Outstanding)' : 'Current Balance (Due)'}
+                  </span>
+                  <div style={{ fontSize: '2.1rem', fontWeight: 900, marginTop: '0.2rem', letterSpacing: '-0.5px' }}>
+                    ₹{outBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+
+                {/* Status Badge */}
+                <div style={{
+                  padding: '0.35rem 0.75rem',
+                  borderRadius: '20px',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  background: isPaidFull ? 'rgba(255,255,255,0.2)' : theme.dangerLight,
+                  color: isPaidFull ? '#ffffff' : theme.danger,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem'
+                }}>
+                  {isPaidFull ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+                  <span>{isPaidFull ? (lang === 'MR' ? 'बाकी निरंक' : 'Paid in Full') : (lang === 'MR' ? 'बाकी देणे' : 'Payment Due')}</span>
+                </div>
+              </div>
+
+              {/* 3 Metric Stats (Opening Bal, Total Billed, Total Paid) */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr 1fr',
+                gap: '0.6rem',
+                marginTop: '1.1rem',
+                paddingTop: '1rem',
+                borderTop: `1px solid ${isPaidFull ? 'rgba(255,255,255,0.2)' : (dm ? '#2b3d5c' : '#f1f5f9')}`
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: isPaidFull ? 'rgba(255,255,255,0.75)' : theme.textMuted }}>
+                    {lang === 'MR' ? 'सुरुवातीची बाकी' : 'Opening Bal'}
+                  </div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, marginTop: '0.15rem' }}>
+                    ₹{Number(data.financials?.openingBal || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: isPaidFull ? 'rgba(255,255,255,0.75)' : theme.textMuted }}>
+                    {lang === 'MR' ? 'एकूण खरेदी' : 'Total Billed'}
+                  </div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, marginTop: '0.15rem' }}>
+                    ₹{Number(data.financials?.totalDebit || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '0.7rem', color: isPaidFull ? 'rgba(255,255,255,0.75)' : theme.textMuted }}>
+                    {lang === 'MR' ? 'एकूण जमा' : 'Total Paid'}
+                  </div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, marginTop: '0.15rem' }}>
+                    ₹{Number(data.financials?.totalCredit || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons Inside Balance Card */}
+              <div style={{ display: 'flex', gap: '0.6rem', marginTop: '1.1rem' }}>
+                <button
+                  onClick={() => {
+                    setSelectedAmount(outBal > 0 ? outBal : 1000);
+                    setShowQrModal(true);
+                  }}
+                  style={{
+                    flex: 1,
+                    background: isPaidFull ? '#ffffff' : theme.primary,
+                    color: isPaidFull ? '#047857' : '#ffffff',
+                    border: 'none',
+                    borderRadius: '12px',
+                    padding: '0.7rem',
+                    fontWeight: 800,
+                    fontSize: '0.86rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                  }}
+                >
+                  <CreditCard size={16} />
+                  <span>{lang === 'MR' ? 'UPI द्वारे पेमेंट करा' : 'Pay via UPI'}</span>
+                </button>
+
+                <button
+                  onClick={() => setShowUtrModal(true)}
+                  style={{
+                    background: isPaidFull ? 'rgba(255,255,255,0.15)' : theme.cardBg,
+                    color: isPaidFull ? '#ffffff' : theme.text,
+                    border: `1px solid ${isPaidFull ? 'rgba(255,255,255,0.3)' : theme.cardBorder}`,
+                    borderRadius: '12px',
+                    padding: '0.7rem 0.9rem',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Send size={15} />
+                  <span>{lang === 'MR' ? 'UTR पुरावा' : 'Submit UTR'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Actions (Statement PDF, Share Card) */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '1.2rem' }}>
+              <a
+                href={`/api/passbook/${token}/statement-pdf?acc=${encodeURIComponent(selectedAccountCode || '')}&download=1`}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  background: theme.cardBg,
+                  border: `1px solid ${theme.cardBorder}`,
+                  borderRadius: '14px',
+                  padding: '0.75rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  textDecoration: 'none',
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.82rem'
+                }}
+              >
+                <div style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '10px',
+                  background: theme.primaryLight,
+                  color: theme.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Download size={16} />
+                </div>
+                <div>
+                  <div>{lang === 'MR' ? 'खाते उतारा PDF' : 'Statement PDF'}</div>
+                  <span style={{ fontSize: '0.68rem', color: theme.textMuted, fontWeight: 500 }}>
+                    {lang === 'MR' ? 'डाऊनलोड करा' : 'Download'}
+                  </span>
+                </div>
+              </a>
+
+              <button
+                onClick={generateReceiptImage}
+                style={{
+                  background: theme.cardBg,
+                  border: `1px solid ${theme.cardBorder}`,
+                  borderRadius: '14px',
+                  padding: '0.75rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '10px',
+                  background: dm ? 'rgba(59, 130, 246, 0.2)' : '#eff6ff',
+                  color: '#3b82f6',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Share2 size={16} />
+                </div>
+                <div>
+                  <div>{lang === 'MR' ? 'पासबुक शेअर' : 'Share Card'}</div>
+                  <span style={{ fontSize: '0.68rem', color: theme.textMuted, fontWeight: 500 }}>
+                    {lang === 'MR' ? 'फोटो तयार करा' : 'Create image'}
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            {/* LEDGER ENTRIES SECTION (खातेवही) */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '20px',
+              padding: '1.1rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
+                <h3 style={{ fontSize: '0.96rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <BookOpen size={17} color="#059669" />
+                  <span>{lang === 'MR' ? 'खातेवही उतारा (Ledger)' : 'Account Ledger'}</span>
+                </h3>
+
+                <span style={{ fontSize: '0.74rem', color: theme.textMuted, fontWeight: 600 }}>
+                  {ledgerVouchers.length} {lang === 'MR' ? 'व्यवहार' : 'entries'}
+                </span>
+              </div>
+
+              {/* Date Filter Chips */}
+              <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.5rem', marginBottom: '0.8rem' }}>
+                {[
+                  { id: 'THIS_FY', mr: 'चालू वर्ष', en: 'This FY' },
+                  { id: 'THIS_MONTH', mr: 'हा महिना', en: 'This Month' },
+                  { id: 'LAST_30_DAYS', mr: '30 दिवस', en: '30 Days' },
+                  { id: 'ALL', mr: 'सर्व नोंदी', en: 'All' },
+                  { id: 'CUSTOM', mr: 'तारीख निवडा', en: 'Custom' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    onClick={() => handleDatePreset(p.id)}
+                    style={{
+                      padding: '0.35rem 0.7rem',
+                      borderRadius: '20px',
+                      fontSize: '0.74rem',
+                      fontWeight: datePreset === p.id ? 800 : 600,
+                      border: `1px solid ${datePreset === p.id ? theme.primary : theme.cardBorder}`,
+                      background: datePreset === p.id ? theme.primaryLight : 'transparent',
+                      color: datePreset === p.id ? theme.primary : theme.textMuted,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {lang === 'MR' ? p.mr : p.en}
+                  </button>
+                ))}
+              </div>
+
+              {/* Custom Date Inputs */}
+              {showCustomDate && (
+                <div style={{
+                  display: 'flex',
+                  gap: '0.5rem',
+                  marginBottom: '0.9rem',
+                  padding: '0.6rem',
+                  background: theme.bg,
+                  borderRadius: '12px'
+                }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: '0.68rem', color: theme.textMuted, display: 'block' }}>From</label>
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.3rem',
+                        fontSize: '0.76rem',
+                        borderRadius: '6px',
+                        border: `1px solid ${theme.cardBorder}`,
+                        background: theme.cardBg,
+                        color: theme.text
+                      }}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: '0.68rem', color: theme.textMuted, display: 'block' }}>To</label>
+                    <input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.3rem',
+                        fontSize: '0.76rem',
+                        borderRadius: '6px',
+                        border: `1px solid ${theme.cardBorder}`,
+                        background: theme.cardBg,
+                        color: theme.text
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Ledger Entries List */}
+              {ledgerVouchers.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '2rem 1rem', color: theme.textMuted }}>
+                  <Receipt size={32} style={{ opacity: 0.3, marginBottom: '0.5rem' }} />
+                  <p style={{ fontSize: '0.84rem' }}>
+                    {lang === 'MR' ? 'या कालावधीत कोणतीही नोंद आढळली नाही.' : 'No transactions in this period.'}
+                  </p>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  {ledgerVouchers.map((v) => {
+                    const isDebit = v.type === 'INVOICE';
+                    const isCredit = v.type === 'RECEIPT' || v.type === 'SALE_RETURN';
+
+                    return (
+                      <div
+                        key={v.id}
+                        onClick={() => setSelectedBillVoucher(v)}
+                        style={{
+                          padding: '0.75rem',
+                          borderRadius: '14px',
+                          border: `1px solid ${theme.cardBorder}`,
+                          background: theme.bg,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          cursor: 'pointer',
+                          transition: 'transform 0.1s ease'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <div style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '10px',
+                            background: isDebit ? theme.dangerLight : theme.primaryLight,
+                            color: isDebit ? theme.danger : theme.primary,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}>
+                            {isDebit ? <FileText size={18} /> : <Receipt size={18} />}
+                          </div>
+
+                          <div>
+                            <div style={{ fontSize: '0.84rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                              <span>{v.vchNo || `VCH-${v.id}`}</span>
+                              <span style={{
+                                fontSize: '0.64rem',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '6px',
+                                fontWeight: 800,
+                                background: isDebit ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+                                color: isDebit ? '#dc2626' : '#059669'
+                              }}>
+                                {v.type === 'INVOICE' ? (lang === 'MR' ? 'बिल (Dr)' : 'Invoice') : (v.type === 'RECEIPT' ? (lang === 'MR' ? 'जमा (Cr)' : 'Receipt') : (lang === 'MR' ? 'परत' : 'Return'))}
+                              </span>
+                            </div>
+
+                            <div style={{ fontSize: '0.72rem', color: theme.textMuted, marginTop: '0.15rem' }}>
+                              {v.formattedDate || v.date} {v.narration ? `• ${v.narration}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{
+                            fontSize: '0.92rem',
+                            fontWeight: 800,
+                            color: isDebit ? theme.danger : theme.primary
+                          }}>
+                            {isDebit ? '+' : '-'}₹{Number(v.totalAmount || 0).toLocaleString('en-IN')}
+                          </div>
+
+                          {v.runningBalance !== undefined && (
+                            <div style={{ fontSize: '0.68rem', color: theme.textMuted, marginTop: '0.1rem' }}>
+                              {lang === 'MR' ? 'शिल्लक:' : 'Bal:'} ₹{Number(v.runningBalance).toLocaleString('en-IN')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 2: BILLS & TRANSACTIONS (FULL SUB-TABS)              */}
+        {/* ======================================================== */}
+        {activeNav === 'bills' && (
+          <div>
+            {/* Sub-Tabs: INVOICE | RECEIPTS | SALE RETURN | PRODUCT INFO */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr 1fr 1fr',
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '16px',
+              padding: '0.3rem',
+              marginBottom: '0.9rem'
+            }}>
+              {[
+                { id: 'INVOICE', mr: 'खरेदी बिले', en: 'Invoices' },
+                { id: 'RECEIPT', mr: 'पावत्या', en: 'Receipts' },
+                { id: 'SALE_RETURN', mr: 'परत माल', en: 'Returns' },
+                { id: 'PRODUCTS', mr: 'उत्पादने', en: 'Products' }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setBillSubTab(tab.id)}
+                  style={{
+                    padding: '0.55rem 0.2rem',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: billSubTab === tab.id ? theme.primary : 'transparent',
+                    color: billSubTab === tab.id ? '#ffffff' : theme.textMuted,
+                    fontWeight: billSubTab === tab.id ? 800 : 600,
+                    fontSize: '0.76rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {lang === 'MR' ? tab.mr : tab.en}
+                </button>
+              ))}
+            </div>
+
+            {/* Search & Category Filter Bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.9rem' }}>
+              {/* Search input */}
+              <div style={{
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                background: theme.cardBg,
+                border: `1px solid ${theme.cardBorder}`,
+                borderRadius: '12px',
+                padding: '0.4rem 0.75rem'
+              }}>
+                <Search size={16} color={theme.textMuted} style={{ marginRight: '0.4rem' }} />
+                <input
+                  type="text"
+                  placeholder={
+                    billSubTab === 'PRODUCTS'
+                      ? (lang === 'MR' ? 'उत्पादन शोधा (उदा. युरिया, 10:26:26)...' : 'Search products...')
+                      : (lang === 'MR' ? 'बिल क्र, रक्कम किंवा साहित्य शोधा...' : 'Search by bill #, amount...')
+                  }
+                  value={billsSearch}
+                  onChange={(e) => setBillsSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    border: 'none',
+                    background: 'transparent',
+                    color: theme.text,
+                    fontSize: '0.82rem',
+                    outline: 'none'
+                  }}
+                />
+                {billsSearch && (
+                  <button
+                    onClick={() => setBillsSearch('')}
+                    style={{ background: 'none', border: 'none', color: theme.textMuted, cursor: 'pointer' }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {/* Category Pills (All, Fertilizers, Seeds, Pesticides, Other) */}
+              <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.2rem' }}>
+                {[
+                  { id: 'ALL', mr: 'सर्व', en: 'All' },
+                  { id: 'FERTILIZER', mr: '🌱 खते', en: 'Fertilizer' },
+                  { id: 'SEED', mr: '🌾 बियाणे', en: 'Seeds' },
+                  { id: 'PESTICIDE', mr: '🧪 औषधे', en: 'Pesticides' },
+                  { id: 'OTHER', mr: '📦 इतर', en: 'Other' }
+                ].map(cat => (
+                  <button
+                    key={cat.id}
+                    onClick={() => setCategoryFilter(cat.id)}
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '16px',
+                      fontSize: '0.72rem',
+                      fontWeight: categoryFilter === cat.id ? 800 : 600,
+                      border: `1px solid ${categoryFilter === cat.id ? theme.primary : theme.cardBorder}`,
+                      background: categoryFilter === cat.id ? theme.primaryLight : theme.cardBg,
+                      color: categoryFilter === cat.id ? theme.primary : theme.textMuted,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {lang === 'MR' ? cat.mr : cat.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* PRODUCT INFO VIEW (When subTab is 'PRODUCTS') */}
+            {billSubTab === 'PRODUCTS' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                {productInfoList.length === 0 ? (
+                  <div style={{
+                    textAlign: 'center',
+                    padding: '2.5rem 1rem',
+                    background: theme.cardBg,
+                    border: `1px solid ${theme.cardBorder}`,
+                    borderRadius: '16px',
+                    color: theme.textMuted
+                  }}>
+                    <Sprout size={36} style={{ opacity: 0.3, marginBottom: '0.5rem' }} />
+                    <p style={{ fontSize: '0.86rem' }}>
+                      {lang === 'MR' ? 'कोणतेही उत्पादन आढळले नाही.' : 'No products found.'}
+                    </p>
+                  </div>
+                ) : (
+                  productInfoList.map((prod, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        borderRadius: '16px',
+                        padding: '0.9rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                        <div style={{
+                          width: '40px',
+                          height: '40px',
+                          borderRadius: '12px',
+                          background: theme.primaryLight,
+                          color: theme.primary,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 800,
+                          fontSize: '0.85rem'
+                        }}>
+                          <Sprout size={20} />
+                        </div>
+
+                        <div>
+                          <h4 style={{ fontSize: '0.88rem', fontWeight: 800, margin: 0 }}>
+                            {prod.itemName}
+                          </h4>
+                          <div style={{ fontSize: '0.72rem', color: theme.textMuted, marginTop: '0.2rem' }}>
+                            {lang === 'MR' ? 'एकूण खरेदी:' : 'Qty:'} <strong>{prod.totalQty} {prod.unit}</strong> • {lang === 'MR' ? 'सरासरी दर:' : 'Rate:'} ₹{prod.avgRate}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: theme.textMuted, marginTop: '0.1rem' }}>
+                            {lang === 'MR' ? 'शेवटचे बिल:' : 'Last Bill:'} #{prod.lastBillNo} ({prod.lastDate})
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '0.95rem', fontWeight: 900, color: theme.text }}>
+                          ₹{prod.totalAmount.toLocaleString('en-IN')}
+                        </div>
+                        <span style={{
+                          fontSize: '0.65rem',
+                          background: theme.bg,
+                          color: theme.textMuted,
+                          padding: '0.15rem 0.45rem',
+                          borderRadius: '6px',
+                          fontWeight: 600
+                        }}>
+                          {prod.count} {lang === 'MR' ? 'वेळा' : 'times'}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
+              /* VOUCHERS LIST (INVOICES / RECEIPTS / RETURNS) */
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                {filteredBills.length === 0 ? (
+                  <div style={{
+                    textAlign: 'center',
+                    padding: '2.5rem 1rem',
+                    background: theme.cardBg,
+                    border: `1px solid ${theme.cardBorder}`,
+                    borderRadius: '16px',
+                    color: theme.textMuted
+                  }}>
+                    <FileText size={36} style={{ opacity: 0.3, marginBottom: '0.5rem' }} />
+                    <p style={{ fontSize: '0.86rem' }}>
+                      {lang === 'MR' ? 'कोणतेही बिल आढळले नाही.' : 'No vouchers found.'}
+                    </p>
+                  </div>
+                ) : (
+                  filteredBills.map((v) => (
+                    <div
+                      key={v.id}
+                      style={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        borderRadius: '16px',
+                        padding: '0.9rem',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <span style={{ fontSize: '0.92rem', fontWeight: 800 }}>
+                              {v.vchNo || `VCH-${v.id}`}
+                            </span>
+                            <span style={{
+                              fontSize: '0.66rem',
+                              fontWeight: 800,
+                              padding: '0.15rem 0.5rem',
+                              borderRadius: '6px',
+                              background: v.type === 'INVOICE' ? theme.dangerLight : theme.primaryLight,
+                              color: v.type === 'INVOICE' ? theme.danger : theme.primary
+                            }}>
+                              {v.type === 'INVOICE' ? (lang === 'MR' ? 'खरेदी बिल' : 'Tax Invoice') : (v.type === 'RECEIPT' ? (lang === 'MR' ? 'जमा पावती' : 'Receipt') : (lang === 'MR' ? 'परत माल' : 'Return'))}
+                            </span>
+                          </div>
+
+                          <div style={{ fontSize: '0.74rem', color: theme.textMuted, marginTop: '0.2rem' }}>
+                            <Calendar size={12} style={{ display: 'inline', marginRight: '0.25rem' }} />
+                            {v.formattedDate || v.date}
+                          </div>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: '1.05rem', fontWeight: 900, color: theme.text }}>
+                            ₹{Number(v.totalAmount || 0).toLocaleString('en-IN')}
+                          </div>
+                          {v.settlement?.status && (
+                            <span style={{
+                              fontSize: '0.64rem',
+                              fontWeight: 700,
+                              color: v.settlement.status === 'PAID' ? '#059669' : '#dc2626'
+                            }}>
+                              ● {v.settlement.status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Items Preview if invoice */}
+                      {Array.isArray(v.items) && v.items.length > 0 && (
+                        <div style={{
+                          marginTop: '0.6rem',
+                          padding: '0.5rem 0.7rem',
+                          background: theme.bg,
+                          borderRadius: '10px',
+                          fontSize: '0.74rem',
+                          color: theme.textMuted
+                        }}>
+                          <strong>{lang === 'MR' ? 'साहित्य:' : 'Items:'}</strong>{' '}
+                          {v.items.map(i => `${i.itemName} (${i.qty || 1} ${i.unit || ''})`).join(', ')}
+                        </div>
+                      )}
+
+                      {/* Action Bar on Card */}
+                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.7rem' }}>
+                        <button
+                          onClick={() => setSelectedBillVoucher(v)}
+                          style={{
+                            flex: 1,
+                            padding: '0.45rem',
+                            borderRadius: '10px',
+                            border: `1px solid ${theme.cardBorder}`,
+                            background: theme.cardBg,
+                            color: theme.primary,
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.3rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <FileText size={14} />
+                          <span>{lang === 'MR' ? 'सविस्तर बिल पहा' : 'View Bill'}</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleDisputeBill(v)}
+                          style={{
+                            padding: '0.45rem 0.8rem',
+                            borderRadius: '10px',
+                            border: `1px solid ${theme.cardBorder}`,
+                            background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
+                            color: '#16a34a',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <MessageSquare size={14} />
+                          <span>WhatsApp</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 3: GUIDES (मार्गदर्शन व मदत)                         */}
+        {/* ======================================================== */}
+        {activeNav === 'guides' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div style={{ marginBottom: '0.2rem' }}>
+              <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
+                {lang === 'MR' ? 'शेतकरी व ग्राहक मार्गदर्शन' : 'Help Guides & FAQ'}
+              </h2>
+              <p style={{ fontSize: '0.78rem', color: theme.textMuted, margin: '0.2rem 0 0 0' }}>
+                {lang === 'MR' ? 'पासबुक, बिलिंग व पेमेंट संबंधित माहिती' : 'Guidelines on payments, bills & ledger'}
+              </p>
+            </div>
+
+            {/* Guides Accordion Cards */}
+            {[
+              {
+                id: 'guide-1',
+                icon: <Smartphone size={20} color="#059669" />,
+                titleMr: '१. UPI द्वारे पेमेंट कसे करावे?',
+                titleEn: '1. How to pay via UPI (PhonePe, GPay)?',
+                contentMr: (
+                  <div>
+                    <ol style={{ paddingLeft: '1.2rem', margin: '0.4rem 0', lineHeight: 1.6, fontSize: '0.8rem' }}>
+                      <li><strong>होम पेजवर</strong> 'UPI द्वारे पेमेंट करा' बटणावर क्लिक करा.</li>
+                      <li>तुमच्या सोयीनुसार पूर्ण रक्कम किंवा हवी तेवढी रक्कम निवडा.</li>
+                      <li><strong>Google Pay, PhonePe किंवा Paytm</strong> अ‍ॅप निवडून सुरक्षितपणे पेमेंट पूर्ण करा.</li>
+                      <li>पेमेंट झाल्यावर मिळणारा १२ अंकी <strong>UTR / Transaction No.</strong> कॉपी करा.</li>
+                      <li><strong>'UTR पुरावा पाठवा'</strong> वर क्लिक करून UTR सबमिट करा, जेणेकरून दुकानदाराकडे नोंद त्वरित जमा होईल.</li>
+                    </ol>
+                  </div>
+                ),
+                contentEn: (
+                  <div>
+                    <ol style={{ paddingLeft: '1.2rem', margin: '0.4rem 0', lineHeight: 1.6, fontSize: '0.8rem' }}>
+                      <li>Click on <strong>Pay via UPI</strong> button on the Home tab.</li>
+                      <li>Choose full balance or enter any custom amount.</li>
+                      <li>Select Google Pay, PhonePe, or Paytm to complete payment securely.</li>
+                      <li>Copy the 12-digit <strong>UTR / Ref Number</strong> from your payment app.</li>
+                      <li>Click <strong>Submit UTR</strong> to instantly notify the shopkeeper.</li>
+                    </ol>
+                  </div>
+                )
+              },
+              {
+                id: 'guide-2',
+                icon: <FileText size={20} color="#3b82f6" />,
+                titleMr: '२. खाते उतारा (PDF) कसा डाउनलोड करावा?',
+                titleEn: '2. How to download Ledger Statement PDF?',
+                contentMr: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p>शासकीय अनुदाने, बँक पीक कर्ज किंवा आयकर नोंदणीसाठी तुम्हाला अधिकृत डिजिटल खाते उतारा आवश्यक असल्यास:</p>
+                    <p>• होम स्क्रीनवरील <strong>'खाते उतारा PDF'</strong> बटणावर क्लिक करा.</p>
+                    <p>• यामध्ये सुरुवातीची बाकी, सर्व खरेदी बिले, जमा रकमा व शिल्लक रकमांची अधिकृत नोंद उपलब्ध होते.</p>
+                  </div>
+                ),
+                contentEn: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p>For crop loans, bank subsidy, or financial records, get your official GST Statement:</p>
+                    <p>• Tap <strong>Statement PDF</strong> on the Home screen to download or print.</p>
+                    <p>• Contains opening balance, vouchers chronologically, running balance & GST summary.</p>
+                  </div>
+                )
+              },
+              {
+                id: 'guide-3',
+                icon: <ArrowLeftRight size={20} color="#f59e0b" />,
+                titleMr: '३. नावे (Dr) आणि जमा (Cr) समजून घ्या',
+                titleEn: '3. Understanding Debit (Dr) vs Credit (Cr)',
+                contentMr: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', margin: '0.5rem 0' }}>
+                      <div style={{ background: theme.dangerLight, padding: '0.6rem', borderRadius: '10px' }}>
+                        <strong style={{ color: theme.danger }}>नावे (Debit / Dr):</strong>
+                        <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.74rem' }}>तुम्ही दुकानातून खरेदी केलेले खते, बियाणे व औषधांचे बिल. ही रक्कम तुमच्या खात्यात देणी म्हणून जोडली जाते.</p>
+                      </div>
+                      <div style={{ background: theme.primaryLight, padding: '0.6rem', borderRadius: '10px' }}>
+                        <strong style={{ color: theme.primary }}>जमा (Credit / Cr):</strong>
+                        <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.74rem' }}>तुम्ही रोख, बँक किंवा UPI द्वारे दुकानदाराकडे जमा केलेली रक्कम. यामुळे तुमची देणी कमी होते.</p>
+                      </div>
+                    </div>
+                  </div>
+                ),
+                contentEn: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p><strong>Debit (Dr):</strong> Sale Invoices for products bought from the shop. Increases outstanding balance.</p>
+                    <p><strong>Credit (Cr):</strong> Payments made via cash, bank, or UPI. Reduces outstanding balance.</p>
+                  </div>
+                )
+              },
+              {
+                id: 'guide-4',
+                icon: <Sprout size={20} color="#10b981" />,
+                titleMr: '४. कृषी निविष्ठा वापर व हमी नियम',
+                titleEn: '4. Farm Input Safety & Product Warranty',
+                contentMr: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p>• खते व कीटकनाशकांची फवारणी करताना तज्ज्ञांच्या सल्ल्याने योग्य प्रमाण वापरावे.</p>
+                    <p>• बियाणे पिशवीवरील लॉट नंबर व टॅग पिकाची काढणी होईपर्यंत जपून ठेवावा.</p>
+                    <p>• कोणत्याही तक्रारीसाठी खरेदी बिलाचा संदर्भ आवश्यक असतो, जो आपल्या पासबुकमध्ये कायमस्वरूपी उपलब्ध आहे.</p>
+                  </div>
+                ),
+                contentEn: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p>• Always follow prescribed dosage for fertilizers & crop protection chemicals.</p>
+                    <p>• Retain the seed tag & lot number until harvest.</p>
+                    <p>• In case of any query, reference your bill stored in this passbook.</p>
+                  </div>
+                )
+              },
+              {
+                id: 'guide-5',
+                icon: <HelpCircle size={20} color="#8b5cf6" />,
+                titleMr: '५. वारंवार विचारले जाणारे प्रश्न (FAQ)',
+                titleEn: '5. Frequently Asked Questions (FAQ)',
+                contentMr: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p><strong>प्र: बिलामध्ये काही फरक वाटल्यास काय करावे?</strong><br />उ: प्रत्येक बिलाखाली दिलेल्या 'WhatsApp' बटनावर क्लिक करून थेट दुकानदाराला मेसेज पाठवू शकता.</p>
+                    <p><strong>प्र: पासबुक इंटरनेटशिवाय चालू शकते का?</strong><br />उ: होय! हे अ‍ॅप PWA तंत्रज्ञानावर चालते. शेतात इंटरनेट नसतानाही शेवटचा सेव्ह केलेला उतारा पाहता येतो.</p>
+                  </div>
+                ),
+                contentEn: (
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
+                    <p><strong>Q: What if I notice a discrepancy in a bill?</strong><br />A: Tap the WhatsApp button on any voucher to question or verify with the shopkeeper.</p>
+                    <p><strong>Q: Does passbook work without internet?</strong><br />A: Yes! It caches your statement for offline field viewing.</p>
+                  </div>
+                )
+              }
+            ].map(guide => {
+              const isOpen = expandedGuide === guide.id;
+              return (
+                <div
+                  key={guide.id}
+                  style={{
+                    background: theme.cardBg,
+                    border: `1px solid ${theme.cardBorder}`,
+                    borderRadius: '16px',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <button
+                    onClick={() => setExpandedGuide(isOpen ? '' : guide.id)}
+                    style={{
+                      width: '100%',
+                      padding: '1rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      background: 'transparent',
+                      border: 'none',
+                      color: theme.text,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      {guide.icon}
+                      <span style={{ fontSize: '0.88rem', fontWeight: 800 }}>
+                        {lang === 'MR' ? guide.titleMr : guide.titleEn}
+                      </span>
+                    </div>
+                    {isOpen ? <ChevronUp size={18} color={theme.textMuted} /> : <ChevronDown size={18} color={theme.textMuted} />}
+                  </button>
+
+                  {isOpen && (
+                    <div style={{
+                      padding: '0 1rem 1rem 1rem',
+                      borderTop: `1px solid ${theme.cardBorder}`,
+                      paddingTop: '0.8rem',
+                      color: theme.text
+                    }}>
+                      {lang === 'MR' ? guide.contentMr : guide.contentEn}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 4: PROFILE & SHOP PERSON CONNECT                     */}
+        {/* ======================================================== */}
+        {activeNav === 'profile' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            {/* 1. SHOP PROFILE CARD */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '20px',
+              padding: '1.2rem',
+              boxShadow: '0 4px 15px rgba(0,0,0,0.03)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', marginBottom: '1rem' }}>
+                <div style={{
+                  width: '52px',
+                  height: '52px',
+                  borderRadius: '16px',
+                  background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 900,
+                  fontSize: '1.4rem',
+                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)'
+                }}>
+                  <Store size={26} />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }}>
+                      {data.shop?.name || 'Krushak Media'}
+                    </h3>
+                    <Award size={16} color="#059669" title="Verified Store" />
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: theme.textMuted, marginTop: '0.15rem' }}>
+                    {lang === 'MR' ? 'अधिकृत कृषी सेवा केंद्र' : 'Authorized Agricultural Center'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Shop Details Grid */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.8rem' }}>
+                {data.shop?.address && (
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+                    <MapPin size={16} color="#059669" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <span style={{ color: theme.textMuted }}>{data.shop.address}</span>
+                  </div>
+                )}
+
+                {data.shop?.phone && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Phone size={16} color="#059669" style={{ flexShrink: 0 }} />
+                    <span style={{ fontWeight: 600 }}>+91 {data.shop.phone}</span>
+                  </div>
+                )}
+
+                {data.shop?.gstin && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Building size={16} color="#059669" style={{ flexShrink: 0 }} />
+                    <span>GSTIN: <strong>{data.shop.gstin}</strong></span>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Clock size={16} color="#059669" style={{ flexShrink: 0 }} />
+                  <span>
+                    {lang === 'MR' ? 'वेळ: सकाळी 8:00 ते रात्री 8:30 (सध्या चालू)' : 'Hours: 8:00 AM - 8:30 PM (Open)'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. CONNECT TO SHOP PERSON (Direct Contact Actions) */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '20px',
+              padding: '1.2rem'
+            }}>
+              <h4 style={{ fontSize: '0.9rem', fontWeight: 800, margin: '0 0 0.8rem 0' }}>
+                {lang === 'MR' ? 'दुकानदाराशी थेट संपर्क (Connect)' : 'Connect with Shopkeeper'}
+              </h4>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.7rem' }}>
+                <button
+                  onClick={handleCallShop}
+                  style={{
+                    background: dm ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff',
+                    border: `1px solid ${dm ? '#1e3a8a' : '#bfdbfe'}`,
+                    color: '#2563eb',
+                    padding: '0.85rem',
+                    borderRadius: '14px',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Phone size={16} />
+                  <span>{lang === 'MR' ? 'कॉल करा' : 'Call Shop'}</span>
+                </button>
+
+                <button
+                  onClick={handleConnectWhatsApp}
+                  style={{
+                    background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
+                    border: `1px solid ${dm ? '#065f46' : '#a7f3d0'}`,
+                    color: '#16a34a',
+                    padding: '0.85rem',
+                    borderRadius: '14px',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <MessageSquare size={16} />
+                  <span>WhatsApp</span>
+                </button>
+              </div>
+
+              {/* Submit UTR button */}
+              <button
+                onClick={() => setShowUtrModal(true)}
+                style={{
+                  width: '100%',
+                  marginTop: '0.7rem',
+                  padding: '0.8rem',
+                  background: theme.primaryLight,
+                  border: `1px solid ${theme.primary}`,
+                  borderRadius: '14px',
+                  color: theme.primary,
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Send size={16} />
+                <span>{lang === 'MR' ? 'पेमेंट पडताळणी / UTR पुरावा पाठवा' : 'Submit Payment Proof (UTR)'}</span>
+              </button>
+            </div>
+
+            {/* 3. APP INSTALLATION & PWA OPTIONS */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '20px',
+              padding: '1.2rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', marginBottom: '0.8rem' }}>
+                <div style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  background: theme.primaryLight,
+                  color: theme.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Smartphone size={22} />
+                </div>
+                <div>
+                  <h4 style={{ fontSize: '0.92rem', fontWeight: 800, margin: 0 }}>
+                    {lang === 'MR' ? 'पासबुक अ‍ॅप इन्स्टॉल करा' : 'Install Passbook App'}
+                  </h4>
+                  <p style={{ fontSize: '0.72rem', color: theme.textMuted, margin: '0.1rem 0 0 0' }}>
+                    {lang === 'MR' ? 'मोबाईल स्क्रीनवर एका क्लिकमध्ये पासबुक उघडा' : 'Add to home screen for instant 1-tap access'}
+                  </p>
+                </div>
+              </div>
+
+              {isInstalled ? (
+                <div style={{
+                  background: theme.primaryLight,
+                  color: theme.primary,
+                  padding: '0.6rem 0.8rem',
+                  borderRadius: '12px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem'
+                }}>
+                  <CheckCircle2 size={16} />
+                  <span>{lang === 'MR' ? 'अ‍ॅप आधीच इन्स्टॉल केले आहे! ✅' : 'App already installed on device! ✅'}</span>
+                </div>
+              ) : (
+                <button
+                  onClick={handleInstallClick}
+                  style={{
+                    width: '100%',
+                    padding: '0.8rem',
+                    background: theme.primary,
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '14px',
+                    fontWeight: 800,
+                    fontSize: '0.86rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Download size={16} />
+                  <span>{lang === 'MR' ? 'मोबाईलमध्ये अ‍ॅप जोडा' : 'Install App on Phone'}</span>
+                </button>
+              )}
+            </div>
+
+            {/* 4. CUSTOMER ACCOUNT & PREFERENCES */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.cardBorder}`,
+              borderRadius: '20px',
+              padding: '1.2rem'
+            }}>
+              <h4 style={{ fontSize: '0.9rem', fontWeight: 800, margin: '0 0 0.8rem 0' }}>
+                {lang === 'MR' ? 'खाते व सेटिंग्ज' : 'Account & Settings'}
+              </h4>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', fontSize: '0.82rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
+                  <span style={{ color: theme.textMuted }}>{lang === 'MR' ? 'नाव' : 'Name'}</span>
+                  <span style={{ fontWeight: 700 }}>{data.customer?.name}</span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
+                  <span style={{ color: theme.textMuted }}>{lang === 'MR' ? 'खाते क्रमांक' : 'Account Code'}</span>
+                  <span style={{ fontWeight: 700 }}>{data.customer?.accountCode || '-'}</span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
+                  <span style={{ color: theme.textMuted }}>{lang === 'MR' ? 'भाषा' : 'Language'}</span>
+                  <button
+                    onClick={() => setLang(l => l === 'MR' ? 'EN' : 'MR')}
+                    style={{
+                      padding: '0.3rem 0.6rem',
+                      borderRadius: '8px',
+                      border: `1px solid ${theme.cardBorder}`,
+                      background: theme.bg,
+                      color: theme.primary,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {lang === 'MR' ? 'मराठी (English करा)' : 'English (मराठी करा)'}
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <span style={{ fontWeight: 600 }}>{lang === 'MR' ? 'उन्हातील हाय-कॉन्ट्रास्ट मोड' : 'Daylight High-Contrast'}</span>
+                    <p style={{ margin: 0, fontSize: '0.7rem', color: theme.textMuted }}>
+                      {lang === 'MR' ? 'शेतात कडक उन्हात वाचण्यासाठी' : 'For bright outdoor sunlight'}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={daylightMode}
+                    onChange={toggleDaylightMode}
+                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: theme.primary }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* ======================================================== */}
+      {/* 3. BOTTOM APP NAVIGATION BAR (Mobile Native Minimal UI)  */}
+      {/* ======================================================== */}
+      <nav style={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        zIndex: 50,
+        background: theme.navBg,
+        borderTop: `1px solid ${theme.navBorder}`,
+        backdropFilter: 'blur(12px)',
+        padding: '0.35rem 0.5rem'
+      }}>
+        <div style={{
+          maxWidth: '680px',
+          margin: '0 auto',
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr 1fr 1fr',
+          alignItems: 'center'
+        }}>
+          {/* 1. Home / Ledger */}
+          <button
+            onClick={() => setActiveNav('home')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.2rem',
+              padding: '0.35rem 0',
+              cursor: 'pointer',
+              color: activeNav === 'home' ? theme.primary : theme.textMuted,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Home size={20} strokeWidth={activeNav === 'home' ? 2.8 : 2} />
+            <span style={{ fontSize: '0.68rem', fontWeight: activeNav === 'home' ? 800 : 600 }}>
+              {lang === 'MR' ? 'होम' : 'Home'}
+            </span>
+          </button>
+
+          {/* 2. Bills & Transactions */}
+          <button
+            onClick={() => setActiveNav('bills')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.2rem',
+              padding: '0.35rem 0',
+              cursor: 'pointer',
+              color: activeNav === 'bills' ? theme.primary : theme.textMuted,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Receipt size={20} strokeWidth={activeNav === 'bills' ? 2.8 : 2} />
+            <span style={{ fontSize: '0.68rem', fontWeight: activeNav === 'bills' ? 800 : 600 }}>
+              {lang === 'MR' ? 'बिले' : 'Bills'}
+            </span>
+          </button>
+
+          {/* 3. Guides */}
+          <button
+            onClick={() => setActiveNav('guides')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.2rem',
+              padding: '0.35rem 0',
+              cursor: 'pointer',
+              color: activeNav === 'guides' ? theme.primary : theme.textMuted,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <BookOpen size={20} strokeWidth={activeNav === 'guides' ? 2.8 : 2} />
+            <span style={{ fontSize: '0.68rem', fontWeight: activeNav === 'guides' ? 800 : 600 }}>
+              {lang === 'MR' ? 'मार्गदर्शन' : 'Guides'}
+            </span>
+          </button>
+
+          {/* 4. Profile & Connect */}
+          <button
+            onClick={() => setActiveNav('profile')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.2rem',
+              padding: '0.35rem 0',
+              cursor: 'pointer',
+              color: activeNav === 'profile' ? theme.primary : theme.textMuted,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Store size={20} strokeWidth={activeNav === 'profile' ? 2.8 : 2} />
+            <span style={{ fontSize: '0.68rem', fontWeight: activeNav === 'profile' ? 800 : 600 }}>
+              {lang === 'MR' ? 'प्रोफाइल' : 'Profile'}
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ======================================================== */}
+      {/* 4. MODALS & DIALOGS                                      */}
+      {/* ======================================================== */}
+
+      {/* MODAL 1: UPI QR & Instant Payment Modal */}
+      {showQrModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '380px',
+            color: theme.text,
+            textAlign: 'center',
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setShowQrModal(false)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.3rem 0' }}>
+              {lang === 'MR' ? 'UPI द्वारे पेमेंट' : 'Pay via UPI'}
+            </h3>
+            <p style={{ fontSize: '0.78rem', color: theme.textMuted, margin: 0 }}>
+              {shopName}
+            </p>
+
+            {/* Amount Selector Pills */}
+            <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center', margin: '1rem 0 0.6rem 0' }}>
+              <button
+                onClick={() => { setSelectedAmount(outBal); setCustomAmount(''); }}
+                style={{
+                  padding: '0.35rem 0.75rem',
+                  borderRadius: '12px',
+                  fontSize: '0.75rem',
+                  fontWeight: selectedAmount === outBal && !customAmount ? 800 : 600,
+                  border: `1px solid ${selectedAmount === outBal && !customAmount ? theme.primary : theme.cardBorder}`,
+                  background: selectedAmount === outBal && !customAmount ? theme.primaryLight : 'transparent',
+                  color: selectedAmount === outBal && !customAmount ? theme.primary : theme.text,
+                  cursor: 'pointer'
+                }}
+              >
+                {lang === 'MR' ? 'पूर्ण बाकी' : 'Full'}: ₹{outBal.toLocaleString('en-IN')}
+              </button>
+
+              <button
+                onClick={() => { setSelectedAmount(Math.round(outBal / 2)); setCustomAmount(''); }}
+                style={{
+                  padding: '0.35rem 0.75rem',
+                  borderRadius: '12px',
+                  fontSize: '0.75rem',
+                  fontWeight: selectedAmount === Math.round(outBal / 2) && !customAmount ? 800 : 600,
+                  border: `1px solid ${selectedAmount === Math.round(outBal / 2) && !customAmount ? theme.primary : theme.cardBorder}`,
+                  background: selectedAmount === Math.round(outBal / 2) && !customAmount ? theme.primaryLight : 'transparent',
+                  color: selectedAmount === Math.round(outBal / 2) && !customAmount ? theme.primary : theme.text,
+                  cursor: 'pointer'
+                }}
+              >
+                50%: ₹{Math.round(outBal / 2).toLocaleString('en-IN')}
+              </button>
+            </div>
+
+            {/* Custom Amount input */}
+            <div style={{ marginBottom: '1rem' }}>
+              <input
+                type="number"
+                placeholder={lang === 'MR' ? 'इतर रक्कम टाका...' : 'Custom amount...'}
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                style={{
+                  width: '80%',
+                  padding: '0.45rem 0.8rem',
+                  borderRadius: '10px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.bg,
+                  color: theme.text,
+                  fontSize: '0.86rem',
+                  textAlign: 'center',
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            {/* Dynamic QR Code Card */}
+            <div style={{
+              background: '#ffffff',
+              padding: '1rem',
+              borderRadius: '16px',
+              display: 'inline-block',
+              boxShadow: '0 4px 15px rgba(0,0,0,0.06)',
+              marginBottom: '0.8rem'
+            }}>
+              <QRCode value={upiPayLink} size={170} />
+            </div>
+
+            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: theme.primary, marginBottom: '0.6rem' }}>
+              ₹{currentPayAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+
+            {/* Direct UPI Intent Button */}
+            <a
+              href={upiPayLink}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                width: '100%',
+                padding: '0.75rem',
+                borderRadius: '14px',
+                background: theme.primary,
+                color: '#ffffff',
+                textDecoration: 'none',
+                fontWeight: 800,
+                fontSize: '0.86rem',
+                marginBottom: '0.5rem'
+              }}
+            >
+              <Smartphone size={16} />
+              <span>{lang === 'MR' ? 'UPI अ‍ॅप उघडा (GPay / PhonePe)' : 'Open UPI App'}</span>
+            </a>
+
+            {/* Copy UPI ID */}
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(upiId);
+                setCopiedUpi(true);
+                toast.success('UPI ID कॉपी केली!');
+                setTimeout(() => setCopiedUpi(false), 2000);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                fontSize: '0.74rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem'
+              }}
+            >
+              {copiedUpi ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+              <span>UPI: <strong>{upiId}</strong></span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: UTR Submission Modal */}
+      {showUtrModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '420px',
+            color: theme.text,
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => { setShowUtrModal(false); setUtrSuccessData(null); }}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            {utrSuccessData ? (
+              <div style={{ textAlign: 'center', padding: '1rem 0' }}>
+                <div style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '50%',
+                  background: theme.primaryLight,
+                  color: theme.primary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 1rem auto'
+                }}>
+                  <CheckCircle2 size={32} />
+                </div>
+                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '0 0 0.4rem 0' }}>
+                  {lang === 'MR' ? 'पेमेंट नोंद यशस्वी!' : 'Payment Proof Submitted!'}
+                </h3>
+                <p style={{ fontSize: '0.82rem', color: theme.textMuted, lineHeight: 1.5 }}>
+                  {lang === 'MR'
+                    ? `तुमचा UTR क्र. ${utrSuccessData.utrNumber} दुकानदाराकडे पडताळणीसाठी पाठवला आहे.`
+                    : `UTR ${utrSuccessData.utrNumber} submitted to shopkeeper for verification.`}
+                </p>
+                <button
+                  onClick={() => { setShowUtrModal(false); setUtrSuccessData(null); }}
+                  style={{
+                    marginTop: '1rem',
+                    background: theme.primary,
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '12px',
+                    padding: '0.65rem 1.4rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {lang === 'MR' ? 'पूर्ण झाले' : 'Done'}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitUtr}>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 0.3rem 0' }}>
+                  {lang === 'MR' ? 'पेमेंट पडताळणी पुरावा (UTR)' : 'Submit Payment Proof (UTR)'}
+                </h3>
+                <p style={{ fontSize: '0.76rem', color: theme.textMuted, margin: '0 0 1rem 0' }}>
+                  {lang === 'MR' ? 'GPay, PhonePe किंवा Paytm ने भरलेल्या पैशांचा UTR नंबर पाठवा' : 'Enter 12-digit UTR transaction number from your UPI app'}
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, display: 'block', marginBottom: '0.3rem' }}>
+                      {lang === 'MR' ? 'भरलेली रक्कम (₹)*' : 'Paid Amount (₹)*'}
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      placeholder="उदा. 5000"
+                      value={utrAmount}
+                      onChange={(e) => setUtrAmount(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.8rem',
+                        borderRadius: '10px',
+                        border: `1px solid ${theme.cardBorder}`,
+                        background: theme.bg,
+                        color: theme.text,
+                        fontSize: '0.84rem'
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, display: 'block', marginBottom: '0.3rem' }}>
+                      {lang === 'MR' ? '12 अंकी UTR / Transaction No.*' : '12-digit UTR / Ref No.*'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="उदा. 429381920192"
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.8rem',
+                        borderRadius: '10px',
+                        border: `1px solid ${theme.cardBorder}`,
+                        background: theme.bg,
+                        color: theme.text,
+                        fontSize: '0.84rem'
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 700, display: 'block', marginBottom: '0.3rem' }}>
+                      {lang === 'MR' ? 'पेमेंट अ‍ॅप' : 'Payment App'}
+                    </label>
+                    <select
+                      value={utrApp}
+                      onChange={(e) => setUtrApp(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.8rem',
+                        borderRadius: '10px',
+                        border: `1px solid ${theme.cardBorder}`,
+                        background: theme.bg,
+                        color: theme.text,
+                        fontSize: '0.84rem'
+                      }}
+                    >
+                      <option value="Google Pay">Google Pay</option>
+                      <option value="PhonePe">PhonePe</option>
+                      <option value="Paytm">Paytm</option>
+                      <option value="BHIM">BHIM UPI</option>
+                      <option value="Bank NEFT/RTGS">Bank Transfer (NEFT/RTGS)</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={utrSubmitting}
+                    style={{
+                      marginTop: '0.5rem',
+                      background: theme.primary,
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '12px',
+                      padding: '0.75rem',
+                      fontWeight: 800,
+                      fontSize: '0.86rem',
+                      cursor: 'pointer',
+                      opacity: utrSubmitting ? 0.7 : 1
+                    }}
+                  >
+                    {utrSubmitting
+                      ? (lang === 'MR' ? 'नोंद होत आहे...' : 'Submitting...')
+                      : (lang === 'MR' ? 'पुरावा पाठवा' : 'Submit Proof')}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: In-App Bill & Tax Invoice Viewer Modal */}
+      {selectedBillVoucher && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '520px',
+            maxHeight: '90vh',
+            overflowY: 'auto',
+            color: theme.text,
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setSelectedBillVoucher(null)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            {/* Bill Header */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
+              <div style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                background: selectedBillVoucher.type === 'INVOICE' ? theme.dangerLight : theme.primaryLight,
+                color: selectedBillVoucher.type === 'INVOICE' ? theme.danger : theme.primary,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                <FileText size={16} />
+              </div>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>
+                {selectedBillVoucher.vchNo || `VCH-${selectedBillVoucher.id}`}
+              </h3>
+            </div>
+
+            <p style={{ fontSize: '0.78rem', color: theme.textMuted, margin: '0 0 1rem 0' }}>
+              {selectedBillVoucher.type === 'INVOICE' ? 'Tax Invoice / खरेदी बिल' : 'Receipt / जमा पावती'} • {selectedBillVoucher.formattedDate || selectedBillVoucher.date}
+            </p>
+
+            {/* Items Table if available */}
+            {Array.isArray(selectedBillVoucher.items) && selectedBillVoucher.items.length > 0 ? (
+              <div style={{ marginBottom: '1.2rem' }}>
+                <h4 style={{ fontSize: '0.84rem', fontWeight: 800, margin: '0 0 0.6rem 0' }}>
+                  {lang === 'MR' ? 'साहित्याचा तपशील' : 'Item Details'}
+                </h4>
+
+                <div style={{
+                  border: `1px solid ${theme.cardBorder}`,
+                  borderRadius: '12px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: '2fr 1fr 1fr 1fr',
+                    padding: '0.5rem 0.7rem',
+                    background: theme.bg,
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: theme.textMuted
+                  }}>
+                    <div>{lang === 'MR' ? 'उत्पादन' : 'Item'}</div>
+                    <div style={{ textAlign: 'center' }}>{lang === 'MR' ? 'नग' : 'Qty'}</div>
+                    <div style={{ textAlign: 'right' }}>{lang === 'MR' ? 'दर' : 'Rate'}</div>
+                    <div style={{ textAlign: 'right' }}>{lang === 'MR' ? 'रक्कम' : 'Amt'}</div>
+                  </div>
+
+                  {selectedBillVoucher.items.map((it, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '2fr 1fr 1fr 1fr',
+                        padding: '0.6rem 0.7rem',
+                        borderTop: `1px solid ${theme.cardBorder}`,
+                        fontSize: '0.78rem'
+                      }}
+                    >
+                      <div>
+                        <strong>{it.itemName || 'Item'}</strong>
+                        {it.batch && <div style={{ fontSize: '0.68rem', color: theme.textMuted }}>Batch: {it.batch}</div>}
+                      </div>
+                      <div style={{ textAlign: 'center' }}>{it.qty || it.quantity || 1} {it.unit || ''}</div>
+                      <div style={{ textAlign: 'right' }}>₹{Number(it.price || it.rate || 0).toLocaleString('en-IN')}</div>
+                      <div style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(it.amount || 0).toLocaleString('en-IN')}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Total Summary */}
+            <div style={{
+              background: theme.bg,
+              padding: '0.9rem',
+              borderRadius: '14px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '1rem'
+            }}>
+              <div>
+                <span style={{ fontSize: '0.76rem', color: theme.textMuted }}>{lang === 'MR' ? 'एकूण रक्कम' : 'Total Amount'}</span>
+                <div style={{ fontSize: '1.3rem', fontWeight: 900, color: theme.text }}>
+                  ₹{Number(selectedBillVoucher.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+
+              {selectedBillVoucher.settlement?.status && (
+                <span style={{
+                  padding: '0.35rem 0.7rem',
+                  borderRadius: '20px',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  background: selectedBillVoucher.settlement.status === 'PAID' ? theme.primaryLight : theme.dangerLight,
+                  color: selectedBillVoucher.settlement.status === 'PAID' ? theme.primary : theme.danger
+                }}>
+                  {selectedBillVoucher.settlement.status}
+                </span>
+              )}
+            </div>
+
+            {/* Dispute / Inquiry Action */}
+            <div style={{ display: 'flex', gap: '0.6rem' }}>
+              <button
+                onClick={() => handleDisputeBill(selectedBillVoucher)}
+                style={{
+                  flex: 1,
+                  padding: '0.7rem',
+                  borderRadius: '12px',
+                  background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
+                  border: `1px solid ${dm ? '#065f46' : '#a7f3d0'}`,
+                  color: '#16a34a',
+                  fontWeight: 800,
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <MessageSquare size={16} />
+                <span>{lang === 'MR' ? 'दुकानदाराला WhatsApp वर विचारा' : 'Inquire on WhatsApp'}</span>
+              </button>
+
+              <button
+                onClick={() => setSelectedBillVoucher(null)}
+                style={{
+                  padding: '0.7rem 1.2rem',
+                  borderRadius: '12px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer'
+                }}
+              >
+                {lang === 'MR' ? 'बंद करा' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: Branded Shareable Receipt Preview Modal */}
+      {showReceiptModal && receiptImageData && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.65)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '440px',
+            color: theme.text,
+            textAlign: 'center',
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setShowReceiptModal(false)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.8rem 0' }}>
+              {lang === 'MR' ? 'डिजिटल पासबुक कार्ड' : 'Passbook Receipt Card'}
+            </h3>
+
+            <img
+              src={receiptImageData}
+              alt="Passbook Receipt"
+              style={{ width: '100%', borderRadius: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.1)', marginBottom: '1rem' }}
+            />
+
+            <div style={{ display: 'flex', gap: '0.6rem' }}>
+              <a
+                href={receiptImageData}
+                download={`Passbook_${data.customer?.name || 'Customer'}.png`}
+                style={{
+                  flex: 1,
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  background: theme.primary,
+                  color: '#ffffff',
+                  textDecoration: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem'
+                }}
+              >
+                <Download size={16} />
+                <span>{lang === 'MR' ? 'फोटो सेव्ह करा' : 'Download Image'}</span>
+              </a>
+
+              <button
+                onClick={() => setShowReceiptModal(false)}
+                style={{
+                  padding: '0.75rem 1.2rem',
+                  borderRadius: '12px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer'
+                }}
+              >
+                {lang === 'MR' ? 'बंद करा' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: iOS Installation Guide Modal */}
+      {showIosModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '380px',
+            color: theme.text,
+            textAlign: 'center',
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setShowIosModal(false)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            <Smartphone size={36} color="#059669" style={{ margin: '0 auto 0.5rem auto' }} />
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.5rem 0' }}>
+              {lang === 'MR' ? 'iPhone / iPad वर अ‍ॅप जोडा' : 'Add to iPhone / iPad'}
+            </h3>
+
+            <div style={{ textAlign: 'left', fontSize: '0.82rem', lineHeight: 1.6, color: theme.textMuted, margin: '1rem 0' }}>
+              <p>१. Safari ब्राउझरमध्ये खाली असलेले <strong>Share (शेअर)</strong> बटण दाबा.</p>
+              <p>२. खाली स्क्रोल करून <strong>'Add to Home Screen' (+ चिन्ह)</strong> निवडा.</p>
+              <p>३. उजव्या कोपऱ्यात <strong>'Add'</strong> दाबा. पासबुक अ‍ॅप तुमच्या होम स्क्रीनवर येईल!</p>
+            </div>
+
+            <button
+              onClick={() => setShowIosModal(false)}
+              style={{
+                width: '100%',
+                padding: '0.7rem',
+                borderRadius: '12px',
+                background: theme.primary,
+                color: '#ffffff',
+                border: 'none',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              {lang === 'MR' ? 'समजले' : 'Got it'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default CustomerPassbook;

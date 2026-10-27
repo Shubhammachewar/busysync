@@ -1,0 +1,61 @@
+# Logs
+logs/
+*.log
+
+# Dependencies
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Bundled Runtimes & Large Binaries
+backend/runtime/
+bin/cloudflared.exe
+backend/bin/cloudflared.exe
+dist_installer/
+releases/
+*.exe
+
+# WhatsApp session cache
+.wwebjs_auth/
+.wwebjs_auth*/
+backend/.wwebjs_auth/
+backend/.wwebjs_auth*/
+backend/.wwebjs_cache/
+
+# Databases & Backups
+*.db
+*.db.bak
+*.db-journal
+*.db-wal
+*.db-shm
+*.sql
+*.bak
+backend/dev.db
+backend/prisma/dev.db
+backend/data/template.db
+backend/data/backups/
+backend/data/**/*.sql
+backend/Tally/TallyConverter/output/
+backend/data/COMP0001/company_data.json
+
+# Private keys, certificates & environment variables
+*.pem
+*.key
+*.pfx
+*.p12
+license.key
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+
+# Build & Dist
+frontend/dist/
+frontend/dev-dist/
+scratch/
+
+# Uploads
+backend/uploads/*
+!backend/uploads/.gitkeep

@@ -1,0 +1,955 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String
+  name      String
+  role      String   @default("ADMIN")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Company {
+  id             String          @id @default(uuid())
+  companyCode    String          @unique // e.g., Comp0001
+  name           String
+  address        String?
+  gstin          String?
+  financialYears FinancialYear[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  Batch          Batch[]
+}
+
+model FinancialYear {
+  id         String    @id @default(uuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id])
+  startDate  DateTime
+  endDate    DateTime
+  folderName String
+  path       String?
+  vouchers   Voucher[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  Batch      Batch[]
+}
+
+model Account {
+  id         Int      @id @default(autoincrement())
+  masterCode String   @unique
+  name       String
+  parentGrp  String?
+  address         String?
+  mobileNo        String?
+  aadharNo        String?
+  dob             String?
+  anniversary     String?
+  panNo           String?
+  gstNo           String?
+  companyId       String
+  openingBal      Float            @default(0)
+  creditDays      Int?             @default(30)
+  creditLimit     Float?           @default(0)
+  lastReminderSentAt DateTime?
+  lastLedgerPdfSentAt DateTime?
+  customerLoyalty CustomerLoyalty?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([companyId])
+  @@index([name])
+}
+
+model Item {
+  id           Int      @id @default(autoincrement())
+  itemCode     String   @unique
+  name         String
+  parentGrp    String?
+  mfgData      String?
+  optField2    String?
+  caseSize     Float?
+  hsnCode      String?
+  taxCategory  String?
+  companyId    String
+  openingStock Float        @default(0)
+  smartMessage String?
+  mediaUrl     String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  batches      Batch[]
+  loyaltyRule  LoyaltyRule?
+
+  @@index([companyId])
+  @@index([name])
+}
+
+model Batch {
+  id              String         @id @default(uuid())
+  batchNumber     String
+  expiryDate      DateTime?
+  mfgDate         DateTime?
+  closingStock    Float          @default(0)
+  itemCode        String
+  companyId       String
+  financialYearId String?
+  item            Item           @relation(fields: [itemCode], references: [itemCode])
+  company         Company        @relation(fields: [companyId], references: [id])
+  financialYear   FinancialYear? @relation(fields: [financialYearId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([itemCode, batchNumber])
+  @@index([companyId])
+  @@index([financialYearId])
+}
+
+model Voucher {
+  id              Int           @id @default(autoincrement())
+  vchCode         String        @unique
+  financialYearId String
+  financialYear   FinancialYear @relation(fields: [financialYearId], references: [id])
+  type            String
+  vchNo           String?
+  date            DateTime
+  accountCode     String? // MasterCode1 — primary account (bank/cash for receipts/payments)
+  accountCode2    String? // MasterCode2 — secondary account (party for receipts/payments/contra etc.)
+  partyName       String?
+  address         String?
+  mobileNo        String?
+  aadharNo        String?
+  totalAmt        Float
+  settledAmt      Float         @default(0)
+  shortNarration  String?
+  longNarration   String?
+  instType        String?
+  instNo          String?
+  refBillNo       String?
+  refBillDate     String?
+  refBillAmount   Float?
+  items           VoucherItem[]
+  billSundries    VoucherBillSundry[]
+  posSettlement   PosSettlement?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([date])
+  @@index([accountCode])
+  @@index([accountCode2])
+  @@index([type])
+  @@index([financialYearId])
+  @@index([date, type])
+  @@index([financialYearId, type])
+}
+
+model VoucherBillSundry {
+  id              Int      @id @default(autoincrement())
+  voucherId       Int
+  voucher         Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  sundryCode      String?
+  name            String?
+  rate            Float?   @default(0)
+  amount          Float    @default(0)
+  financialYearId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([voucherId])
+  @@index([financialYearId])
+}
+
+model VoucherItem {
+  id              Int      @id @default(autoincrement())
+  voucherId       Int
+  voucher         Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  itemCode        String?
+  qty             Float
+  amount          Float
+  batchNumber     String?
+  expiryDate      DateTime?
+  financialYearId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([itemCode])
+  @@index([voucherId])
+  @@index([financialYearId])
+  @@index([voucherId, itemCode])
+  @@index([financialYearId, itemCode])
+}
+
+model PosSettlement {
+  id            Int      @id @default(autoincrement())
+  voucherId     Int      @unique
+  voucher       Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  cashAmt       Float    @default(0)
+  chequeAmt     Float    @default(0)
+  ccAmt1        Float    @default(0)
+  ccAmt2        Float    @default(0)
+  ccAmt3        Float    @default(0)
+  cashAccCode   String?
+  chequeAccCode String?
+  ccAccCode1    String?
+  ccAccCode2    String?
+  ccAccCode3    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─── CRM / Messaging Models ────────────────────────────────────────────────
+
+model MessageTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  content   String
+  delayDays Int      @default(3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SyncSettings {
+  id                  String   @id @default("default") // Singleton
+  autoSyncEnabled     Boolean  @default(false)
+  autoBackupOnLogout  Boolean  @default(true)
+  hideZeroTxnMasters  Boolean  @default(false)
+  syncIntervalMinutes Int      @default(5)
+  targetFolderPath    String?
+  targetCompanyCode   String?
+  companyName         String?
+  lastSyncStatus      String?
+  lastSyncTime        DateTime?
+  lastSyncDurationMs  Int?     @default(0)
+  lastSyncVouchers    Int?     @default(0)
+  lastSyncItems       Int?     @default(0)
+  lastSyncAccounts    Int?     @default(0)
+  lastSyncBatches     Int?     @default(0)
+  lastSyncMode        String?  @default("FULL")
+  lastSyncedVchCode   Int?     @default(0)
+  // White-Labeling & Shop Profile Customization
+  shopName            String?  @default("Shubham Krushi Kendra")
+  shopLogoUrl         String?
+  shopGstin           String?
+  shopAddress         String?
+  shopPhone           String?
+  shopEmail           String?
+  customPaymentMsg            String?
+  customSalesMsg              String?
+  customCropAdviceMsg         String?
+  insecticideLicence          String?
+  seedLicence                 String?
+  fertilizerLicence           String?
+  wholesaleFertilizerLicence  String?
+  mfmsIdRetail                String?
+  mfmsIdWholesale             String?
+  universalPdfFooterText      String?  @default("Generated by BusySync by Krushak AI | Agricultural Software Suite & WhatsApp Automation")
+  // Report Header Designer
+  reportHeaderTitle           String?
+  reportHeaderTagline         String?
+  reportHeaderLayout          String?  @default("centered")
+  reportHeaderShowLogo        Boolean? @default(true)
+  reportHeaderShowAddress     Boolean? @default(true)
+  reportHeaderShowPhone       Boolean? @default(true)
+  reportHeaderShowGstin       Boolean? @default(true)
+  reportHeaderShowEmail       Boolean? @default(false)
+  reportHeaderShowLicences    Boolean? @default(true)
+  reportHeaderShowInsecticide Boolean? @default(true)
+  reportHeaderShowSeed        Boolean? @default(true)
+  reportHeaderShowFertilizer  Boolean? @default(true)
+  reportHeaderShowWholesaleFert Boolean? @default(true)
+  reportHeaderShowMfmsRetail  Boolean? @default(true)
+  reportHeaderShowMfmsWholesale Boolean? @default(true)
+  reportHeaderAccentColor     String?  @default("#3b82f6")
+  reportHeaderCustomNote      String?
+  reportHeaderCustomFields    String?  @default("[]")
+  createdAt                   DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model SyncLog {
+  id              Int      @id @default(autoincrement())
+  companyCode     String
+  companyName     String?
+  mode            String   @default("INCREMENTAL") // INCREMENTAL or FULL
+  status          String   @default("SUCCESS")     // SUCCESS, FAILED, RUNNING
+  durationMs      Int      @default(0)
+  vouchersSynced  Int      @default(0)
+  itemsSynced     Int      @default(0)
+  accountsSynced  Int      @default(0)
+  batchesSynced   Int      @default(0)
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+}
+
+model ScheduledMessage {
+  id            Int      @id @default(autoincrement())
+  voucherId     Int?
+  accountCode   String?
+  customerName  String?
+  mobileNo      String
+  itemName      String?
+  itemCode      String?
+  scheduledDate DateTime
+  status        String   @default("PENDING") // PENDING, SENT, FAILED
+  messageType   String?  @default("SYSTEM")
+  message       String?
+  mediaUrl      String?
+  reply         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+  @@index([scheduledDate])
+  @@index([mobileNo])
+}
+
+model FeedbackItem {
+  id        Int      @id @default(autoincrement())
+  itemCode  String   @unique
+  createdAt DateTime @default(now())
+}
+
+model StockAlertRule {
+  id               Int              @id @default(autoincrement())
+  name             String
+  whatsappNumber   String
+  interval         String           @default("DAILY")
+  messageTemplate  String?
+  attachPdf        Boolean          @default(true)
+  dataDuration     String           @default("ALL")
+  dateFrom         DateTime?
+  dateTo           DateTime?
+  isActive         Boolean          @default(true)
+  lastSent         DateTime?
+  triggerCondition String           @default("ALL") // "ALL", "LOW_STOCK", "OUT_OF_STOCK", "MOVEMENT_ONLY"
+  stockThreshold   Float            @default(10)
+  dispatchMode     String           @default("CONSOLIDATED") // "CONSOLIDATED", "INDIVIDUAL"
+  scheduleTime     String?          @default("20:30") // "HH:mm" 24h
+  selectedGroup    String?          // Dynamic category/manufacturer filter
+  language         String           @default("MARATHI") // "MARATHI", "HINDI", "ENGLISH"
+  recipientRole    String           @default("OWNER") // "OWNER", "SUPPLIER_REP", "GODOWN_STAFF", "CUSTOM"
+  includeHealthSummary Boolean      @default(true) // Option to enable/disable inventory health summary block
+  items            StockAlertItem[]
+  logs             StockAlertLog[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model StockAlertItem {
+  id               Int            @id @default(autoincrement())
+  itemCode         String
+  stockAlertRuleId Int
+  stockAlertRule   StockAlertRule @relation(fields: [stockAlertRuleId], references: [id], onDelete: Cascade)
+}
+
+model StockAlertLog {
+  id               Int            @id @default(autoincrement())
+  stockAlertRuleId Int
+  stockAlertRule   StockAlertRule @relation(fields: [stockAlertRuleId], references: [id], onDelete: Cascade)
+  recipientPhone   String
+  itemCount        Int            @default(0)
+  itemsSummary     String?
+  status           String         @default("SENT")
+  errorMessage     String?
+  sentAt           DateTime       @default(now())
+}
+
+// ── Loyalty Models ────────────────────────────────────────────────────────
+
+model LoyaltyRule {
+  id              Int      @id @default(autoincrement())
+  itemCode        String   @unique
+  pointsPerUnit   Float    @default(0)
+  pointsPerAmount Float    @default(0)
+  isActive        Boolean  @default(true)
+  item            Item     @relation(fields: [itemCode], references: [itemCode], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model LoyaltyTier {
+  id          Int      @id @default(autoincrement())
+  name        String
+  minPoints   Float
+  benefits    String?
+  companyId   String
+  customers   CustomerLoyalty[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model CustomerLoyalty {
+  id          Int      @id @default(autoincrement())
+  accountCode String   @unique
+  totalPoints Float    @default(0)
+  tierId      Int?
+  tier        LoyaltyTier? @relation(fields: [tierId], references: [id], onDelete: SetNull)
+  account     Account  @relation(fields: [accountCode], references: [masterCode], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model LoyaltyTransaction {
+  id          Int      @id @default(autoincrement())
+  voucherId   String   @unique
+  accountCode String
+  pointsAdded Float
+  createdAt   DateTime @default(now())
+}
+
+model LoyaltySettings {
+  id                    Int      @id @default(autoincrement())
+  companyId             String   @unique
+  enabled               Boolean  @default(true)
+  autoCalculateOnSync   Boolean  @default(false)
+  messageTemplate       String   @default("Hello {{name}}, you have earned {{points}} loyalty points on your recent purchase! Your total points: {{totalPoints}}. You are now a {{tier}} member. Thanks for shopping with us!")
+  startDate             DateTime?
+  globalPointsPerAmount Float    @default(0)
+}
+
+model MessageLog {
+  id             Int      @id @default(autoincrement())
+  recipientPhone String
+  content        String?
+  mediaUrl       String?
+  type           String   @default("SYSTEM")
+  status         String   @default("SENT")
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+}
+
+model ChatbotSetting {
+  id              String   @id @default("ledger_bot")
+  isActive        Boolean  @default(true)
+  triggerWords    String   @default("ledger,balance,statement,my account")
+  messageTemplate String   @default("*Hello {{name}}!* 👋\nHere is your latest ledger summary.\n\n*Current Outstanding Balance:*\n{{balanceText}}\n\n*Recent Transactions:*\n{{recentTransactions}}\n\n_Thank you for your business!_\n_This is an automated message._")
+  includePdf      Boolean  @default(false)
+  dataDuration    String   @default("ALL")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model ChatbotLog {
+  id           Int      @id @default(autoincrement())
+  mobileNo     String
+  incomingMsg  String?
+  replyMsg     String?
+  status       String   @default("SUCCESS")
+  createdAt    DateTime @default(now())
+}
+model PaymentReminderRule {
+  id               Int                          @id @default(autoincrement())
+  name             String
+  ruleMode         String                       @default("DYNAMIC_RECEIVABLES") // 'DYNAMIC_RECEIVABLES' or 'MANUAL_ACCOUNTS'
+  minDueAmount     Float                        @default(0)
+  maxDueAmount     Float?
+  targetGroupType  String?
+  frequency        String                       // 'DAILY', 'WEEKLY', 'MONTHLY'
+  dayOfWeek        Int?                         // 1-7 for WEEKLY (1 = Monday)
+  dayOfMonth       Int?                         // 1-31 for MONTHLY
+  excludedGroups   String?                      @default("") // comma-separated group codes, e.g. "2307,101,125"
+  excludedAccounts String?                      @default("") // comma-separated account codes, e.g. "ACC01,ACC02"
+  throttleDays     Int                          @default(7)  // At least X days before sending again to same party
+  messageTemplate  String?                      
+  attachPdf        Boolean                      @default(false)
+  useInteractiveButtons Boolean                 @default(true)
+  sendTimeOptimization  Boolean                 @default(true)
+  applyLateFee          Boolean                 @default(false)
+  isActive         Boolean                      @default(true)
+  lastSentAt       DateTime?
+  accounts         PaymentReminderRuleAccount[]
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+}
+
+model PaymentReminderRuleAccount {
+  id                    Int                 @id @default(autoincrement())
+  accountCode           String
+  partyName             String
+  mobileNo              String
+  paymentReminderRuleId Int
+  rule                  PaymentReminderRule @relation(fields: [paymentReminderRuleId], references: [id], onDelete: Cascade)
+}
+
+model CropTemplate {
+  id               Int                   @id @default(autoincrement())
+  name             String
+  triggerItemCodes String?
+  isActive         Boolean               @default(true)
+  messages         CropTemplateMessage[]
+  activeSchedules  ActiveCropSchedule[]
+  createdAt        DateTime              @default(now())
+}
+
+model CropTemplateMessage {
+  id              Int          @id @default(autoincrement())
+  cropTemplateId  Int
+  cropTemplate    CropTemplate @relation(fields: [cropTemplateId], references: [id], onDelete: Cascade)
+  dayOffset       Int
+  timeOfDay       String       @default("09:00")
+  messageTemplate String
+  mediaUrl        String?
+}
+
+model ActiveCropSchedule {
+  id             Int          @id @default(autoincrement())
+  cropTemplateId Int
+  cropTemplate   CropTemplate @relation(fields: [cropTemplateId], references: [id])
+  customerName   String?
+  mobileNo       String
+  startDate      DateTime     @default(now())
+  status         String       @default("ACTIVE")
+  createdAt      DateTime     @default(now())
+  
+  pausedAt       DateTime?
+  shiftedDays    Int          @default(0)
+  messagesSent   Int          @default(0)
+  messagesFailed Int          @default(0)
+}
+
+model WhatsappGlobalSetting {
+  id                      String   @id @default("default")
+  messageFooter           String?  @default("")
+  itemLedgerTemplate      String?  @default("*Item Ledger: {{itemName}}*\nTotal In: {{totalIn}}\nTotal Out: {{totalOut}}\nClosing Balance: {{closingBalance}}\n\nPlease find the detailed ledger attached.")
+  partyLedgerTemplate     String?  @default("*Party Ledger: {{partyName}}*\nTotal Debit: {{totalDebit}}\nTotal Credit: {{totalCredit}}\nClosing Balance: {{closingBalance}}\n\nPlease find the detailed ledger attached.")
+  paymentReminderTemplate String?  @default("*PAYMENT REMINDER*\n\nDear *{{partyName}}*,\n\nThis is a friendly reminder regarding your outstanding balance of *{{balance}}*.\n\nKindly review the attached detailed ledger statement and arrange for payment at your earliest convenience.\n\nThank you for your business!")
+  birthdayTemplate        String?  @default("🎉 *Happy Birthday, {{partyName}}!* 🎂\n\nOn behalf of *{{shopName}}*, we wish you a fantastic day filled with joy, prosperity, and great health! Thank you for being a valued customer.\n\nWarm Regards,\n*{{shopName}}*")
+  anniversaryTemplate     String?  @default("💍 *Happy Anniversary, {{partyName}}!* 🎊\n\nWishing you a wonderful anniversary and many more years of happiness and success together!\n\nWarm Regards,\n*{{shopName}}*")
+  autoOccasionWishesEnabled Boolean @default(true)
+  
+  // Anti-Ban & Dynamic Delay System
+  antiBanEnabled          Boolean  @default(true)
+  minDelaySeconds         Int      @default(15)
+  maxDelaySeconds         Int      @default(45)
+  workingHoursStart       String   @default("09:00")
+  workingHoursEnd         String   @default("19:00")
+  dailyCeilingLimit       Int      @default(200)
+
+  // Advanced Anti-Ban Engine
+  humanSimulationEnabled  Boolean  @default(true)
+  typingDelayPerCharMs    Int      @default(30)
+  spintaxEnabled          Boolean  @default(true)
+  burstProtectionLimit    Int      @default(8)
+  burstCoolOffSeconds     Int      @default(45)
+  unsavedNumberDelayExtra Int      @default(15)
+  autoCircuitBreaker      Boolean  @default(true)
+
+  // Priority Dispatch Matrix (IMMEDIATE / HIGH / MEDIUM / LOW)
+  busyApiPriority         String   @default("IMMEDIATE")
+  duesPriority            String   @default("HIGH")
+  invoicePriority         String   @default("MEDIUM")
+  promoPriority           String   @default("LOW")
+
+  // Automated Payment Receipt & Supplier Payment Advice Settings
+  autoPaymentReceiptsEnabled Boolean  @default(true)
+  busyReceiptSendPdf         Boolean  @default(true)
+  autoSupplierPaymentAdviceEnabled Boolean @default(true)
+  busyPaymentSendPdf         Boolean  @default(true)
+
+  // Busy Incoming Message Re-Formatting Engine
+  busySendNewFormatOnly   Boolean  @default(true) // When true, only send new branded formats; raw BUSY format is suppressed
+  busyReformatEnabled     Boolean  @default(true)
+  busyMessageFormat       String   @default("MARATHI") // MARATHI, BILINGUAL, ENGLISH, CUSTOM
+  busyCustomTemplate      String?  @default("")
+  busyReceiptTemplate     String?  @default("")
+  busyPaymentTemplate     String?  @default("")
+  busyReminderTemplate    String?  @default("")
+  busyPurchaseTemplate    String?  @default("")
+  busySaleReturnTemplate  String?  @default("")
+  busyOutstandingTemplate String?  @default("")
+  busyUpiTemplate         String?  @default("")
+  busyTagline             String?  @default("#दर्जेदार कृषी उत्पादने आणि खात्रीशीर सल्ला")
+  busyCustomNote          String?  @default("")
+  busyShowCashCredit      Boolean  @default(true)
+  busyShowOutstanding     Boolean  @default(true)
+  busyHideOutstandingIfPaidFull Boolean @default(true)
+  busyUpiId               String?  @default("8928313708@okaxis")
+  busyIncludeUpi          Boolean  @default(true)
+  busyInvoiceUpiMode      String?  @default("BILL_AMOUNT")
+  busyShopName            String?  @default("शुभम कृषी केंद्र, सौंदड")
+  busyShopPhone           String?  @default("8928313708")
+
+  // Busy PDF to Image Conversion & Custom Overlay Settings
+  busySendAsImage         Boolean  @default(true)
+  busySendImageMode       String   @default("IMAGE_ONLY") // IMAGE_ONLY, PDF_ONLY, IMAGE_AND_PDF
+  busyImageHeaderEnabled  Boolean  @default(true)
+  busyImageHeaderTitle    String?  @default("🌾 शुभम कृषी केंद्र (Shubham Krushi Kendra)")
+  busyImageHeaderSubtitle String?  @default("Behind Sahkari Mill, Soundad | मो. 7020954451")
+  busyImageLogoUrl        String?  @default("")
+  busyImageFooterEnabled  Boolean  @default(true)
+  busyImageFooterText     String?  @default("🙏 आमच्या दुकानाला भेट दिल्याबद्दल मनापासून धन्यवाद! पुन्हा या!")
+  busyImageFooterNote     String?  @default("टीप: विकलेला माल ७ दिवसांच्या आत योग्य स्थितीत बदलून मिळेल.")
+  busyImageShowUpiQr      Boolean  @default(true)
+  busyImageShowStamp      Boolean  @default(true)
+  busyImageBannerUrl      String?  @default("")
+
+  // Digital Customer Passbook Settings
+  busyIncludePassbook       Boolean  @default(true)
+  busyPassbookBaseUrl       String?  @default("")
+  busyAutoAppendPassbook    Boolean  @default(true)
+  busyPassbookDefaultLang   String   @default("MARATHI")
+  busyPassbookTunnelType    String?  @default("QUICK")
+  busyCloudflareTunnelToken String?  @default("")
+  busyLocaltunnelSubdomain  String?  @default("")
+  busyPassbookLockPermanent Boolean  @default(false)
+
+  // WhatsApp Sharing Format Controls
+  enableLedgerPdfSharing    Boolean  @default(true)  // Attach detailed Account Ledger PDF when sharing via WhatsApp
+  enableDigitalPassbook     Boolean  @default(true)  // Include Digital Passbook link in WhatsApp messages
+
+  // Credit Limit & Credit Days Breach Automated Alert Engine
+  creditBreachAlertsEnabled       Boolean  @default(true)
+  creditBreachNotifyOwner         Boolean  @default(true)
+  creditBreachNotifyCustomer       Boolean  @default(true)
+  creditBreachOwnerPhone          String?  @default("")
+  creditBreachMinLimit            Float    @default(0)
+  creditBreachThrottleHours       Int      @default(12)
+  creditBreachOwnerTemplate       String?  @default("🚨 *CREDIT LIMIT BREACH ALERT* 🚨\n\nStore: *{{shopName}}*\nCustomer: *{{partyName}}*\nMobile: {{partyMobile}}\n\n📄 New Bill: #{{invoiceNo}} (₹{{billAmount}})\n💰 Current Outstanding: *₹{{currentBalance}}*\n🛑 Assigned Credit Limit: *₹{{creditLimit}}*\n⚠️ Excess Credit: *₹{{excessAmount}}*\n\n⚠️ *Notice:* Customer has exceeded credit terms. Please review payment before releasing goods.")
+  creditBreachCustomerTemplate    String?  @default("*प्रिय {{partyName}} जी,* 🙏\n\n*{{shopName}}* कडून सादर नमस्कार.\n\nआपल्या खात्यावर नवीन बिल *#{{invoiceNo}}* (₹{{billAmount}}) नोंदवले गेले आहे.\n\n📊 *सध्याची एकूण बाकी (Outstanding):* *₹{{currentBalance}}*\n🛑 *मंजूर पत मर्यादा (Credit Limit):* *₹{{creditLimit}}*\n⚠️ *अतिरिक्त थकबाकी (Over Limit):* *₹{{excessAmount}}*\n\nआपली पत मर्यादा ओलांडली गेली आहे. सुरळीत सेवेसाठी कृपया थकबाकी रक्कम लवकरात लवकर जमा करावी ही नम्र विनंती.\n\n{{upiBlock}}\n\nधन्यवाद! 🌾\n*{{shopName}}* | मो. {{shopPhone}}")
+  creditBreachIncludeUpi          Boolean  @default(true)
+
+  // Automated Daily Closing Business Summary on WhatsApp
+  dailyClosingAlertEnabled        Boolean  @default(true)
+  dailyClosingTime                String   @default("20:30")
+  dailyClosingRecipientPhone       String?  @default("")
+  dailyClosingIncludeTopItems     Boolean  @default(true)
+  dailyClosingIncludeSettlement   Boolean  @default(true)
+  dailyClosingTemplate            String?  @default("📊 *Daily Business Summary - {{date}}*\n🌾 *{{shopName}}*\n\n💰 *Total Sales Today:* *₹{{totalSales}}* ({{billCount}} Bills)\n   • 💵 Cash: ₹{{cashSales}}\n   • 📱 UPI / Bank: ₹{{upiSales}}\n   • 📝 Credit (Udhaari): ₹{{creditSales}}\n\n📥 *Collections Today:* *₹{{collections}}* ({{receiptCount}} Receipts)\n⚠️ *Credit Breaches Today:* {{creditBreachCount}} Customers\n\n🏆 *Top Products Sold Today:*\n{{topItemsList}}\n\n🙏 *Have a restful evening!*")
+
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+}
+
+model ChatbotNode {
+  id            String   @id @default(uuid())
+  title         String   
+  triggerKey    String   
+  parentKey     String?  
+  actionType    String   @default("TEXT_REPLY") // LEDGER_SUMMARY, SUB_MENU, STOCK_SEARCH, LOYALTY_SUMMARY, SUPPORT_REQUEST, CATALOGUE_ITEMS, TEXT_REPLY
+  replyText     String?  
+  categoryTerms String?  
+  mediaUrl      String?  
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model WhatsAppGroupSetting {
+  id                     String   @id @default("default")
+  autoAddEnabled         Boolean  @default(true)
+  targetGroupId          String?  @default("")
+  targetGroupName        String?  @default("")
+  deduplicationMode      String   @default("SAME_GROUP") // SAME_GROUP or SET_OF_GROUPS
+  groupSetIds            String?  @default("")
+  welcomeMessageTemplate String?  @default("Welcome {{name}} to {{groupName}}! Stay updated with daily crop advice, store offers & digital receipts.")
+  
+  // Group Selection & Suffix / Prefix Engine
+  selectedGroupIds       String?  @default("[]") // JSON array of selected group IDs
+  appendGroupSuffix      Boolean  @default(false) // Toggle whether to append group suffix to customer name
+  groupSuffixFormat      String?  @default("DASH") // "DASH" | "PARENTHESIS" | "COMMA" | "PIPE"
+  groupSuffixMap         String?  @default("{}") // JSON map: { [groupId]: "Suffix" }
+  defaultGroupSuffix     String?  @default("") // Fallback group suffix
+
+  prependGroupPrefix     Boolean  @default(false) // Toggle whether to prepend prefix to customer name
+  groupPrefixFormat      String?  @default("DASH") // "DASH" | "BRACKET" | "COLON" | "SPACE"
+  groupPrefixMap         String?  @default("{}") // JSON map: { [groupId]: "Prefix" }
+  defaultGroupPrefix     String?  @default("") // Fallback group prefix
+  customStaticPrefix     String?  @default("") // Optional static prefix string (e.g. "KBB", "Farmer")
+  
+  builderSelectedGroupIds String? @default("[]")
+  builderRecentAdds       String? @default("[]")
+  builderQueue            String? @default("[]")
+  builderStatus           String? @default("IDLE")
+  builderStats            String? @default("{}")
+  builderConfig           String? @default("{}")
+
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model WhatsAppGroupMember {
+  id          String   @id @default(uuid())
+  groupId     String
+  groupName   String?
+  mobileNo    String
+  partyName   String?
+  source      String   @default("AUTO_SYNC") // AUTO_SYNC or MANUAL
+  status      String   @default("ACTIVE")    // ACTIVE or REMOVED
+  addedAt     DateTime @default(now())
+
+  @@unique([groupId, mobileNo])
+}
+
+model GoogleReviewSetting {
+  id                      String   @id @default("default")
+  isEnabled               Boolean  @default(true)
+  delayHours              Int      @default(24)
+  googleReviewLink        String   @default("")
+  shopName                String   @default("Shubham Krushi Kendra")
+  minInvoiceAmount        Float    @default(0)
+  cooldownDays            Int      @default(30)
+  feedbackPromptTemplate  String?  @default("Namaste {{customerName}} ji 🙏\n\nThank you for shopping with *{{shopName}}* on {{voucherDate}} (Bill #{{voucherNo}}).\n\nHow was your experience today? Please reply with a rating from *1 to 5*:\n\n⭐ 5 - Excellent\n⭐ 4 - Good\n⭐ 3 - Average\n⭐ 2 - Below Average\n⭐ 1 - Poor\n\nYour feedback helps us serve you better!")
+  positiveReplyTemplate   String?  @default("Thank you so much for the {{rating}}⭐ rating, {{customerName}} ji! ⭐\n\nCould you please take 10 seconds to share your kind review on our official Google Profile? It helps our local business tremendously:\n\n👉 {{googleReviewLink}}\n\nThank you for supporting *{{shopName}}*!")
+  negativeReplyTemplate   String?  @default("Thank you for your honest feedback, {{customerName}} ji. We are sorry your experience wasn't 5-star. Our store manager has been notified and will look into this immediately to serve you better.")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model CustomerFeedback {
+  id                  Int       @id @default(autoincrement())
+  mobileNo            String
+  customerName        String?
+  voucherNo           String?
+  voucherDate         DateTime?
+  voucherAmount       Float?
+  scheduledAt         DateTime
+  sentAt              DateTime?
+  rating              Int?
+  feedbackComment     String?
+  googleReviewSent    Boolean   @default(false)
+  status              String    @default("SCHEDULED") // SCHEDULED, SENT, RATED, COMPLETED, CANCELLED
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model DiscountCalculation {
+  id                    String   @id @default(uuid())
+  title                 String
+  partyNames            String   // Stored as JSON or comma-separated names
+  ruleId                String?
+  ruleName              String?
+  startDate             String?
+  endDate               String?
+  datePreset            String?
+
+  // Financial KPIs
+  grossPurchaseValue    Float    @default(0)
+  purchaseReturnValue   Float    @default(0)
+  netPurchaseValue      Float    @default(0)
+  totalPurchaseQty      Float    @default(0)
+  grossSalesQty         Float    @default(0)
+  salesReturnQty        Float    @default(0)
+  totalSalesQty         Float    @default(0)
+  totalPaymentsMade     Float    @default(0)
+  advanceBookingAmt     Float    @default(0)
+  openingBalanceAmt     Float    @default(0)
+  includeOpeningBalance Boolean  @default(false)
+  closingBalance        Float    @default(0)
+
+  // Advance Booking & Payment Simulation
+  advanceIncentiveEarned Float   @default(0)
+  plannedPaymentAmt     Float?
+  remainingBalance      Float    @default(0)
+  netCashNeeded         Float    @default(0)
+
+  // Discounts
+  cashDiscountPct       Float    @default(0)
+  cashDiscountFromPayments Float @default(0)
+  cashDiscountOnClosing Float    @default(0)
+  combinedCashDiscount  Float    @default(0)
+  volumeDiscountEarned  Float    @default(0)
+  otherDiscountsEarned  Float    @default(0)
+  totalDiscountEarned   Float    @default(0)
+  includeBookingInTotal Boolean  @default(true)
+
+  // Detail JSON Snapshots
+  evaluatedPayments     String?  // JSON text
+  itemsBreakdown        String?  // JSON text
+  ruleSnapshot          String?  // JSON text
+  paymentSettings       String?  // JSON text
+
+  notes                 String?
+  status                String   @default("SAVED") // SAVED, SETTLED, DRAFT, ARCHIVED
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model DiscountRule {
+  id                    String   @id @default(uuid())
+  partyNames            String   // JSON string of [{ masterCode, name }]
+  startDate             String?
+  endDate               String?
+
+  // Opening Balance
+  includeOpeningBalance Boolean  @default(false)
+  openingBalanceAmt     Float?   @default(0)
+
+  // Advance Booking
+  advanceBookingAmt     Float    @default(0)
+  advanceIncentiveType  String   @default("per_packet")
+  advanceIncentiveRate  Float    @default(0)
+
+  // Cash Discount
+  cashDiscountMode      String   @default("flat") // "flat" | "date_wise"
+  cashDiscountPct       Float    @default(0)
+  paymentDueDay         Int      @default(20)
+  dateWiseCashDiscounts String?  // JSON string
+
+  // Volume / Slabs
+  volumeDiscountMode    String   @default("single") // "single" | "slabs"
+  productDiscountPerUnit Float   @default(0)
+  productDiscountMinQty Float    @default(0)
+  quantitySlabs         String?  // JSON string
+
+  // Dynamic Other Schemes
+  otherDiscounts        String?  // JSON string
+
+  // Scope
+  eligibilityType       String   @default("manufacturer")
+  manufacturer          String?
+  category              String?
+  selectedItems         String?  // JSON string
+  notes                 String?
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model AdsenseAd {
+  id           String   @id @default(uuid())
+  name         String
+  imageData    String?  @map("image_data")
+  imageFit     String?  @default("fill") @map("image_fit")
+  adPlacement  String?  @default("below_invoice") @map("ad_placement")
+  startDate    String?  @map("start_date")
+  endDate      String?  @map("end_date")
+  isActive     Int?     @default(1) @map("is_active")
+  queueOrder   Int?     @default(0) @map("queue_order")
+  inQueue      Int?     @default(1) @map("in_queue")
+  assignedDays String?  @default("all") @map("assigned_days")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("adsense_ads")
+}
+
+model AdsenseSetting {
+  key       String   @id
+  value     String?
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+model RetentionSetting {
+  id              String   @id @default("default")
+  enabled         Boolean  @default(false)
+  riskThreshold   Int      @default(60) // Lowered to start Drip 1 earlier
+  
+  // Drip Campaign Templates
+  dripTemplate1   String   @default("Hi {{customerName}}, it's been a while! Since you loved buying {{nextBestOffer}}, here's a 5% discount code: COMEBACK5.")
+  dripTemplate2   String   @default("Hi {{customerName}}, we really miss you! We've upgraded your offer to 10% off your next purchase of {{nextBestOffer}}. Code: COMEBACK10")
+  dripTemplate3   String   @default("Hi {{customerName}}, final offer! Get 15% off {{nextBestOffer}} before your exclusive discount expires tomorrow. Code: COMEBACK15")
+  
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
+model RetentionLog {
+  id              Int      @id @default(autoincrement())
+  accountCode     String?  // Can be null if only mobileNo is known
+  mobileNo        String
+  customerName    String?
+  sentAt          DateTime @default(now())
+  messageContent  String?
+  dripStage       Int      @default(1) // 1, 2, or 3
+  converted       Boolean  @default(false)
+  convertedAt     DateTime?
+  recoveredAmount Float    @default(0)
+}
+
+model CustomerReview {
+  id              Int      @id @default(autoincrement())
+  mobileNo        String
+  customerName    String?
+  accountCode     String?
+  pollQuestion    String
+  sentAt          DateTime @default(now())
+  respondedAt     DateTime?
+  selectedOption  String?
+  voucherId       String? // to tie to a specific purchase
+}
+
+model ReviewSetting {
+  id              String   @id @default("default")
+  enabled         Boolean  @default(true)
+  delayDays       Int      @default(7)
+  question        String   @default("It's been a week since your purchase. How are the results so far?")
+  option1         String   @default("Excellent 🤩")
+  option2         String   @default("Good 🙂")
+  option3         String   @default("Average 😐")
+  option4         String   @default("Poor 😞")
+  followUpOp1     String   @default("We're thrilled you had an excellent experience! Please support us by leaving a Google Review: [Link]")
+  followUpOp2     String   @default("Thank you for your feedback! We're glad you liked it.")
+  followUpOp3     String   @default("Thank you for your feedback. We are always looking for ways to improve.")
+  followUpOp4     String   @default("We are so sorry to hear about your experience. A manager will reach out to you shortly to resolve this.")
+  updatedAt       DateTime @updatedAt
+}
+
+model Lead {
+  id            String    @id @default(uuid())
+  mobileNo      String    @unique
+  name          String
+  village       String?
+  source        String    @default("COMMUNITY_EXCEL_IMPORT") // COMMUNITY_EXCEL_IMPORT, WHATSAPP, MANUAL
+  status        String    @default("NEW")                   // NEW, ADDED_TO_GROUP, CONTACTED, CONVERTED
+  crop          String?
+  notes         String?
+  targetGroupId String?
+  groupName     String?
+  addedToGroup  Boolean   @default(false)
+  addedAt       DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([mobileNo])
+  @@index([status])
+  @@index([village])
+}
+
+model PfaCustomerMapping {
+  id          String   @id @default(uuid())
+  mappingCode String   @unique // e.g. LANJE_BHUMESH_001
+  pattern     String
+  aliases     String   // JSON string array of aliases
+  correctName String
+  mobileNo    String?
+  address     String?
+  aadharNo    String?
+  village     String?
+  remarks     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([pattern])
+  @@index([correctName])
+  @@index([mobileNo])
+}
+
+model PfaVoucherOverride {
+  id          String   @id @default(uuid())
+  vchNo       String   @unique // e.g. SALE-00004
+  partyName   String
+  mobileNo    String?
+  address     String?
+  aadharNo    String?
+  village     String?
+  remarks     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([vchNo])
+  @@index([partyName])
+}
+

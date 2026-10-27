@@ -1,0 +1,68 @@
+[
+  {
+    "id": "rule_1788433700498",
+    "active": true,
+    "createdAt": "2026-09-03T11:08:20.498Z",
+    "ruleName": "IIL",
+    "ruleType": "CASH_DISCOUNT",
+    "suppliers": [
+      "INSECTICIDES INDIA LIMITED"
+    ],
+    "supplier": "INSECTICIDES INDIA LIMITED",
+    "discountPct": 6,
+    "daysFrom": 0,
+    "daysTo": 15,
+    "notes": ""
+  },
+  {
+    "id": "rule_1788433717086",
+    "active": true,
+    "createdAt": "2026-09-03T11:08:37.086Z",
+    "ruleName": "RALLIS",
+    "ruleType": "EARLY_PAYMENT_DISCOUNT",
+    "suppliers": [
+      "RALLIS INDIA LIMITED"
+    ],
+    "supplier": "RALLIS INDIA LIMITED",
+    "discountPct": 5,
+    "daysFrom": 0,
+    "daysTo": 30,
+    "notes": ""
+  },
+  {
+    "id": "rule_1788440273074",
+    "active": true,
+    "createdAt": "2026-09-03T12:57:53.074Z",
+    "ruleName": "Bayer PEST",
+    "ruleType": "EARLY_PAYMENT_DISCOUNT",
+    "suppliers": [
+      "BAYER CROP SCIENCE LTD (P)"
+    ],
+    "discountPct": 5,
+    "daysFrom": 0,
+    "daysTo": 3,
+    "supplier": "BAYER CROP SCIENCE LTD (P)"
+  },
+  {
+    "id": "rule_1789630098883",
+    "active": true,
+    "createdAt": "2026-09-17T07:28:18.883Z",
+    "ruleName": "ARIES AGRO CASH DI",
+    "ruleType": "EARLY_PAYMENT_DISCOUNT",
+    "suppliers": [
+      "ARIES AGRO LIMITED"
+    ],
+    "supplier": "ARIES AGRO LIMITED",
+    "discountPct": 9,
+    "daysFrom": 0,
+    "daysTo": 15,
+    "notes": "",
+    "slabs": [
+      {
+        "daysFrom": 15,
+        "daysTo": 30,
+        "discountPct": 7
+      }
+    ]
+  }
+]

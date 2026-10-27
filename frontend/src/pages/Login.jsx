@@ -1,0 +1,718 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  User, 
+  Lock, 
+  Building2, 
+  LogIn, 
+  Eye, 
+  EyeOff, 
+  AlertCircle, 
+  Loader2, 
+  FolderOpen, 
+  Calendar, 
+  Sparkles, 
+  Zap, 
+  MessageSquare, 
+  Sun, 
+  Moon, 
+  ShieldCheck, 
+  Layers, 
+  Smartphone, 
+  TrendingUp, 
+  CheckCircle2, 
+  Database, 
+  FileSpreadsheet, 
+  Check, 
+  ChevronRight, 
+  HelpCircle 
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
+import DataPathModal from '../components/DataPathModal';
+import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta } from '../utils/softwareBadge';
+import '../styles/Login.css';
+
+const formatFyLabel = (fy) => {
+  if (!fy) return '';
+  if (typeof fy === 'string') return fy.replace(/FY 1/i, 'FY ');
+  if (fy.folderName) return fy.folderName.replace(/FY 1/i, 'FY ');
+  if (fy.startDate && fy.endDate) {
+    const startYr = new Date(fy.startDate).getFullYear();
+    const endYr = new Date(fy.endDate).getFullYear() % 100;
+    return `FY ${startYr}-${endYr}`;
+  }
+  return 'FY';
+};
+
+const USP_LIST = [
+  {
+    id: 'privacy',
+    category: 'sync',
+    badge: 'ZERO-CLOUD PRIVACY',
+    title: '100% On-Premise Local Security',
+    description: 'Direct binary read of Busy & Tally files on your local workstation or LAN. Zero accounting books uploaded to external cloud servers, preventing confidential data leaks.',
+    highlight: 'Bank-Grade Data Sovereignty',
+    icon: ShieldCheck,
+    color: '#10b981',
+    bg: 'rgba(16, 185, 129, 0.12)'
+  },
+  {
+    id: 'whatsapp',
+    category: 'whatsapp',
+    badge: 'COLLECTIONS ENGINE',
+    title: 'Automated WhatsApp Billing & Recovery',
+    description: 'Auto-dispatches PDF invoices, payment receipts, and automated gentle reminders with dynamic UPI QR codes. Cuts payment turnaround time by up to 60%.',
+    highlight: 'Dynamic UPI QR & PDF Bills',
+    icon: MessageSquare,
+    color: '#25d366',
+    bg: 'rgba(37, 211, 102, 0.12)'
+  },
+  {
+    id: 'passbook',
+    category: 'whatsapp',
+    badge: 'SELF-SERVICE PORTAL',
+    title: '24/7 Customer Web Passbook',
+    description: 'Clients and dealers access their live ledger statement, outstanding dues, and download signed bills instantly via a secure mobile magic link (/p/:token).',
+    highlight: 'Zero App Download Required',
+    icon: Smartphone,
+    color: '#0284c7',
+    bg: 'rgba(2, 132, 199, 0.12)'
+  },
+  {
+    id: 'cfo',
+    category: 'analytics',
+    badge: 'EXECUTIVE INTELLIGENCE',
+    title: 'AI CFO & Financial Forecasting',
+    description: 'Instant 360° visibility: real-time cash flow projections, 30/60/90+ day aging analysis, party risk classification, item-wise gross margins, and live P&L.',
+    highlight: 'Real-Time Cash Flow & Aging',
+    icon: TrendingUp,
+    color: '#8b5cf6',
+    bg: 'rgba(139, 92, 246, 0.12)'
+  },
+  {
+    id: 'engine',
+    category: 'sync',
+    badge: 'REAL-TIME PERFORMANCE',
+    title: 'Non-Blocking Native BDS Engine',
+    description: 'Ultra-fast binary reader queries active Busy databases in milliseconds without table locks, file corruption, or terminal slowdowns during peak billing hours.',
+    highlight: 'Sub-10ms Direct Query Engine',
+    icon: Zap,
+    color: '#f59e0b',
+    bg: 'rgba(245, 158, 11, 0.12)'
+  },
+  {
+    id: 'multifirm',
+    category: 'sync',
+    badge: 'MULTI-FIRM & MULTI-FY',
+    title: 'Unified Multi-Company Workspace',
+    description: 'Instantly auto-discovers all companies and financial years across Busy ERP (17/18/21), TallyPrime, and AdvPACK/PFA 9.1 with 1-click workspace switching.',
+    highlight: 'Auto-Discovers All Financial Years',
+    icon: Layers,
+    color: '#3b82f6',
+    bg: 'rgba(59, 130, 246, 0.12)'
+  },
+  {
+    id: 'industry',
+    category: 'industry',
+    badge: 'INDUSTRY SUITES',
+    title: 'Vertical Modules (Agri, Liquor & FMCG)',
+    description: 'Pre-configured workflows for Agriculture & Fertilizer (Crop pest/fertilizer advisory, batch expiry, statutory license filing), Liquor/Excise, and Retail POS.',
+    highlight: 'Turnkey Industry Compliance',
+    icon: Database,
+    color: '#ec4899',
+    bg: 'rgba(236, 72, 153, 0.12)'
+  },
+  {
+    id: 'audit',
+    category: 'analytics',
+    badge: 'AUDIT & COMPLIANCE',
+    title: 'Smart DayBook & GST Reconciliation',
+    description: 'Automated voucher sequence verification, cash vs bank day-book reconciliation, and party GSTIN validation for effortless CA and tax audit preparation.',
+    highlight: '1-Click Audit Reconciliations',
+    icon: FileSpreadsheet,
+    color: '#06b6d4',
+    bg: 'rgba(6, 182, 212, 0.12)'
+  }
+];
+
+const CATEGORIES = [
+  { id: 'all', label: 'All USPs', count: 8 },
+  { id: 'sync', label: '⚡ Core Sync & Privacy', count: 3 },
+  { id: 'whatsapp', label: '💬 WhatsApp & Passbook', count: 2 },
+  { id: 'analytics', label: '📊 AI CFO & Auditing', count: 2 },
+  { id: 'industry', label: '🏭 Industry Vertical Suites', count: 1 }
+];
+
+const Login = () => {
+  const { login, companies, selectedCompany, changeCompany } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [companyId, setCompanyId] = useState(selectedCompany?.id || (companies[0]?.id || ''));
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [showDataPathModal, setShowDataPathModal] = useState(false);
+  const [error, setError] = useState('');
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [selectedUspModal, setSelectedUspModal] = useState(null);
+
+  // Filter companies to prioritize those with data, or show all discovered companies
+  const availableCompanies = useMemo(() => {
+    if (!companies || companies.length === 0) return [];
+    const withData = companies.filter(c => (c.totalVouchers || 0) > 0 || (c.financialYears && c.financialYears.some(fy => (fy.voucherCount || 0) > 0)) || c.companyCode?.startsWith('PFA_') || (c.financialYears && c.financialYears.length > 0));
+    const list = withData.length > 0 ? withData : companies;
+    return [...list].sort((a, b) => (b.totalVouchers || 0) - (a.totalVouchers || 0));
+  }, [companies]);
+
+  // Keep companyId in sync if companies load
+  useEffect(() => {
+    if (availableCompanies.length > 0) {
+      const current = availableCompanies.find(c => c.id === companyId);
+      const isWeak = current && !current.companyCode?.startsWith('PFA_') && (current.totalVouchers || 0) < 50;
+      const hasStrong = (availableCompanies[0]?.totalVouchers || 0) > 1000;
+      if (!companyId || !current || (isWeak && hasStrong && !sessionStorage.getItem('selectedCompanyId') && !localStorage.getItem('selectedCompanyId'))) {
+        setCompanyId(availableCompanies[0].id);
+      }
+    }
+  }, [availableCompanies, companyId]);
+
+  const selectedCompanyData = availableCompanies.find(c => c.id === companyId || c.companyCode === companyId) || availableCompanies[0] || selectedCompany;
+
+  const filteredUsps = useMemo(() => {
+    if (activeCategory === 'all') return USP_LIST;
+    return USP_LIST.filter(item => item.category === activeCategory);
+  }, [activeCategory]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!username.trim() || !password) {
+      setError('Please enter both username and password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const selectedComp = availableCompanies.find(c => c.id === companyId) || availableCompanies[0];
+      if (selectedComp) {
+        await changeCompany(selectedComp);
+      }
+
+      const res = await login(username, password, selectedComp?.id || companyId);
+      if (!res.success) {
+        setError(res.error || 'Authentication failed. Please check your credentials.');
+      }
+    } catch {
+      setError('Connection error. Please check backend server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLaunchDemoTour = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      localStorage.setItem('busysync_demo_mode', 'true');
+      const selectedComp = availableCompanies.find(c => c.id === companyId) || availableCompanies[0];
+      if (selectedComp) {
+        await changeCompany(selectedComp);
+      }
+      const res = await login('demo', 'demo', selectedComp?.id || companyId);
+      if (!res.success) {
+        // Direct fallback to demo-login endpoint
+        const directRes = await fetch('/api/auth/demo-login', { method: 'POST' });
+        const dData = await directRes.json();
+        if (dData.success && dData.token) {
+          localStorage.setItem('busysync_token', dData.token);
+          window.location.href = '/';
+          return;
+        }
+        setError(res.error || 'Failed to start demo presentation mode.');
+      }
+    } catch {
+      setError('Connection error starting demo mode.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="ent-login-root">
+      {/* Subtle Ambient Background Mesh */}
+      <div className="ent-ambient-glow" aria-hidden="true" />
+
+      {/* Top Enterprise Navbar */}
+      <header className="ent-top-navbar">
+        <div className="ent-nav-left">
+          <div className="ent-nav-brand">
+            <div className="ent-brand-icon-box">
+              <Building2 size={20} strokeWidth={2.2} />
+            </div>
+            <div className="ent-brand-titles">
+              <div className="ent-brand-header-row">
+                <span className="ent-brand-name">BusySync</span>
+                <span className="ent-version-badge">v2.4 ENTERPRISE</span>
+              </div>
+              <span className="ent-brand-caption">Local ERP Sync &amp; Recovery Suite</span>
+            </div>
+          </div>
+
+          <div className="ent-engine-status-badge">
+            <span className="ent-pulse-beacon" />
+            <span className="ent-status-text">Engine Online (Port 3001)</span>
+          </div>
+        </div>
+
+        <div className="ent-nav-right">
+          <button
+            type="button"
+            className="ent-nav-btn"
+            onClick={() => setShowDataPathModal(true)}
+            title="Configure Software Data Path &amp; Scan Companies"
+            id="login-btn-data-path"
+          >
+            <FolderOpen size={15} className="ent-btn-icon-accent" />
+            <span>Scan Data Path</span>
+          </button>
+
+          <button
+            type="button"
+            className="ent-nav-btn ent-theme-toggle"
+            onClick={toggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            id="login-btn-theme-toggle"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun size={15} style={{ color: '#f59e0b' }} />
+                <span>Light Mode</span>
+              </>
+            ) : (
+              <>
+                <Moon size={15} style={{ color: '#6366f1' }} />
+                <span>Dark Mode</span>
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Two-Column Enterprise Container */}
+      <main className="ent-main-content">
+        {/* Left Column: Enterprise Hero & Expanded USPs */}
+        <section className="ent-left-showcase">
+          <div className="ent-hero-intro">
+            <div className="ent-category-chip">
+              <ShieldCheck size={14} className="text-emerald-500" />
+              <span>BANK-GRADE ON-PREMISE ERP AUTOMATION</span>
+            </div>
+
+            <h1 className="ent-hero-title">
+              Unified Intelligence &amp; Automation for <span className="ent-gradient-text">Busy, Tally &amp; AdvPACK</span>
+            </h1>
+
+            <p className="ent-hero-subtitle">
+              Connect directly to your local accounting database with zero cloud exposure. Automate WhatsApp invoice dispatch, empower debtors with self-serve passbooks, and unlock real-time CFO financial analytics.
+            </p>
+          </div>
+
+          {/* Minimalist Trust Metrics Strip */}
+          <div className="ent-metrics-bar">
+            <div className="ent-metric-card">
+              <span className="ent-metric-val">100%</span>
+              <span className="ent-metric-label">Local Data Privacy</span>
+            </div>
+            <div className="ent-metric-separator" />
+            <div className="ent-metric-card">
+              <span className="ent-metric-val">&lt; 10ms</span>
+              <span className="ent-metric-label">Direct BDS Sync Speed</span>
+            </div>
+            <div className="ent-metric-separator" />
+            <div className="ent-metric-card">
+              <span className="ent-metric-val">3x</span>
+              <span className="ent-metric-label">Faster Payment Recovery</span>
+            </div>
+            <div className="ent-metric-separator" />
+            <div className="ent-metric-card">
+              <span className="ent-metric-val">24/7</span>
+              <span className="ent-metric-label">Client Passbook Portal</span>
+            </div>
+          </div>
+
+          {/* USP Category Filter Tabs */}
+          <div className="ent-usp-controls">
+            <div className="ent-usp-tabs-header">
+              <span className="ent-section-title">ENTERPRISE CAPABILITIES &amp; USPs</span>
+              <span className="ent-usp-counter">{filteredUsps.length} Features Highlighted</span>
+            </div>
+            <div className="ent-category-pills">
+              {CATEGORIES.map(cat => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`ent-category-pill ${activeCategory === cat.id ? 'active' : ''}`}
+                  onClick={() => setActiveCategory(cat.id)}
+                >
+                  <span>{cat.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Expanded USP Clean Corporate Cards Grid */}
+          <div className="ent-usp-grid">
+            {filteredUsps.map(usp => {
+              const IconComp = usp.icon;
+              return (
+                <div 
+                  key={usp.id} 
+                  className="ent-usp-card"
+                  onClick={() => setSelectedUspModal(usp)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedUspModal(usp); }}
+                  title="Click to view detailed capability specifications"
+                >
+                  <div className="ent-usp-card-top">
+                    <div className="ent-usp-icon-wrap" style={{ background: usp.bg, color: usp.color }}>
+                      <IconComp size={20} strokeWidth={2} />
+                    </div>
+                    <span className="ent-usp-badge-pill" style={{ borderColor: usp.bg }}>
+                      {usp.badge}
+                    </span>
+                  </div>
+
+                  <h3 className="ent-usp-title">{usp.title}</h3>
+                  <p className="ent-usp-desc">{usp.description}</p>
+
+                  <div className="ent-usp-card-footer">
+                    <span className="ent-usp-highlight-chip">
+                      <CheckCircle2 size={12} style={{ color: usp.color }} />
+                      <span>{usp.highlight}</span>
+                    </span>
+                    <span className="ent-usp-more-arrow">
+                      <ChevronRight size={15} />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Live System Telemetry Bar */}
+          <div className="ent-telemetry-strip">
+            <div className="ent-telemetry-item">
+              <span className="ent-telemetry-tag">ACTIVE WORKSPACES</span>
+              <span className="ent-telemetry-data">🏢 {availableCompanies.length} Companies Ready</span>
+            </div>
+            <div className="ent-telemetry-divider" />
+            <div className="ent-telemetry-item">
+              <span className="ent-telemetry-tag">DATABASE ADAPTER</span>
+              <span className="ent-telemetry-data">MS Access DAO / BDS / Tally XML</span>
+            </div>
+            <div className="ent-telemetry-divider" />
+            <div className="ent-telemetry-item">
+              <span className="ent-telemetry-tag">LOCAL PRIVACY SHIELD</span>
+              <span className="ent-telemetry-data">🔒 100% On-Premise Encrypted</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Column: Clean Corporate Authentication Card */}
+        <section className="ent-right-auth">
+          <div className="ent-auth-card">
+            {/* Form Header */}
+            <div className="ent-card-header">
+              <div className="ent-card-icon-box">
+                <LogIn size={22} />
+              </div>
+              <div>
+                <h2 className="ent-card-title">Workspace Sign In</h2>
+                <p className="ent-card-subtitle">Authenticate into your local accounting workspace</p>
+              </div>
+            </div>
+
+            {/* Error Notification */}
+            {error && (
+              <div className="ent-error-box" role="alert">
+                <AlertCircle size={16} className="ent-error-icon" />
+                <span className="ent-error-text">{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="ent-form-body">
+              {/* Target Company Selector Corporate Panel */}
+              <div className="ent-company-panel">
+                <div className="ent-company-panel-header">
+                  <label htmlFor="company-select" className="ent-field-label">
+                    Target Company Workspace
+                  </label>
+                  {availableCompanies.length > 0 && (
+                    <span className="ent-company-count-badge">
+                      {availableCompanies.length} Available
+                    </span>
+                  )}
+                </div>
+
+                <div className="ent-input-container">
+                  <Building2 className="ent-field-icon" size={17} />
+                  <select
+                    id="company-select"
+                    className="ent-select-field"
+                    value={companyId}
+                    onChange={(e) => setCompanyId(e.target.value)}
+                  >
+                    {availableCompanies.length > 0 ? (
+                      availableCompanies.map((comp) => {
+                        const meta = getSoftwareMeta(comp);
+                        const fys = comp.financialYears && comp.financialYears.length > 0
+                          ? ` (${comp.financialYears.map(formatFyLabel).join(', ')})`
+                          : '';
+                        return (
+                          <option key={comp.id} value={comp.id}>
+                            {comp.name} [{comp.companyCode}] [{meta.letter}]{fys}
+                          </option>
+                        );
+                      })
+                    ) : (
+                      <option value="">Select Company / Loading Workspaces…</option>
+                    )}
+                  </select>
+                </div>
+
+                {/* Selected Company Visual Snapshot Card */}
+                {selectedCompanyData && (
+                  <div className="ent-company-snapshot">
+                    <div className="ent-snapshot-top">
+                      <div className="ent-snapshot-name-wrap">
+                        <SoftwareAvatar company={selectedCompanyData} size={28} />
+                        <div className="ent-snapshot-name-block">
+                          <span className="ent-snapshot-name">{selectedCompanyData.name}</span>
+                          <span className="ent-snapshot-code">{selectedCompanyData.companyCode}</span>
+                        </div>
+                      </div>
+                      <SoftwareBadge company={selectedCompanyData} />
+                    </div>
+
+                    {selectedCompanyData.financialYears && selectedCompanyData.financialYears.length > 0 && (
+                      <div className="ent-snapshot-fys">
+                        <Calendar size={13} className="ent-fy-calendar-icon" />
+                        <span className="ent-fy-label">Financial Years:</span>
+                        <div className="ent-fy-tags-list">
+                          {selectedCompanyData.financialYears.map((fy, i) => (
+                            <span key={fy.id || i} className="ent-fy-chip">
+                              {formatFyLabel(fy)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Username Input */}
+              <div className="ent-field-group">
+                <label htmlFor="login-username" className="ent-field-label">
+                  Username
+                </label>
+                <div className="ent-input-container">
+                  <User className="ent-field-icon" size={17} />
+                  <input
+                    id="login-username"
+                    type="text"
+                    className="ent-text-input"
+                    placeholder="e.g. admin"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    autoComplete="username"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Password Input */}
+              <div className="ent-field-group">
+                <div className="ent-field-label-row">
+                  <label htmlFor="login-password" className="ent-field-label">
+                    Password
+                  </label>
+                </div>
+                <div className="ent-input-container">
+                  <Lock className="ent-field-icon" size={17} />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="ent-text-input"
+                    placeholder="Enter workspace password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="ent-pwd-toggle-btn"
+                    onClick={() => setShowPassword(!showPassword)}
+                    tabIndex={-1}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Submit Action Button */}
+              <button
+                type="submit"
+                className="ent-primary-btn"
+                disabled={loading}
+                id="login-submit-btn"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="ent-spinning-icon" />
+                    <span>Authenticating Workspace…</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={18} />
+                    <span>Sign In to Workspace</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Separator / Divider */}
+            <div className="ent-divider-row">
+              <div className="ent-divider-line" />
+              <span className="ent-divider-text">OR PRESENTATION MODE</span>
+              <div className="ent-divider-line" />
+            </div>
+
+            {/* 1-Click Live Masked Demo Presentation Card */}
+            <div className="ent-demo-banner">
+              <div className="ent-demo-left">
+                <div className="ent-demo-icon-wrap">
+                  <Sparkles size={16} />
+                </div>
+                <div className="ent-demo-texts">
+                  <div className="ent-demo-title-row">
+                    <span className="ent-demo-title">Live Product Tour</span>
+                    <span className="ent-demo-badge">MASKED (****)</span>
+                  </div>
+                  <p className="ent-demo-sub">
+                    Explore full system with party names &amp; financial figures safely masked
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="ent-demo-btn"
+                onClick={handleLaunchDemoTour}
+                disabled={loading}
+                id="login-launch-demo-btn"
+                title="Launch 1-Click Demo Mode with masked numbers &amp; names"
+              >
+                Launch Demo 🚀
+              </button>
+            </div>
+
+            {/* Helper Hint */}
+            <div className="ent-auth-footer-hint">
+              <HelpCircle size={13} className="ent-hint-icon" />
+              <span>Default credentials: <strong>admin</strong> / <strong>admin</strong> or launch live demo tour.</span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Detail USP Information Modal */}
+      {selectedUspModal && (
+        <div className="modal-overlay" onClick={() => setSelectedUspModal(null)}>
+          <div 
+            className="ent-usp-detail-modal" 
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="ent-modal-header">
+              <div className="ent-modal-header-icon" style={{ background: selectedUspModal.bg, color: selectedUspModal.color }}>
+                {React.createElement(selectedUspModal.icon, { size: 24 })}
+              </div>
+              <div className="ent-modal-title-wrap">
+                <span className="ent-usp-badge-pill" style={{ borderColor: selectedUspModal.bg }}>
+                  {selectedUspModal.badge}
+                </span>
+                <h3 className="ent-modal-title">{selectedUspModal.title}</h3>
+              </div>
+              <button 
+                type="button" 
+                className="ent-modal-close-btn"
+                onClick={() => setSelectedUspModal(null)}
+                title="Close"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="ent-modal-body">
+              <p className="ent-modal-desc">{selectedUspModal.description}</p>
+
+              <div className="ent-modal-key-benefit">
+                <CheckCircle2 size={16} style={{ color: selectedUspModal.color }} />
+                <span><strong>Key Enterprise Benefit:</strong> {selectedUspModal.highlight}</span>
+              </div>
+
+              <div className="ent-modal-features-list">
+                <div className="ent-modal-feat-item">
+                  <Check size={14} style={{ color: 'var(--accent-primary)' }} />
+                  <span>Integrated natively with local Busy 17/18/21 &amp; TallyPrime instances.</span>
+                </div>
+                <div className="ent-modal-feat-item">
+                  <Check size={14} style={{ color: 'var(--accent-primary)' }} />
+                  <span>100% on-premise execution with zero third-party cloud data transmission.</span>
+                </div>
+                <div className="ent-modal-feat-item">
+                  <Check size={14} style={{ color: 'var(--accent-primary)' }} />
+                  <span>Automatic multi-company &amp; multi-year auto discovery with instant switching.</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="ent-modal-footer">
+              <button
+                type="button"
+                className="ent-modal-done-btn"
+                onClick={() => setSelectedUspModal(null)}
+              >
+                Close Specification
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Enterprise Footer */}
+      <footer className="ent-footer">
+        <div className="ent-footer-left">
+          <span>BusySync Enterprise Edition v2.4</span>
+          <span className="ent-footer-bullet">&bull;</span>
+          <span>Multi-Company Local ERP Sync &amp; Recovery Platform</span>
+        </div>
+        <div className="ent-footer-right">
+          <span>Compatible with Busy 17, 18 &amp; 21 &bull; TallyPrime &bull; AdvPACK / PFA 9.1</span>
+        </div>
+      </footer>
+
+      {/* Data Path Configuration Modal */}
+      <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />
+    </div>
+  );
+};
+
+export default Login;

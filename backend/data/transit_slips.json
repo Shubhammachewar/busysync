@@ -1,0 +1,590 @@
+[
+  {
+    "id": "TS-1793095394494",
+    "slipNo": "TS-20261027-01",
+    "date": "2026-10-27",
+    "salesmanName": "shubham",
+    "salesmanPhone": "",
+    "vehicleNo": "—",
+    "vehicleCapacityKg": 2500,
+    "estWeightKg": 682,
+    "notes": "",
+    "enableMaps": true,
+    "enablePayments": true,
+    "enableBatchNumber": true,
+    "bills": [
+      {
+        "id": 27662815,
+        "vchNo": "26-27/INV0159",
+        "vchCode": "6200-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-26T18:30:00.000Z",
+        "partyName": "HRUTUJA KRUSHI KENDRA (S)",
+        "address": "OPP. STATE BANK OF INDIA, KOHMARA ROAD",
+        "mobileNo": "8149144395",
+        "totalAmt": 64661,
+        "paidAmt": 0,
+        "pendingAmt": 64661,
+        "voucherPaymentStatus": "UNPAID",
+        "inferredPaymentMode": "COD",
+        "defaultPaymentMode": "COD",
+        "defaultToCollect": 64661,
+        "posSettlement": null,
+        "totalQty": 53,
+        "itemCount": 5,
+        "items": [
+          {
+            "id": 52731834,
+            "itemCode": "1918",
+            "itemName": "HY. MRM-4065 4KG",
+            "qty": 16,
+            "amount": 33920,
+            "batchNumber": "0000130539",
+            "caseSize": null,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731835,
+            "itemCode": "3018",
+            "itemName": "HY. DKC-9081 4KG",
+            "qty": 7,
+            "amount": 7,
+            "batchNumber": "8CFAWG5312",
+            "caseSize": 7,
+            "mfgData": "BAYER CROP"
+          },
+          {
+            "id": 52731836,
+            "itemCode": "2514",
+            "itemName": "HY. MRM-4062 4KG",
+            "qty": 16,
+            "amount": 30720,
+            "batchNumber": "0000130707",
+            "caseSize": null,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731837,
+            "itemCode": "2024",
+            "itemName": "HY. DKC-9150 5KG",
+            "qty": 6,
+            "amount": 6,
+            "batchNumber": "9CFADG0233",
+            "caseSize": null,
+            "mfgData": "BAYER CROP"
+          },
+          {
+            "id": 52731838,
+            "itemCode": "1734",
+            "itemName": "LAUDIS 115ML",
+            "qty": 8,
+            "amount": 6.78,
+            "batchNumber": "DBLAU25030",
+            "caseSize": 6,
+            "mfgData": "BAYER CROP"
+          }
+        ],
+        "itemsSummary": "HY. MRM-4065 4KG - 16 (B: 0000130539), HY. DKC-9081 4KG - 7 (1 Cs, B: 8CFAWG5312), HY. MRM-4062 4KG - 16 (B: 0000130707), HY. DKC-9150 5KG - 6 (B: 9CFADG0233), LAUDIS 115ML - 8 (1 Cs + 2 Ls, B: DBLAU25030)",
+        "stopNumber": 1,
+        "paymentMode": "CREDIT",
+        "toCollect": 0
+      },
+      {
+        "id": 27662814,
+        "vchNo": "26-27/INV0158",
+        "vchCode": "6199-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-26T18:30:00.000Z",
+        "partyName": "SHREE GANESHA KRUSHI KENDRA",
+        "address": "KOHMARA",
+        "mobileNo": "9356177355",
+        "totalAmt": 68610,
+        "paidAmt": 0,
+        "pendingAmt": 68610,
+        "voucherPaymentStatus": "UNPAID",
+        "inferredPaymentMode": "COD",
+        "defaultPaymentMode": "COD",
+        "defaultToCollect": 68610,
+        "posSettlement": null,
+        "totalQty": 46,
+        "itemCount": 2,
+        "items": [
+          {
+            "id": 52731832,
+            "itemCode": "2514",
+            "itemName": "HY. MRM-4062 4KG",
+            "qty": 16,
+            "amount": 30720,
+            "batchNumber": "0000130707",
+            "caseSize": null,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731833,
+            "itemCode": "1507",
+            "itemName": "HY. 2111 3KG",
+            "qty": 30,
+            "amount": 37890,
+            "batchNumber": "BY90771",
+            "caseSize": 10,
+            "mfgData": "VNR SEEDS"
+          }
+        ],
+        "itemsSummary": "HY. MRM-4062 4KG - 16 (B: 0000130707), HY. 2111 3KG - 30 (3 Cs, B: BY90771)",
+        "stopNumber": 2,
+        "paymentMode": "CREDIT",
+        "toCollect": 0
+      },
+      {
+        "id": 27662813,
+        "vchNo": "26-27/INV0157",
+        "vchCode": "6197-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-26T18:30:00.000Z",
+        "partyName": "SAMRUDHI AGRO DEVELOPERS",
+        "address": "-, Khodshivani, Unnamed Road",
+        "mobileNo": "9011933176",
+        "totalAmt": 177968,
+        "paidAmt": 0,
+        "pendingAmt": 177968,
+        "voucherPaymentStatus": "UNPAID",
+        "inferredPaymentMode": "COD",
+        "defaultPaymentMode": "COD",
+        "defaultToCollect": 177968,
+        "posSettlement": null,
+        "totalQty": 93,
+        "itemCount": 5,
+        "items": [
+          {
+            "id": 52731827,
+            "itemCode": "1918",
+            "itemName": "HY. MRM-4065 4KG",
+            "qty": 24,
+            "amount": 50880,
+            "batchNumber": "0000130539",
+            "caseSize": null,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731828,
+            "itemCode": "2514",
+            "itemName": "HY. MRM-4062 4KG",
+            "qty": 24,
+            "amount": 46080,
+            "batchNumber": "0000130707",
+            "caseSize": null,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731829,
+            "itemCode": "3027",
+            "itemName": "HY. MRM-3838 4KG",
+            "qty": 16,
+            "amount": 26400,
+            "batchNumber": "0000127807",
+            "caseSize": 8,
+            "mfgData": "MAHYCO"
+          },
+          {
+            "id": 52731830,
+            "itemCode": "3018",
+            "itemName": "HY. DKC-9081 4KG",
+            "qty": 21,
+            "amount": 54600,
+            "batchNumber": "8CFAWG5312",
+            "caseSize": 7,
+            "mfgData": "BAYER CROP"
+          },
+          {
+            "id": 52731831,
+            "itemCode": "1734",
+            "itemName": "LAUDIS 115ML",
+            "qty": 8,
+            "amount": 6.78,
+            "batchNumber": "DBLAU25030",
+            "caseSize": 6,
+            "mfgData": "BAYER CROP"
+          }
+        ],
+        "itemsSummary": "HY. MRM-4065 4KG - 24 (B: 0000130539), HY. MRM-4062 4KG - 24 (B: 0000130707), HY. MRM-3838 4KG - 16 (2 Cs, B: 0000127807), HY. DKC-9081 4KG - 21 (3 Cs, B: 8CFAWG5312), LAUDIS 115ML - 8 (1 Cs + 2 Ls, B: DBLAU25030)",
+        "stopNumber": 3,
+        "paymentMode": "CREDIT",
+        "toCollect": 0
+      }
+    ],
+    "loadingSheet": [
+      {
+        "name": "HY. MRM-4065 4KG",
+        "totalQty": 40,
+        "caseSize": null,
+        "batches": [
+          "0000130539"
+        ],
+        "partiesCount": 2,
+        "estWeightKg": 160,
+        "fullCases": 0,
+        "looseQty": 0,
+        "casesText": "—"
+      },
+      {
+        "name": "HY. DKC-9081 4KG",
+        "totalQty": 28,
+        "caseSize": 7,
+        "batches": [
+          "8CFAWG5312"
+        ],
+        "partiesCount": 2,
+        "estWeightKg": 112,
+        "fullCases": 4,
+        "looseQty": 0,
+        "casesText": "4 Cases"
+      },
+      {
+        "name": "HY. MRM-4062 4KG",
+        "totalQty": 56,
+        "caseSize": null,
+        "batches": [
+          "0000130707"
+        ],
+        "partiesCount": 3,
+        "estWeightKg": 224,
+        "fullCases": 0,
+        "looseQty": 0,
+        "casesText": "—"
+      },
+      {
+        "name": "HY. DKC-9150 5KG",
+        "totalQty": 6,
+        "caseSize": null,
+        "batches": [
+          "9CFADG0233"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 30,
+        "fullCases": 0,
+        "looseQty": 0,
+        "casesText": "—"
+      },
+      {
+        "name": "LAUDIS 115ML",
+        "totalQty": 16,
+        "caseSize": 6,
+        "batches": [
+          "DBLAU25030"
+        ],
+        "partiesCount": 2,
+        "estWeightKg": 2.0240000000000005,
+        "fullCases": 2,
+        "looseQty": 4,
+        "casesText": "2 Cases + 4"
+      },
+      {
+        "name": "HY. 2111 3KG",
+        "totalQty": 30,
+        "caseSize": 10,
+        "batches": [
+          "BY90771"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 90,
+        "fullCases": 3,
+        "looseQty": 0,
+        "casesText": "3 Cases"
+      },
+      {
+        "name": "HY. MRM-3838 4KG",
+        "totalQty": 16,
+        "caseSize": 8,
+        "batches": [
+          "0000127807"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 64,
+        "fullCases": 2,
+        "looseQty": 0,
+        "casesText": "2 Cases"
+      }
+    ],
+    "totalBills": 3,
+    "grandTotalQty": 192,
+    "grandTotalAmt": 311239,
+    "totalCashToCollect": 0,
+    "createdAt": "2026-10-27T10:03:14.494Z"
+  },
+  {
+    "id": "TS-1792244418199",
+    "slipNo": "TS-20261017-01",
+    "date": "2026-10-17",
+    "salesmanName": "shubham",
+    "salesmanPhone": "8928313708",
+    "vehicleNo": "MH35AR6914",
+    "vehicleCapacityKg": 1800,
+    "estWeightKg": 73.6,
+    "notes": "",
+    "enableMaps": true,
+    "enablePayments": true,
+    "enableBatchNumber": true,
+    "bills": [
+      {
+        "id": 23496195,
+        "vchNo": "26-27/POS04446",
+        "vchCode": "6050-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-16T18:30:00.000Z",
+        "partyName": "Chetan Kawde , Mahalguan",
+        "address": "Mahalgaun",
+        "mobileNo": "9518995653",
+        "totalAmt": 36700,
+        "paidAmt": 0,
+        "pendingAmt": 36700,
+        "voucherPaymentStatus": "UNPAID",
+        "inferredPaymentMode": "COD",
+        "defaultPaymentMode": "COD",
+        "defaultToCollect": 36700,
+        "posSettlement": null,
+        "totalQty": 27,
+        "itemCount": 4,
+        "items": [
+          {
+            "id": 44802397,
+            "itemCode": "2398",
+            "itemName": "HYDROPRO GOLD 5LTR",
+            "qty": 1,
+            "amount": 2476.2,
+            "batchNumber": "001/F/APR-2026"
+          },
+          {
+            "id": 44802398,
+            "itemCode": "3022",
+            "itemName": "BLACK SUPRIMO 1000 SEEDS",
+            "qty": 5,
+            "amount": 6500,
+            "batchNumber": "129"
+          },
+          {
+            "id": 44802399,
+            "itemCode": "2182",
+            "itemName": "JIGNA GOLD 50GM",
+            "qty": 15,
+            "amount": 18000,
+            "batchNumber": "26704-20"
+          },
+          {
+            "id": 44802400,
+            "itemCode": "3023",
+            "itemName": "HY. CANDY 50GM",
+            "qty": 6,
+            "amount": 9600,
+            "batchNumber": "1557"
+          }
+        ],
+        "itemsSummary": "HYDROPRO GOLD 5LTR - 1 (B: 001/F/APR-2026), BLACK SUPRIMO 1000 SEEDS - 5 (B: 129), JIGNA GOLD 50GM - 15 (B: 26704-20), HY. CANDY 50GM - 6 (B: 1557)",
+        "stopNumber": 1,
+        "paymentMode": "NONE",
+        "toCollect": 36700,
+        "deliveryStatus": "RETURNED",
+        "paymentCollected": 0,
+        "deliveryNotes": "Returned to warehouse",
+        "updatedAt": "2026-10-17T13:40:29.168Z"
+      },
+      {
+        "id": 23496194,
+        "vchNo": "26-27/POS04445",
+        "vchCode": "6049-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-16T18:30:00.000Z",
+        "partyName": "Tularam Zingre",
+        "address": "Bhadutola",
+        "mobileNo": "9049102309",
+        "totalAmt": 3710,
+        "paidAmt": 3710,
+        "pendingAmt": 0,
+        "voucherPaymentStatus": "PAID",
+        "inferredPaymentMode": "PAID (CASH)",
+        "defaultPaymentMode": "PAID",
+        "defaultToCollect": 0,
+        "posSettlement": {
+          "cashAmt": 3710,
+          "chequeAmt": 0,
+          "ccAmt": 0
+        },
+        "totalQty": 3,
+        "itemCount": 2,
+        "items": [
+          {
+            "id": 44802395,
+            "itemCode": "3024",
+            "itemName": "HY. NK-7720 4KG",
+            "qty": 2,
+            "amount": 3360,
+            "batchNumber": "0021610856"
+          },
+          {
+            "id": 44802396,
+            "itemCode": "2621",
+            "itemName": "RASEELA 3KG",
+            "qty": 1,
+            "amount": 350,
+            "batchNumber": "0000130510"
+          }
+        ],
+        "itemsSummary": "HY. NK-7720 4KG - 2 (B: 0021610856), RASEELA 3KG - 1 (B: 0000130510)",
+        "stopNumber": 2,
+        "paymentMode": "CASH",
+        "toCollect": 0,
+        "deliveryStatus": "DELIVERED",
+        "paymentCollected": 0,
+        "deliveryNotes": "Delivered successfully",
+        "updatedAt": "2026-10-17T13:40:26.588Z"
+      },
+      {
+        "id": 23496192,
+        "vchNo": "26-27/POS04444",
+        "vchCode": "6038-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-16T18:30:00.000Z",
+        "partyName": "Sandip Lanje , Shindipar",
+        "address": "Shindipar",
+        "mobileNo": "8390728396",
+        "totalAmt": 2000,
+        "paidAmt": 0,
+        "pendingAmt": 2000,
+        "voucherPaymentStatus": "UNPAID",
+        "inferredPaymentMode": "COD",
+        "defaultPaymentMode": "COD",
+        "defaultToCollect": 2000,
+        "posSettlement": null,
+        "totalQty": 2,
+        "itemCount": 1,
+        "items": [
+          {
+            "id": 44802394,
+            "itemCode": "3014",
+            "itemName": "DOUBLE 250ML",
+            "qty": 2,
+            "amount": 1694.92,
+            "batchNumber": "GJ0226059"
+          }
+        ],
+        "itemsSummary": "DOUBLE 250ML - 2 (B: GJ0226059)",
+        "stopNumber": 3,
+        "paymentMode": "COD",
+        "toCollect": 2000
+      },
+      {
+        "id": 23496191,
+        "vchNo": "26-27/POS04443",
+        "vchCode": "6037-12c9ac7a-bccc-4088-be3a-00a511cb9ee3",
+        "date": "2026-10-16T18:30:00.000Z",
+        "partyName": "Subhash Kapgate",
+        "address": "Umri",
+        "mobileNo": "9921985629",
+        "totalAmt": 1900,
+        "paidAmt": 1900,
+        "pendingAmt": 0,
+        "voucherPaymentStatus": "PAID",
+        "inferredPaymentMode": "PAID (CASH)",
+        "defaultPaymentMode": "PAID",
+        "defaultToCollect": 0,
+        "posSettlement": {
+          "cashAmt": 1900,
+          "chequeAmt": 0,
+          "ccAmt": 0
+        },
+        "totalQty": 1,
+        "itemCount": 1,
+        "items": [
+          {
+            "id": 44802393,
+            "itemCode": "1863",
+            "itemName": "MILQUAT 5LTR",
+            "qty": 1,
+            "amount": 1610.16,
+            "batchNumber": "D0681"
+          }
+        ],
+        "itemsSummary": "MILQUAT 5LTR - 1 (B: D0681)",
+        "stopNumber": 4,
+        "paymentMode": "NONE",
+        "toCollect": 0,
+        "deliveryStatus": "RETURNED",
+        "paymentCollected": 0,
+        "deliveryNotes": "Returned to warehouse",
+        "updatedAt": "2026-10-17T13:40:31.517Z"
+      }
+    ],
+    "loadingSheet": [
+      {
+        "name": "HYDROPRO GOLD 5LTR",
+        "totalQty": 1,
+        "batches": [
+          "001/F/APR-2026"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 5.5
+      },
+      {
+        "name": "BLACK SUPRIMO 1000 SEEDS",
+        "totalQty": 5,
+        "batches": [
+          "129"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 50
+      },
+      {
+        "name": "JIGNA GOLD 50GM",
+        "totalQty": 15,
+        "batches": [
+          "26704-20"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 0.75
+      },
+      {
+        "name": "HY. CANDY 50GM",
+        "totalQty": 6,
+        "batches": [
+          "1557"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 0.30000000000000004
+      },
+      {
+        "name": "HY. NK-7720 4KG",
+        "totalQty": 2,
+        "batches": [
+          "0021610856"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 8
+      },
+      {
+        "name": "RASEELA 3KG",
+        "totalQty": 1,
+        "batches": [
+          "0000130510"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 3
+      },
+      {
+        "name": "DOUBLE 250ML",
+        "totalQty": 2,
+        "batches": [
+          "GJ0226059"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 0.55
+      },
+      {
+        "name": "MILQUAT 5LTR",
+        "totalQty": 1,
+        "batches": [
+          "D0681"
+        ],
+        "partiesCount": 1,
+        "estWeightKg": 5.5
+      }
+    ],
+    "totalBills": 4,
+    "grandTotalQty": 33,
+    "grandTotalAmt": 44310,
+    "totalCashToCollect": 38700,
+    "createdAt": "2026-10-17T13:40:18.199Z"
+  }
+]

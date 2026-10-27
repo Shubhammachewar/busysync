@@ -1,0 +1,7 @@
+tunnel: 5ea2c742-90f6-410e-bf81-578612dab34e
+credentials-file: C:\\Software\\BusySync\\bin\\5ea2c742-90f6-410e-bf81-578612dab34e.json
+
+ingress:
+  - hostname: passbook.busysync.in
+    service: http://localhost:3001
+  - service: http_status:404

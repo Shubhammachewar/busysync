@@ -1,0 +1,80 @@
+{
+  "enabled": false,
+  "autoSyncOnBusySync": false,
+  "clientId": "473362666411-nklg74gpjr7796anu1f22glnftemfftn.apps.googleusercontent.com",
+  "clientSecret": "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",
+  "refreshToken": "",
+  "accessToken": "",
+  "tokenExpiry": null,
+  "userEmail": "",
+  "namePrefix": "G5",
+  "nameSuffix": " ",
+  "includeAadhar": true,
+  "includeDob": true,
+  "includeAnniversary": true,
+  "lastSyncAt": "2026-10-01T11:24:40.436Z",
+  "lastSyncStats": {
+    "total": 3599,
+    "created": 0,
+    "updated": 14,
+    "existing": 2673,
+    "busysyncUpdated": 0,
+    "failed": 912,
+    "errors": [
+      {
+        "name": "Homraj Chachane",
+        "phone": "7798077578",
+        "error": "Quota exceeded for quota metric 'Critical write requests (Contact Creates and Updates)' and limit 'Critical write requests (Contact Creates and Updates) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Ramesh Kumbhare",
+        "phone": "9823375597",
+        "error": "MY_CONTACTS_OVERFLOW_COUNT"
+      },
+      {
+        "name": "Sunil Nirvan",
+        "phone": "7796021228",
+        "error": "Quota exceeded for quota metric 'Critical write requests (Contact Creates and Updates)' and limit 'Critical write requests (Contact Creates and Updates) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Surendra Bisen",
+        "phone": "9764678150",
+        "error": "Quota exceeded for quota metric 'Critical read requests (Contact and Profile Reads)' and limit 'Critical read requests (Contact and Profile Reads) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Sachin Kore",
+        "phone": "7875553578",
+        "error": "MY_CONTACTS_OVERFLOW_COUNT"
+      },
+      {
+        "name": "Ravindra Kathane",
+        "phone": "8010632957",
+        "error": "Quota exceeded for quota metric 'Critical write requests (Contact Creates and Updates)' and limit 'Critical write requests (Contact Creates and Updates) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Yadavrao Bibekar",
+        "phone": "9049504710",
+        "error": "MY_CONTACTS_OVERFLOW_COUNT"
+      },
+      {
+        "name": "Manohar Mungulamare",
+        "phone": "9673390715",
+        "error": "Quota exceeded for quota metric 'Critical read requests (Contact and Profile Reads)' and limit 'Critical read requests (Contact and Profile Reads) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Vijay Mahrashkolhe",
+        "phone": "8698505064",
+        "error": "Quota exceeded for quota metric 'Critical read requests (Contact and Profile Reads)' and limit 'Critical read requests (Contact and Profile Reads) per minute per user' of service 'people.googleapis.com' for consumer 'project_number:473362666411'."
+      },
+      {
+        "name": "Lokesh Bahekar",
+        "phone": "9370362464",
+        "error": "MY_CONTACTS_OVERFLOW_COUNT"
+      }
+    ]
+  },
+  "contactLabel": "G5",
+  "includeTownInName": true,
+  "townSeparator": ", ",
+  "includeBillingCustomers": true
+}

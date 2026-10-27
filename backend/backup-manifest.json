@@ -1,0 +1,121 @@
+{
+  "appName": "BusySync ERP Suite",
+  "version": "1.3.1",
+  "buildDate": "2026-10-10T05:12:22.722Z",
+  "backupType": "MANUAL_ON_DEMAND",
+  "reason": "Folder Structure Verification",
+  "hostName": "Shubham",
+  "platform": "win32",
+  "companiesCount": 4,
+  "companies": [
+    "COMP0001",
+    "COMP0002",
+    "COMP0003",
+    "COMP0005"
+  ],
+  "filesCount": 18,
+  "filesList": [
+    {
+      "name": "database/dev.db",
+      "type": "SQLite Database"
+    },
+    {
+      "name": "busy_data/COMP0001/db.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0001",
+      "size": 20447232
+    },
+    {
+      "name": "busy_data/COMP0001/db12025.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0001",
+      "size": 125394944
+    },
+    {
+      "name": "busy_data/COMP0001/db12026.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0001",
+      "size": 174215168
+    },
+    {
+      "name": "busy_data/COMP0002/db.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0002",
+      "size": 9224192
+    },
+    {
+      "name": "busy_data/COMP0002/db12026.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0002",
+      "size": 12603392
+    },
+    {
+      "name": "busy_data/COMP0003/db.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0003",
+      "size": 9224192
+    },
+    {
+      "name": "busy_data/COMP0003/db12026.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0003",
+      "size": 12627968
+    },
+    {
+      "name": "busy_data/COMP0005/COMPINFO.BDS",
+      "type": "Busy ERP Database",
+      "company": "COMP0005",
+      "size": 126976
+    },
+    {
+      "name": "busy_data/COMP0005/db.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0005",
+      "size": 10268672
+    },
+    {
+      "name": "busy_data/COMP0005/db12025.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0005",
+      "size": 24580096
+    },
+    {
+      "name": "busy_data/COMP0005/db12026.bds",
+      "type": "Busy ERP Database",
+      "company": "COMP0005",
+      "size": 25333760
+    },
+    {
+      "name": "busy_data/COMPINFO.BDS",
+      "type": "Busy ERP Database",
+      "company": "ROOT",
+      "size": 126976
+    },
+    {
+      "name": "busy_data/db.bds",
+      "type": "Busy ERP Database",
+      "company": "ROOT",
+      "size": 16764928
+    },
+    {
+      "name": "busy_data/db12025.bds",
+      "type": "Busy ERP Database",
+      "company": "ROOT",
+      "size": 125394944
+    },
+    {
+      "name": "busy_data/db12026.bds",
+      "type": "Busy ERP Database",
+      "company": "ROOT",
+      "size": 28950528
+    },
+    {
+      "name": "config/backup_config.json",
+      "type": "Configuration"
+    },
+    {
+      "name": "config/.env",
+      "type": "Configuration"
+    }
+  ]
+}
