@@ -3004,7 +3004,7 @@ router.get('/voucher/search-original-bill', async (req, res) => {
         // Get Batch details if present
         const tran3Rows = await busyWriter.reader.queryMdb(
           bdsPath,
-          `SELECT MasterCode1, No, DueDate FROM Tran3 WHERE VchCode = ${row.VchCode} AND RecType = 2`,
+          `SELECT MasterCode1, [No], ShortNar, DueDate FROM Tran3 WHERE VchCode = ${row.VchCode}`,
           busyWriter.password,
           true
         ).catch(() => []);
@@ -3013,7 +3013,7 @@ router.get('/voucher/search-original-bill', async (req, res) => {
         tran3Rows.forEach(b => {
           if (b.MasterCode1) {
             batchMap[b.MasterCode1] = {
-              batchNo: (b.No || '').trim(),
+              batchNo: (b.No ? b.No.toString().trim() : (b.ShortNar ? b.ShortNar.toString().trim() : '')),
               expiryDate: b.DueDate
             };
           }
@@ -3619,11 +3619,11 @@ router.get('/voucher/search-original-purchase-bill', async (req, res) => {
 
           const batchRows = await busyWriter.reader.queryMdb(
             bdsPath,
-            `SELECT ShortNar, Status FROM Tran3 WHERE VchCode = ${row.VchCode} AND MasterCode1 = ${iCode}`,
+            `SELECT [No], ShortNar, Status FROM Tran3 WHERE VchCode = ${row.VchCode} AND MasterCode1 = ${iCode}`,
             busyWriter.password,
             true
           ).catch(() => []);
-          const batchNo = batchRows[0]?.ShortNar || '';
+          const batchNo = (batchRows[0]?.No ? batchRows[0].No.toString().trim() : (batchRows[0]?.ShortNar ? batchRows[0].ShortNar.toString().trim() : ''));
 
           items.push({
             itemCode: iCode,

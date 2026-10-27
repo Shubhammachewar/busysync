@@ -2208,15 +2208,24 @@ class BusyWriterService {
         // Batch Outward Deduction in Tran3
         const batchNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
         if (batchNo) {
+          const batchNoPadded = batchNo.padStart(25, ' ');
           const insertTran3Sql = `
             INSERT INTO Tran3 (
-              [VchCode], [VchType], [Date], [VchNo], [VchSeriesCode], [MasterCode1], [MasterCode2], [SrNo],
-              [Status], [Quantity], [Value1], [Value2], [D1], [D2], [D3],
-              [ShortNar], [C1], [C2], [C3]
+              [RefCode], [RecType], [Method], [VchCode], [VchType],
+              [MasterCode1], [MasterCode2], [RefGrp], [SrNo], [Date], [DueDate],
+              [No], [Status], [Type], [BrokerCode],
+              [Value1], [Value2], [Value3], [Balance1], [Balance2], [Balance3],
+              [ItemSrNo], [MfgDate], [TranType], [CM1], [CM2], [CM3],
+              [ApprovalStatus], [NewRefAmount], [Narration], [BranchCode],
+              [NewRefVchType], [NewRefVchCode], [ShortNar]
             ) VALUES (
-              ${nextVchCode}, 4, ${dStr}, '${cleanVchNo}', ${seriesCode}, ${itemCode}, ${mcCode}, ${i + 1},
-              2, -${qty}, ${rate}, ${lineAmt}, ${qty}, 0, 0,
-              '${batchNo}', '', '', ''
+              0, 2, 0, ${nextVchCode}, 4,
+              ${itemCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+              '${batchNoPadded}', 2, 0, 0,
+              -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
+              ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
+              0, -${lineAmt}, '', 0,
+              0, 0, '${batchNo}'
             )
           `;
           batchSqls.push(insertTran3Sql);
@@ -2547,12 +2556,16 @@ class BusyWriterService {
     // Batch load all Tran3 batches for this voucher
     const batchRows = await this.reader.queryMdb(
       bdsPath,
-      `SELECT MasterCode1, ShortNar FROM Tran3 WHERE VchCode = ${targetCode}`,
+      `SELECT MasterCode1, [No], ShortNar FROM Tran3 WHERE VchCode = ${targetCode}`,
       this.password,
       true
     ).catch(() => []);
     const itemBatchMap = {};
-    for (const br of batchRows) itemBatchMap[br.MasterCode1] = br.ShortNar;
+    for (const br of batchRows) {
+      if (br.MasterCode1) {
+        itemBatchMap[br.MasterCode1] = (br.No ? br.No.toString().trim() : (br.ShortNar ? br.ShortNar.toString().trim() : ''));
+      }
+    }
 
     const items = itemRows.map(it => {
       const iCode = it.MasterCode1;
@@ -2759,15 +2772,24 @@ class BusyWriterService {
 
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
+            const bNoPadded = bNo.padStart(25, ' ');
             batchSqls.push(`
               INSERT INTO Tran3 (
-                [VchCode], [VchType], [Date], [VchNo], [VchSeriesCode], [MasterCode1], [MasterCode2], [SrNo],
-                [Status], [Quantity], [Value1], [Value2], [D1], [D2], [D3],
-                [ShortNar], [C1], [C2], [C3]
+                [RefCode], [RecType], [Method], [VchCode], [VchType],
+                [MasterCode1], [MasterCode2], [RefGrp], [SrNo], [Date], [DueDate],
+                [No], [Status], [Type], [BrokerCode],
+                [Value1], [Value2], [Value3], [Balance1], [Balance2], [Balance3],
+                [ItemSrNo], [MfgDate], [TranType], [CM1], [CM2], [CM3],
+                [ApprovalStatus], [NewRefAmount], [Narration], [BranchCode],
+                [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
-                ${targetCode}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode}, ${iCode}, ${mcCode}, ${i + 1},
-                2, -${qty}, ${rate}, ${amt}, ${qty}, 0, 0,
-                '${bNo}', '', '', ''
+                0, 2, 0, ${targetCode}, 9,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                '${bNoPadded}', 2, 0, 0,
+                -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
+                ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
+                0, -${amt}, '', 0,
+                0, 0, '${bNo}'
               )
             `);
           }
@@ -2817,15 +2839,24 @@ class BusyWriterService {
 
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
+            const bNoPadded = bNo.padStart(25, ' ');
             batchSqls.push(`
               INSERT INTO Tran3 (
-                [VchCode], [VchType], [Date], [VchNo], [VchSeriesCode], [MasterCode1], [MasterCode2], [SrNo],
-                [Status], [Quantity], [Value1], [Value2], [D1], [D2], [D3],
-                [ShortNar], [C1], [C2], [C3]
+                [RefCode], [RecType], [Method], [VchCode], [VchType],
+                [MasterCode1], [MasterCode2], [RefGrp], [SrNo], [Date], [DueDate],
+                [No], [Status], [Type], [BrokerCode],
+                [Value1], [Value2], [Value3], [Balance1], [Balance2], [Balance3],
+                [ItemSrNo], [MfgDate], [TranType], [CM1], [CM2], [CM3],
+                [ApprovalStatus], [NewRefAmount], [Narration], [BranchCode],
+                [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
-                ${targetCode}, 10, ${dStr}, '${cleanVchNo}', ${seriesCode}, ${iCode}, ${mcCode}, ${i + 1},
-                1, ${qty}, ${rate}, ${amt}, ${qty}, 0, 0,
-                '${bNo}', '', '', ''
+                0, 2, 0, ${targetCode}, 10,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                '${bNoPadded}', 1, 0, 0,
+                ${qty}, ${qty}, ${rate}, ${rate}, 0, 0,
+                ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
+                0, ${amt}, '', 0,
+                0, 0, '${bNo}'
               )
             `);
           }
@@ -2875,15 +2906,24 @@ class BusyWriterService {
 
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
+            const bNoPadded = bNo.padStart(25, ' ');
             batchSqls.push(`
               INSERT INTO Tran3 (
-                [VchCode], [VchType], [Date], [VchNo], [VchSeriesCode], [MasterCode1], [MasterCode2], [SrNo],
-                [Status], [Quantity], [Value1], [Value2], [D1], [D2], [D3],
-                [ShortNar], [C1], [C2], [C3]
+                [RefCode], [RecType], [Method], [VchCode], [VchType],
+                [MasterCode1], [MasterCode2], [RefGrp], [SrNo], [Date], [DueDate],
+                [No], [Status], [Type], [BrokerCode],
+                [Value1], [Value2], [Value3], [Balance1], [Balance2], [Balance3],
+                [ItemSrNo], [MfgDate], [TranType], [CM1], [CM2], [CM3],
+                [ApprovalStatus], [NewRefAmount], [Narration], [BranchCode],
+                [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
-                ${targetCode}, 3, ${dStr}, '${cleanVchNo}', ${seriesCode}, ${iCode}, ${mcCode}, ${i + 1},
-                1, ${qty}, ${rate}, ${amt}, ${qty}, 0, 0,
-                '${bNo}', '', '', ''
+                0, 2, 0, ${targetCode}, 3,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                '${bNoPadded}', 1, 0, 0,
+                ${qty}, ${qty}, ${rate}, ${rate}, 0, 0,
+                ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
+                0, ${amt}, '', 0,
+                0, 0, '${bNo}'
               )
             `);
           }
@@ -2933,15 +2973,24 @@ class BusyWriterService {
 
           const bNo = String(it.batchNo || it.batchNumber || '').trim().replace(/'/g, "''");
           if (bNo) {
+            const bNoPadded = bNo.padStart(25, ' ');
             batchSqls.push(`
               INSERT INTO Tran3 (
-                [VchCode], [VchType], [Date], [VchNo], [VchSeriesCode], [MasterCode1], [MasterCode2], [SrNo],
-                [Status], [Quantity], [Value1], [Value2], [D1], [D2], [D3],
-                [ShortNar], [C1], [C2], [C3]
+                [RefCode], [RecType], [Method], [VchCode], [VchType],
+                [MasterCode1], [MasterCode2], [RefGrp], [SrNo], [Date], [DueDate],
+                [No], [Status], [Type], [BrokerCode],
+                [Value1], [Value2], [Value3], [Balance1], [Balance2], [Balance3],
+                [ItemSrNo], [MfgDate], [TranType], [CM1], [CM2], [CM3],
+                [ApprovalStatus], [NewRefAmount], [Narration], [BranchCode],
+                [NewRefVchType], [NewRefVchCode], [ShortNar]
               ) VALUES (
-                ${targetCode}, 4, ${dStr}, '${cleanVchNo}', ${seriesCode}, ${iCode}, ${mcCode}, ${i + 1},
-                2, -${qty}, ${rate}, ${amt}, ${qty}, 0, 0,
-                '${bNo}', '', '', ''
+                0, 2, 0, ${targetCode}, 4,
+                ${iCode}, ${mcCode}, 0, 1, ${dStr}, #2099-12-31#,
+                '${bNoPadded}', 2, 0, 0,
+                -${qty}, -${qty}, ${rate}, ${rate}, 0, 0,
+                ${i + 1}, #1899-12-30#, 0, 0, 0, 0,
+                0, -${amt}, '', 0,
+                0, 0, '${bNo}'
               )
             `);
           }

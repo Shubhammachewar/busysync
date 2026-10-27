@@ -26,7 +26,7 @@ export default function SalesBillEntry({
 
   // Line items
   const [billLines, setBillLines] = useState([
-    { id: 1, itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+    { id: 1, itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
   ]);
 
   const [discountAmt, setDiscountAmt] = useState(0);
@@ -99,7 +99,7 @@ export default function SalesBillEntry({
   const handleAddLine = () => {
     setBillLines(prev => [
       ...prev,
-      { id: Date.now() + Math.random(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+      { id: Date.now() + Math.random(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
     ]);
   };
 
@@ -110,6 +110,7 @@ export default function SalesBillEntry({
         id: Date.now() + Math.random(),
         itemCode: '',
         name: '',
+        batchNo: '',
         qty: 1,
         price: 0,
         mrp: 0,
@@ -146,6 +147,7 @@ export default function SalesBillEntry({
           ...l,
           itemCode: '',
           name: '',
+          batchNo: '',
           price: 0,
           mrp: 0,
           unit: 'PCS',
@@ -160,6 +162,10 @@ export default function SalesBillEntry({
     if (!item) return;
 
     const stock = getItemStock(item);
+    const defaultBatch = (Array.isArray(item.batches) && item.batches.length > 0)
+      ? (item.batches[0].batchNumber || item.batches[0].batchNo || '')
+      : '';
+
     setBillLines(prev => prev.map(l => {
       if (l.id !== lineId) return l;
       const price = getItemPrice(item, activePriceList);
@@ -167,6 +173,7 @@ export default function SalesBillEntry({
         ...l,
         itemCode: item.itemCode,
         name: item.name,
+        batchNo: defaultBatch,
         price,
         mrp: parseFloat(item.mrp) || price,
         unit: item.unit || 'PCS',
@@ -226,6 +233,8 @@ export default function SalesBillEntry({
         items: validLines.map(l => ({
           itemCode: l.itemCode,
           name: l.name,
+          batchNo: (l.batchNo || '').trim(),
+          batchNumber: (l.batchNo || '').trim(),
           qty: parseFloat(l.qty) || 1,
           price: parseFloat(l.price) || 0,
           amount: (parseFloat(l.qty) || 1) * (parseFloat(l.price) || 0),
@@ -526,7 +535,8 @@ export default function SalesBillEntry({
                 <thead>
                   <tr>
                     <th style={{ width: 35 }}>#</th>
-                    <th style={{ minWidth: 220 }}>Item Master</th>
+                    <th style={{ minWidth: 200 }}>Item Master</th>
+                    <th style={{ width: 140 }}>Batch #</th>
                     <th className="text-center" style={{ width: 115 }}>Current Stock</th>
                     <th className="text-center" style={{ width: 90 }}>Qty</th>
                     <th className="text-right" style={{ width: 110 }}>Rate (₹)</th>
@@ -619,6 +629,46 @@ export default function SalesBillEntry({
                                 <Plus size={11} /> + Add Line Below
                               </button>
                             </div>
+                          )}
+                        </td>
+
+                        {/* Batch # Column */}
+                        <td style={{ padding: '0.4rem 0.6rem' }}>
+                          {selectedItem && Array.isArray(selectedItem.batches) && selectedItem.batches.length > 0 ? (
+                            <select
+                              value={line.batchNo || ''}
+                              onChange={e => handleLineChange(line.id, 'batchNo', e.target.value)}
+                              style={{ 
+                                width: '100%', 
+                                fontSize: '0.8rem', 
+                                padding: '0.35rem 0.45rem', 
+                                fontFamily: 'monospace',
+                                fontWeight: line.batchNo ? 700 : 400
+                              }}
+                            >
+                              <option value="">-- Batch # --</option>
+                              {selectedItem.batches.map(b => {
+                                const bNum = b.batchNumber || b.batchNo;
+                                return (
+                                  <option key={b.id || bNum} value={bNum}>
+                                    {bNum} ({b.closingStock || 0})
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={line.batchNo || ''}
+                              onChange={e => handleLineChange(line.id, 'batchNo', e.target.value)}
+                              placeholder="Batch #"
+                              style={{ 
+                                width: '100%', 
+                                fontSize: '0.8rem', 
+                                padding: '0.35rem 0.45rem', 
+                                fontFamily: 'monospace' 
+                              }}
+                            />
                           )}
                         </td>
 

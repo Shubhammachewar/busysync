@@ -1,7 +1,7 @@
 {
   "companyCode": "COMP0003",
   "companyName": "G AND COUNTRY LIQUAR -NEW",
-  "exportedAt": "2026-10-27T09:25:25.085Z",
+  "exportedAt": "2026-10-27T12:20:09.800Z",
   "financialYearsCount": 1,
   "accountsCount": 0,
   "itemsCount": 0,
@@ -11,7 +11,7 @@
   "batches": [],
   "vouchers": [
     {
-      "id": 27647995,
+      "id": 27717081,
       "vchCode": "1-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -32,158 +32,158 @@
       "refBillNo": "1/2026-27",
       "refBillDate": "01-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702431,
-          "voucherId": 27647995,
+          "id": 52842793,
+          "voucherId": 27717081,
           "itemCode": "1385",
           "qty": 2,
           "amount": 880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702432,
-          "voucherId": 27647995,
+          "id": 52842794,
+          "voucherId": 27717081,
           "itemCode": "1378",
           "qty": 12,
           "amount": 1200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702433,
-          "voucherId": 27647995,
+          "id": 52842795,
+          "voucherId": 27717081,
           "itemCode": "1380",
           "qty": 119,
           "amount": 5950,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702434,
-          "voucherId": 27647995,
+          "id": 52842796,
+          "voucherId": 27717081,
           "itemCode": "1382",
           "qty": 159,
           "amount": 14310,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702435,
-          "voucherId": 27647995,
+          "id": 52842797,
+          "voucherId": 27717081,
           "itemCode": "1349",
           "qty": 7,
           "amount": 630,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702436,
-          "voucherId": 27647995,
+          "id": 52842798,
+          "voucherId": 27717081,
           "itemCode": "1396",
           "qty": 29,
           "amount": 2610,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702437,
-          "voucherId": 27647995,
+          "id": 52842799,
+          "voucherId": 27717081,
           "itemCode": "1337",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702438,
-          "voucherId": 27647995,
+          "id": 52842800,
+          "voucherId": 27717081,
           "itemCode": "1362",
           "qty": 14,
           "amount": 1260,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702439,
-          "voucherId": 27647995,
+          "id": 52842801,
+          "voucherId": 27717081,
           "itemCode": "1355",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702440,
-          "voucherId": 27647995,
+          "id": 52842802,
+          "voucherId": 27717081,
           "itemCode": "1411",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702441,
-          "voucherId": 27647995,
+          "id": 52842803,
+          "voucherId": 27717081,
           "itemCode": "1360",
           "qty": 25,
           "amount": 1250,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702442,
-          "voucherId": 27647995,
+          "id": 52842804,
+          "voucherId": 27717081,
           "itemCode": "1413",
           "qty": 73,
           "amount": 3650,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27647996,
+      "id": 27717082,
       "vchCode": "2-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -204,38 +204,38 @@
       "refBillNo": "2/2026-27",
       "refBillDate": "01-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702443,
-          "voucherId": 27647996,
+          "id": 52842805,
+          "voucherId": 27717082,
           "itemCode": "1324",
           "qty": 196,
           "amount": 7840,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702444,
-          "voucherId": 27647996,
+          "id": 52842806,
+          "voucherId": 27717082,
           "itemCode": "1413",
           "qty": 3654,
           "amount": 146160,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27647997,
+      "id": 27717083,
       "vchCode": "3-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -256,38 +256,38 @@
       "refBillNo": "3/2026-27",
       "refBillDate": "01-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702445,
-          "voucherId": 27647997,
+          "id": 52842807,
+          "voucherId": 27717083,
           "itemCode": "1413",
           "qty": 430,
           "amount": 17415,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702446,
-          "voucherId": 27647997,
+          "id": 52842808,
+          "voucherId": 27717083,
           "itemCode": "1382",
           "qty": 183,
           "amount": 16012.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27647998,
+      "id": 27717084,
       "vchCode": "4-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -308,86 +308,86 @@
       "refBillNo": "4/2026-27",
       "refBillDate": "01-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702447,
-          "voucherId": 27647998,
+          "id": 52842809,
+          "voucherId": 27717084,
           "itemCode": "1414",
           "qty": 12,
           "amount": 2520,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702448,
-          "voucherId": 27647998,
+          "id": 52842810,
+          "voucherId": 27717084,
           "itemCode": "1425",
           "qty": 11,
           "amount": 1320,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702449,
-          "voucherId": 27647998,
+          "id": 52842811,
+          "voucherId": 27717084,
           "itemCode": "1426",
           "qty": 1,
           "amount": 150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702450,
-          "voucherId": 27647998,
+          "id": 52842812,
+          "voucherId": 27717084,
           "itemCode": "1418",
           "qty": 1,
           "amount": 210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702451,
-          "voucherId": 27647998,
+          "id": 52842813,
+          "voucherId": 27717084,
           "itemCode": "1415",
           "qty": 1,
           "amount": 150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702452,
-          "voucherId": 27647998,
+          "id": 52842814,
+          "voucherId": 27717084,
           "itemCode": "1416",
           "qty": 3,
           "amount": 420,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27647999,
+      "id": 27717085,
       "vchCode": "5-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -408,158 +408,158 @@
       "refBillNo": "5/2026-27",
       "refBillDate": "03-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702453,
-          "voucherId": 27647999,
+          "id": 52842815,
+          "voucherId": 27717085,
           "itemCode": "1385",
           "qty": 1,
           "amount": 440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702454,
-          "voucherId": 27647999,
+          "id": 52842816,
+          "voucherId": 27717085,
           "itemCode": "1378",
           "qty": 12,
           "amount": 1200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702455,
-          "voucherId": 27647999,
+          "id": 52842817,
+          "voucherId": 27717085,
           "itemCode": "1380",
           "qty": 22,
           "amount": 1100,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702456,
-          "voucherId": 27647999,
+          "id": 52842818,
+          "voucherId": 27717085,
           "itemCode": "1382",
           "qty": 151,
           "amount": 13590,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702457,
-          "voucherId": 27647999,
+          "id": 52842819,
+          "voucherId": 27717085,
           "itemCode": "1349",
           "qty": 8,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702458,
-          "voucherId": 27647999,
+          "id": 52842820,
+          "voucherId": 27717085,
           "itemCode": "1396",
           "qty": 33,
           "amount": 2970,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702459,
-          "voucherId": 27647999,
+          "id": 52842821,
+          "voucherId": 27717085,
           "itemCode": "1337",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702460,
-          "voucherId": 27647999,
+          "id": 52842822,
+          "voucherId": 27717085,
           "itemCode": "1362",
           "qty": 16,
           "amount": 1440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702461,
-          "voucherId": 27647999,
+          "id": 52842823,
+          "voucherId": 27717085,
           "itemCode": "1355",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702462,
-          "voucherId": 27647999,
+          "id": 52842824,
+          "voucherId": 27717085,
           "itemCode": "1411",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702463,
-          "voucherId": 27647999,
+          "id": 52842825,
+          "voucherId": 27717085,
           "itemCode": "1360",
           "qty": 23,
           "amount": 1150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702464,
-          "voucherId": 27647999,
+          "id": 52842826,
+          "voucherId": 27717085,
           "itemCode": "1413",
           "qty": 135,
           "amount": 6750,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648000,
+      "id": 27717086,
       "vchCode": "6-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -580,38 +580,38 @@
       "refBillNo": "6/2026-27",
       "refBillDate": "03-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702465,
-          "voucherId": 27648000,
+          "id": 52842827,
+          "voucherId": 27717086,
           "itemCode": "1360",
           "qty": 200,
           "amount": 8000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702466,
-          "voucherId": 27648000,
+          "id": 52842828,
+          "voucherId": 27717086,
           "itemCode": "1413",
           "qty": 400,
           "amount": 16000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648001,
+      "id": 27717087,
       "vchCode": "7-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -632,38 +632,38 @@
       "refBillNo": "7/2026-27",
       "refBillDate": "03-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702467,
-          "voucherId": 27648001,
+          "id": 52842829,
+          "voucherId": 27717087,
           "itemCode": "1413",
           "qty": 352,
           "amount": 14256,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702468,
-          "voucherId": 27648001,
+          "id": 52842830,
+          "voucherId": 27717087,
           "itemCode": "1382",
           "qty": 108,
           "amount": 9450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648002,
+      "id": 27717088,
       "vchCode": "8-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -684,74 +684,74 @@
       "refBillNo": "8/2026-27",
       "refBillDate": "03-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702469,
-          "voucherId": 27648002,
+          "id": 52842831,
+          "voucherId": 27717088,
           "itemCode": "1415",
           "qty": 4,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702470,
-          "voucherId": 27648002,
+          "id": 52842832,
+          "voucherId": 27717088,
           "itemCode": "1425",
           "qty": 4,
           "amount": 480,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702471,
-          "voucherId": 27648002,
+          "id": 52842833,
+          "voucherId": 27717088,
           "itemCode": "1426",
           "qty": 2,
           "amount": 300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702472,
-          "voucherId": 27648002,
+          "id": 52842834,
+          "voucherId": 27717088,
           "itemCode": "1419",
           "qty": 3,
           "amount": 510,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702473,
-          "voucherId": 27648002,
+          "id": 52842835,
+          "voucherId": 27717088,
           "itemCode": "1424",
           "qty": 2,
           "amount": 260,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648003,
+      "id": 27717089,
       "vchCode": "9-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -772,170 +772,170 @@
       "refBillNo": "9/2026-27",
       "refBillDate": "04-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702474,
-          "voucherId": 27648003,
+          "id": 52842836,
+          "voucherId": 27717089,
           "itemCode": "1378",
           "qty": 12,
           "amount": 1200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702475,
-          "voucherId": 27648003,
+          "id": 52842837,
+          "voucherId": 27717089,
           "itemCode": "1380",
           "qty": 9,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702476,
-          "voucherId": 27648003,
+          "id": 52842838,
+          "voucherId": 27717089,
           "itemCode": "1382",
           "qty": 174,
           "amount": 15660,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702477,
-          "voucherId": 27648003,
+          "id": 52842839,
+          "voucherId": 27717089,
           "itemCode": "1349",
           "qty": 8,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702478,
-          "voucherId": 27648003,
+          "id": 52842840,
+          "voucherId": 27717089,
           "itemCode": "1396",
           "qty": 42,
           "amount": 3780,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702479,
-          "voucherId": 27648003,
+          "id": 52842841,
+          "voucherId": 27717089,
           "itemCode": "1337",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702480,
-          "voucherId": 27648003,
+          "id": 52842842,
+          "voucherId": 27717089,
           "itemCode": "1362",
           "qty": 12,
           "amount": 1080,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702481,
-          "voucherId": 27648003,
+          "id": 52842843,
+          "voucherId": 27717089,
           "itemCode": "1355",
           "qty": 2,
           "amount": 180,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702482,
-          "voucherId": 27648003,
+          "id": 52842844,
+          "voucherId": 27717089,
           "itemCode": "1411",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702483,
-          "voucherId": 27648003,
+          "id": 52842845,
+          "voucherId": 27717089,
           "itemCode": "1360",
           "qty": 21,
           "amount": 1050,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702484,
-          "voucherId": 27648003,
+          "id": 52842846,
+          "voucherId": 27717089,
           "itemCode": "1413",
           "qty": 167,
           "amount": 8350,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702485,
-          "voucherId": 27648003,
+          "id": 52842847,
+          "voucherId": 27717089,
           "itemCode": "1412",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702486,
-          "voucherId": 27648003,
+          "id": 52842848,
+          "voucherId": 27717089,
           "itemCode": "1385",
           "qty": 2,
           "amount": 880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648004,
+      "id": 27717090,
       "vchCode": "10-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -956,26 +956,26 @@
       "refBillNo": "10/2026-27",
       "refBillDate": "04-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702487,
-          "voucherId": 27648004,
+          "id": 52842849,
+          "voucherId": 27717090,
           "itemCode": "1413",
           "qty": 1500,
           "amount": 60000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648005,
+      "id": 27717091,
       "vchCode": "11-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -996,38 +996,38 @@
       "refBillNo": "11/2026-27",
       "refBillDate": "04-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702488,
-          "voucherId": 27648005,
+          "id": 52842850,
+          "voucherId": 27717091,
           "itemCode": "1413",
           "qty": 315,
           "amount": 12757.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702489,
-          "voucherId": 27648005,
+          "id": 52842851,
+          "voucherId": 27717091,
           "itemCode": "1382",
           "qty": 48,
           "amount": 4200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648006,
+      "id": 27717092,
       "vchCode": "12-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1048,134 +1048,134 @@
       "refBillNo": "12/2026-27",
       "refBillDate": "05-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702490,
-          "voucherId": 27648006,
+          "id": 52842852,
+          "voucherId": 27717092,
           "itemCode": "1418",
           "qty": 1,
           "amount": 210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702491,
-          "voucherId": 27648006,
+          "id": 52842853,
+          "voucherId": 27717092,
           "itemCode": "1424",
           "qty": 2,
           "amount": 260,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702492,
-          "voucherId": 27648006,
+          "id": 52842854,
+          "voucherId": 27717092,
           "itemCode": "1416",
           "qty": 1,
           "amount": 140,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702493,
-          "voucherId": 27648006,
+          "id": 52842855,
+          "voucherId": 27717092,
           "itemCode": "1414",
           "qty": 13,
           "amount": 2730,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702494,
-          "voucherId": 27648006,
+          "id": 52842856,
+          "voucherId": 27717092,
           "itemCode": "1420",
           "qty": 1,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702495,
-          "voucherId": 27648006,
+          "id": 52842857,
+          "voucherId": 27717092,
           "itemCode": "1417",
           "qty": 4,
           "amount": 560,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702496,
-          "voucherId": 27648006,
+          "id": 52842858,
+          "voucherId": 27717092,
           "itemCode": "1421",
           "qty": 2,
           "amount": 400,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702497,
-          "voucherId": 27648006,
+          "id": 52842859,
+          "voucherId": 27717092,
           "itemCode": "1415",
           "qty": 8,
           "amount": 1200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702498,
-          "voucherId": 27648006,
+          "id": 52842860,
+          "voucherId": 27717092,
           "itemCode": "1425",
           "qty": 1,
           "amount": 120,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702499,
-          "voucherId": 27648006,
+          "id": 52842861,
+          "voucherId": 27717092,
           "itemCode": "1426",
           "qty": 4,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648007,
+      "id": 27717093,
       "vchCode": "13-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1196,170 +1196,170 @@
       "refBillNo": "13/2026-27",
       "refBillDate": "04-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702500,
-          "voucherId": 27648007,
+          "id": 52842862,
+          "voucherId": 27717093,
           "itemCode": "1385",
           "qty": 2,
           "amount": 880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702501,
-          "voucherId": 27648007,
+          "id": 52842863,
+          "voucherId": 27717093,
           "itemCode": "1378",
           "qty": 9,
           "amount": 900,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702502,
-          "voucherId": 27648007,
+          "id": 52842864,
+          "voucherId": 27717093,
           "itemCode": "1380",
           "qty": 4,
           "amount": 200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702503,
-          "voucherId": 27648007,
+          "id": 52842865,
+          "voucherId": 27717093,
           "itemCode": "1382",
           "qty": 155,
           "amount": 13950,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702504,
-          "voucherId": 27648007,
+          "id": 52842866,
+          "voucherId": 27717093,
           "itemCode": "1349",
           "qty": 5,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702505,
-          "voucherId": 27648007,
+          "id": 52842867,
+          "voucherId": 27717093,
           "itemCode": "1396",
           "qty": 38,
           "amount": 3420,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702506,
-          "voucherId": 27648007,
+          "id": 52842868,
+          "voucherId": 27717093,
           "itemCode": "1337",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702507,
-          "voucherId": 27648007,
+          "id": 52842869,
+          "voucherId": 27717093,
           "itemCode": "1362",
           "qty": 10,
           "amount": 900,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702508,
-          "voucherId": 27648007,
+          "id": 52842870,
+          "voucherId": 27717093,
           "itemCode": "1355",
           "qty": 2,
           "amount": 180,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702509,
-          "voucherId": 27648007,
+          "id": 52842871,
+          "voucherId": 27717093,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702510,
-          "voucherId": 27648007,
+          "id": 52842872,
+          "voucherId": 27717093,
           "itemCode": "1360",
           "qty": 25,
           "amount": 1250,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702511,
-          "voucherId": 27648007,
+          "id": 52842873,
+          "voucherId": 27717093,
           "itemCode": "1413",
           "qty": 164,
           "amount": 8200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702512,
-          "voucherId": 27648007,
+          "id": 52842874,
+          "voucherId": 27717093,
           "itemCode": "1412",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648008,
+      "id": 27717094,
       "vchCode": "14-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1380,26 +1380,26 @@
       "refBillNo": "14/2026-27",
       "refBillDate": "04-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702513,
-          "voucherId": 27648008,
+          "id": 52842875,
+          "voucherId": 27717094,
           "itemCode": "1413",
           "qty": 700,
           "amount": 28000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648009,
+      "id": 27717095,
       "vchCode": "15-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1420,38 +1420,38 @@
       "refBillNo": "15/2026-27",
       "refBillDate": "04-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702514,
-          "voucherId": 27648009,
+          "id": 52842876,
+          "voucherId": 27717095,
           "itemCode": "1413",
           "qty": 185,
           "amount": 7492.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702515,
-          "voucherId": 27648009,
+          "id": 52842877,
+          "voucherId": 27717095,
           "itemCode": "1382",
           "qty": 116,
           "amount": 10150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648010,
+      "id": 27717096,
       "vchCode": "16-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1472,62 +1472,62 @@
       "refBillNo": "16/2026-27",
       "refBillDate": "05-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702516,
-          "voucherId": 27648010,
+          "id": 52842878,
+          "voucherId": 27717096,
           "itemCode": "1425",
           "qty": 5,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702517,
-          "voucherId": 27648010,
+          "id": 52842879,
+          "voucherId": 27717096,
           "itemCode": "1422",
           "qty": 1,
           "amount": 210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702518,
-          "voucherId": 27648010,
+          "id": 52842880,
+          "voucherId": 27717096,
           "itemCode": "1426",
           "qty": 3,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702519,
-          "voucherId": 27648010,
+          "id": 52842881,
+          "voucherId": 27717096,
           "itemCode": "1415",
           "qty": 2,
           "amount": 300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648011,
+      "id": 27717097,
       "vchCode": "17-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1548,170 +1548,170 @@
       "refBillNo": "17/2026-27",
       "refBillDate": "06-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702388,
-          "voucherId": 27648011,
+          "id": 52842750,
+          "voucherId": 27717097,
           "itemCode": "1385",
           "qty": 1,
           "amount": 440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702389,
-          "voucherId": 27648011,
+          "id": 52842751,
+          "voucherId": 27717097,
           "itemCode": "1382",
           "qty": 169,
           "amount": 15210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702390,
-          "voucherId": 27648011,
+          "id": 52842752,
+          "voucherId": 27717097,
           "itemCode": "1349",
           "qty": 8,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702391,
-          "voucherId": 27648011,
+          "id": 52842753,
+          "voucherId": 27717097,
           "itemCode": "1396",
           "qty": 35,
           "amount": 3150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702392,
-          "voucherId": 27648011,
+          "id": 52842754,
+          "voucherId": 27717097,
           "itemCode": "1337",
           "qty": 4,
           "amount": 360,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702393,
-          "voucherId": 27648011,
+          "id": 52842755,
+          "voucherId": 27717097,
           "itemCode": "1362",
           "qty": 11,
           "amount": 990,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702394,
-          "voucherId": 27648011,
+          "id": 52842756,
+          "voucherId": 27717097,
           "itemCode": "1355",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702395,
-          "voucherId": 27648011,
+          "id": 52842757,
+          "voucherId": 27717097,
           "itemCode": "1378",
           "qty": 6,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702396,
-          "voucherId": 27648011,
+          "id": 52842758,
+          "voucherId": 27717097,
           "itemCode": "1380",
           "qty": 1,
           "amount": 50,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702397,
-          "voucherId": 27648011,
+          "id": 52842759,
+          "voucherId": 27717097,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702398,
-          "voucherId": 27648011,
+          "id": 52842760,
+          "voucherId": 27717097,
           "itemCode": "1360",
           "qty": 18,
           "amount": 900,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702399,
-          "voucherId": 27648011,
+          "id": 52842761,
+          "voucherId": 27717097,
           "itemCode": "1413",
           "qty": 172,
           "amount": 8600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702400,
-          "voucherId": 27648011,
+          "id": 52842762,
+          "voucherId": 27717097,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648012,
+      "id": 27717098,
       "vchCode": "18-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1732,38 +1732,38 @@
       "refBillNo": "18/2026-27",
       "refBillDate": "06-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702401,
-          "voucherId": 27648012,
+          "id": 52842763,
+          "voucherId": 27717098,
           "itemCode": "1413",
           "qty": 800,
           "amount": 32000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702402,
-          "voucherId": 27648012,
+          "id": 52842764,
+          "voucherId": 27717098,
           "itemCode": "1360",
           "qty": 200,
           "amount": 8000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648013,
+      "id": 27717099,
       "vchCode": "19-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1784,38 +1784,38 @@
       "refBillNo": "19/2026-27",
       "refBillDate": "06-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702403,
-          "voucherId": 27648013,
+          "id": 52842765,
+          "voucherId": 27717099,
           "itemCode": "1413",
           "qty": 270,
           "amount": 10935,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702404,
-          "voucherId": 27648013,
+          "id": 52842766,
+          "voucherId": 27717099,
           "itemCode": "1382",
           "qty": 15,
           "amount": 1312.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648014,
+      "id": 27717100,
       "vchCode": "20-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1836,50 +1836,50 @@
       "refBillNo": "20/2026-27",
       "refBillDate": "06-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702405,
-          "voucherId": 27648014,
+          "id": 52842767,
+          "voucherId": 27717100,
           "itemCode": "1425",
           "qty": 1,
           "amount": 120,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702406,
-          "voucherId": 27648014,
+          "id": 52842768,
+          "voucherId": 27717100,
           "itemCode": "1422",
           "qty": 4,
           "amount": 840,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702407,
-          "voucherId": 27648014,
+          "id": 52842769,
+          "voucherId": 27717100,
           "itemCode": "1423",
           "qty": 2,
           "amount": 520,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648015,
+      "id": 27717101,
       "vchCode": "21-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -1900,170 +1900,170 @@
       "refBillNo": "21/2026-27",
       "refBillDate": "07-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702408,
-          "voucherId": 27648015,
+          "id": 52842770,
+          "voucherId": 27717101,
           "itemCode": "1396",
           "qty": 32,
           "amount": 2880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702409,
-          "voucherId": 27648015,
+          "id": 52842771,
+          "voucherId": 27717101,
           "itemCode": "1337",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702410,
-          "voucherId": 27648015,
+          "id": 52842772,
+          "voucherId": 27717101,
           "itemCode": "1362",
           "qty": 12,
           "amount": 1080,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702411,
-          "voucherId": 27648015,
+          "id": 52842773,
+          "voucherId": 27717101,
           "itemCode": "1360",
           "qty": 17,
           "amount": 850,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702412,
-          "voucherId": 27648015,
+          "id": 52842774,
+          "voucherId": 27717101,
           "itemCode": "1378",
           "qty": 10,
           "amount": 1000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702413,
-          "voucherId": 27648015,
+          "id": 52842775,
+          "voucherId": 27717101,
           "itemCode": "1355",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702414,
-          "voucherId": 27648015,
+          "id": 52842776,
+          "voucherId": 27717101,
           "itemCode": "1411",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702415,
-          "voucherId": 27648015,
+          "id": 52842777,
+          "voucherId": 27717101,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702416,
-          "voucherId": 27648015,
+          "id": 52842778,
+          "voucherId": 27717101,
           "itemCode": "1385",
           "qty": 1,
           "amount": 440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702417,
-          "voucherId": 27648015,
+          "id": 52842779,
+          "voucherId": 27717101,
           "itemCode": "1382",
           "qty": 163,
           "amount": 14670,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702418,
-          "voucherId": 27648015,
+          "id": 52842780,
+          "voucherId": 27717101,
           "itemCode": "1413",
           "qty": 189,
           "amount": 9450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702419,
-          "voucherId": 27648015,
+          "id": 52842781,
+          "voucherId": 27717101,
           "itemCode": "1380",
           "qty": 2,
           "amount": 100,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702420,
-          "voucherId": 27648015,
+          "id": 52842782,
+          "voucherId": 27717101,
           "itemCode": "1349",
           "qty": 13,
           "amount": 1170,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648016,
+      "id": 27717102,
       "vchCode": "22-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2084,38 +2084,38 @@
       "refBillNo": "22/2026-27",
       "refBillDate": "07-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702421,
-          "voucherId": 27648016,
+          "id": 52842783,
+          "voucherId": 27717102,
           "itemCode": "1413",
           "qty": 1700,
           "amount": 68000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702422,
-          "voucherId": 27648016,
+          "id": 52842784,
+          "voucherId": 27717102,
           "itemCode": "1360",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648017,
+      "id": 27717103,
       "vchCode": "23-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2136,38 +2136,38 @@
       "refBillNo": "23/2026-27",
       "refBillDate": "07-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702423,
-          "voucherId": 27648017,
+          "id": 52842785,
+          "voucherId": 27717103,
           "itemCode": "1413",
           "qty": 190,
           "amount": 7695,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702424,
-          "voucherId": 27648017,
+          "id": 52842786,
+          "voucherId": 27717103,
           "itemCode": "1382",
           "qty": 34,
           "amount": 2975,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648018,
+      "id": 27717104,
       "vchCode": "24-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2188,86 +2188,86 @@
       "refBillNo": "24/2026-27",
       "refBillDate": "07-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702425,
-          "voucherId": 27648018,
+          "id": 52842787,
+          "voucherId": 27717104,
           "itemCode": "1415",
           "qty": 5,
           "amount": 750,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702426,
-          "voucherId": 27648018,
+          "id": 52842788,
+          "voucherId": 27717104,
           "itemCode": "1422",
           "qty": 1,
           "amount": 210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702427,
-          "voucherId": 27648018,
+          "id": 52842789,
+          "voucherId": 27717104,
           "itemCode": "1426",
           "qty": 5,
           "amount": 750,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702428,
-          "voucherId": 27648018,
+          "id": 52842790,
+          "voucherId": 27717104,
           "itemCode": "1425",
           "qty": 10,
           "amount": 1200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702429,
-          "voucherId": 27648018,
+          "id": 52842791,
+          "voucherId": 27717104,
           "itemCode": "1417",
           "qty": 1,
           "amount": 140,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702430,
-          "voucherId": 27648018,
+          "id": 52842792,
+          "voucherId": 27717104,
           "itemCode": "1419",
           "qty": 2,
           "amount": 340,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648019,
+      "id": 27717105,
       "vchCode": "25-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2288,170 +2288,170 @@
       "refBillNo": "25/2026-27",
       "refBillDate": "08-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702520,
-          "voucherId": 27648019,
+          "id": 52842882,
+          "voucherId": 27717105,
           "itemCode": "1385",
           "qty": 2,
           "amount": 880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702521,
-          "voucherId": 27648019,
+          "id": 52842883,
+          "voucherId": 27717105,
           "itemCode": "1382",
           "qty": 173,
           "amount": 15570,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702522,
-          "voucherId": 27648019,
+          "id": 52842884,
+          "voucherId": 27717105,
           "itemCode": "1413",
           "qty": 128,
           "amount": 6400,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702523,
-          "voucherId": 27648019,
+          "id": 52842885,
+          "voucherId": 27717105,
           "itemCode": "1380",
           "qty": 13,
           "amount": 650,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702524,
-          "voucherId": 27648019,
+          "id": 52842886,
+          "voucherId": 27717105,
           "itemCode": "1349",
           "qty": 12,
           "amount": 1080,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702525,
-          "voucherId": 27648019,
+          "id": 52842887,
+          "voucherId": 27717105,
           "itemCode": "1396",
           "qty": 39,
           "amount": 3510,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702526,
-          "voucherId": 27648019,
+          "id": 52842888,
+          "voucherId": 27717105,
           "itemCode": "1337",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702527,
-          "voucherId": 27648019,
+          "id": 52842889,
+          "voucherId": 27717105,
           "itemCode": "1362",
           "qty": 14,
           "amount": 1260,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702528,
-          "voucherId": 27648019,
+          "id": 52842890,
+          "voucherId": 27717105,
           "itemCode": "1360",
           "qty": 12,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702529,
-          "voucherId": 27648019,
+          "id": 52842891,
+          "voucherId": 27717105,
           "itemCode": "1378",
           "qty": 11,
           "amount": 1100,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702530,
-          "voucherId": 27648019,
+          "id": 52842892,
+          "voucherId": 27717105,
           "itemCode": "1355",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702531,
-          "voucherId": 27648019,
+          "id": 52842893,
+          "voucherId": 27717105,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702532,
-          "voucherId": 27648019,
+          "id": 52842894,
+          "voucherId": 27717105,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648020,
+      "id": 27717106,
       "vchCode": "26-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2472,38 +2472,38 @@
       "refBillNo": "26/2026-27",
       "refBillDate": "08-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702533,
-          "voucherId": 27648020,
+          "id": 52842895,
+          "voucherId": 27717106,
           "itemCode": "1413",
           "qty": 700,
           "amount": 28000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702534,
-          "voucherId": 27648020,
+          "id": 52842896,
+          "voucherId": 27717106,
           "itemCode": "1360",
           "qty": 200,
           "amount": 8000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648021,
+      "id": 27717107,
       "vchCode": "27-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2524,38 +2524,38 @@
       "refBillNo": "27/2026-27",
       "refBillDate": "08-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702535,
-          "voucherId": 27648021,
+          "id": 52842897,
+          "voucherId": 27717107,
           "itemCode": "1413",
           "qty": 265,
           "amount": 10732.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702536,
-          "voucherId": 27648021,
+          "id": 52842898,
+          "voucherId": 27717107,
           "itemCode": "1382",
           "qty": 63,
           "amount": 5512.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648022,
+      "id": 27717108,
       "vchCode": "28-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2576,98 +2576,98 @@
       "refBillNo": "28/2026-27",
       "refBillDate": "08-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702537,
-          "voucherId": 27648022,
+          "id": 52842899,
+          "voucherId": 27717108,
           "itemCode": "1415",
           "qty": 4,
           "amount": 600,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702538,
-          "voucherId": 27648022,
+          "id": 52842900,
+          "voucherId": 27717108,
           "itemCode": "1422",
           "qty": 1,
           "amount": 210,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702539,
-          "voucherId": 27648022,
+          "id": 52842901,
+          "voucherId": 27717108,
           "itemCode": "1426",
           "qty": 3,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702540,
-          "voucherId": 27648022,
+          "id": 52842902,
+          "voucherId": 27717108,
           "itemCode": "1425",
           "qty": 3,
           "amount": 360,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702541,
-          "voucherId": 27648022,
+          "id": 52842903,
+          "voucherId": 27717108,
           "itemCode": "1416",
           "qty": 1,
           "amount": 140,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702542,
-          "voucherId": 27648022,
+          "id": 52842904,
+          "voucherId": 27717108,
           "itemCode": "1419",
           "qty": 1,
           "amount": 170,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702543,
-          "voucherId": 27648022,
+          "id": 52842905,
+          "voucherId": 27717108,
           "itemCode": "1420",
           "qty": 1,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648023,
+      "id": 27717109,
       "vchCode": "29-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2688,170 +2688,170 @@
       "refBillNo": "29/2026-27",
       "refBillDate": "09-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702544,
-          "voucherId": 27648023,
+          "id": 52842906,
+          "voucherId": 27717109,
           "itemCode": "1382",
           "qty": 177,
           "amount": 15930,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702545,
-          "voucherId": 27648023,
+          "id": 52842907,
+          "voucherId": 27717109,
           "itemCode": "1385",
           "qty": 1,
           "amount": 440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702546,
-          "voucherId": 27648023,
+          "id": 52842908,
+          "voucherId": 27717109,
           "itemCode": "1413",
           "qty": 177,
           "amount": 8850,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702547,
-          "voucherId": 27648023,
+          "id": 52842909,
+          "voucherId": 27717109,
           "itemCode": "1380",
           "qty": 4,
           "amount": 200,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702548,
-          "voucherId": 27648023,
+          "id": 52842910,
+          "voucherId": 27717109,
           "itemCode": "1349",
           "qty": 7,
           "amount": 630,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702549,
-          "voucherId": 27648023,
+          "id": 52842911,
+          "voucherId": 27717109,
           "itemCode": "1396",
           "qty": 49,
           "amount": 4410,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702550,
-          "voucherId": 27648023,
+          "id": 52842912,
+          "voucherId": 27717109,
           "itemCode": "1337",
           "qty": 4,
           "amount": 360,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702551,
-          "voucherId": 27648023,
+          "id": 52842913,
+          "voucherId": 27717109,
           "itemCode": "1362",
           "qty": 12,
           "amount": 1080,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702552,
-          "voucherId": 27648023,
+          "id": 52842914,
+          "voucherId": 27717109,
           "itemCode": "1360",
           "qty": 20,
           "amount": 1000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702553,
-          "voucherId": 27648023,
+          "id": 52842915,
+          "voucherId": 27717109,
           "itemCode": "1378",
           "qty": 13,
           "amount": 1300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702554,
-          "voucherId": 27648023,
+          "id": 52842916,
+          "voucherId": 27717109,
           "itemCode": "1355",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702555,
-          "voucherId": 27648023,
+          "id": 52842917,
+          "voucherId": 27717109,
           "itemCode": "1411",
           "qty": 5,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702556,
-          "voucherId": 27648023,
+          "id": 52842918,
+          "voucherId": 27717109,
           "itemCode": "1412",
           "qty": 2,
           "amount": 180,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648024,
+      "id": 27717110,
       "vchCode": "30-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2872,38 +2872,38 @@
       "refBillNo": "30/2026-27",
       "refBillDate": "09-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702557,
-          "voucherId": 27648024,
+          "id": 52842919,
+          "voucherId": 27717110,
           "itemCode": "1413",
           "qty": 1000,
           "amount": 40000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702558,
-          "voucherId": 27648024,
+          "id": 52842920,
+          "voucherId": 27717110,
           "itemCode": "1360",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648025,
+      "id": 27717111,
       "vchCode": "31-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2924,38 +2924,38 @@
       "refBillNo": "31/2026-27",
       "refBillDate": "09-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702559,
-          "voucherId": 27648025,
+          "id": 52842921,
+          "voucherId": 27717111,
           "itemCode": "1413",
           "qty": 247,
           "amount": 10003.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702560,
-          "voucherId": 27648025,
+          "id": 52842922,
+          "voucherId": 27717111,
           "itemCode": "1382",
           "qty": 111,
           "amount": 9712.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648026,
+      "id": 27717112,
       "vchCode": "32-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -2976,86 +2976,86 @@
       "refBillNo": "32/2026-27",
       "refBillDate": "09-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702561,
-          "voucherId": 27648026,
+          "id": 52842923,
+          "voucherId": 27717112,
           "itemCode": "1416",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702562,
-          "voucherId": 27648026,
+          "id": 52842924,
+          "voucherId": 27717112,
           "itemCode": "1419",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702563,
-          "voucherId": 27648026,
+          "id": 52842925,
+          "voucherId": 27717112,
           "itemCode": "1420",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702564,
-          "voucherId": 27648026,
+          "id": 52842926,
+          "voucherId": 27717112,
           "itemCode": "1415",
           "qty": 2,
           "amount": 300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702565,
-          "voucherId": 27648026,
+          "id": 52842927,
+          "voucherId": 27717112,
           "itemCode": "1426",
           "qty": 3,
           "amount": 450,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702566,
-          "voucherId": 27648026,
+          "id": 52842928,
+          "voucherId": 27717112,
           "itemCode": "1425",
           "qty": 8,
           "amount": 960,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648027,
+      "id": 27717113,
       "vchCode": "33-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3076,170 +3076,170 @@
       "refBillNo": "33/2026-27",
       "refBillDate": "10-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702567,
-          "voucherId": 27648027,
+          "id": 52842929,
+          "voucherId": 27717113,
           "itemCode": "1385",
           "qty": 1,
           "amount": 440,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702568,
-          "voucherId": 27648027,
+          "id": 52842930,
+          "voucherId": 27717113,
           "itemCode": "1382",
           "qty": 166,
           "amount": 14940,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702569,
-          "voucherId": 27648027,
+          "id": 52842931,
+          "voucherId": 27717113,
           "itemCode": "1413",
           "qty": 168,
           "amount": 8400,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702570,
-          "voucherId": 27648027,
+          "id": 52842932,
+          "voucherId": 27717113,
           "itemCode": "1380",
           "qty": 1,
           "amount": 50,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702571,
-          "voucherId": 27648027,
+          "id": 52842933,
+          "voucherId": 27717113,
           "itemCode": "1349",
           "qty": 9,
           "amount": 810,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702572,
-          "voucherId": 27648027,
+          "id": 52842934,
+          "voucherId": 27717113,
           "itemCode": "1396",
           "qty": 46,
           "amount": 4140,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702573,
-          "voucherId": 27648027,
+          "id": 52842935,
+          "voucherId": 27717113,
           "itemCode": "1337",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702574,
-          "voucherId": 27648027,
+          "id": 52842936,
+          "voucherId": 27717113,
           "itemCode": "1362",
           "qty": 8,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702575,
-          "voucherId": 27648027,
+          "id": 52842937,
+          "voucherId": 27717113,
           "itemCode": "1360",
           "qty": 22,
           "amount": 1100,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702576,
-          "voucherId": 27648027,
+          "id": 52842938,
+          "voucherId": 27717113,
           "itemCode": "1378",
           "qty": 18,
           "amount": 1800,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702577,
-          "voucherId": 27648027,
+          "id": 52842939,
+          "voucherId": 27717113,
           "itemCode": "1355",
           "qty": 3,
           "amount": 270,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702578,
-          "voucherId": 27648027,
+          "id": 52842940,
+          "voucherId": 27717113,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702579,
-          "voucherId": 27648027,
+          "id": 52842941,
+          "voucherId": 27717113,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648028,
+      "id": 27717114,
       "vchCode": "34-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3260,38 +3260,38 @@
       "refBillNo": "34/2026-27",
       "refBillDate": "10-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702580,
-          "voucherId": 27648028,
+          "id": 52842942,
+          "voucherId": 27717114,
           "itemCode": "1413",
           "qty": 2000,
           "amount": 80000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702581,
-          "voucherId": 27648028,
+          "id": 52842943,
+          "voucherId": 27717114,
           "itemCode": "1360",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648029,
+      "id": 27717115,
       "vchCode": "35-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3312,38 +3312,38 @@
       "refBillNo": "35/2026-27",
       "refBillDate": "10-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702582,
-          "voucherId": 27648029,
+          "id": 52842944,
+          "voucherId": 27717115,
           "itemCode": "1413",
           "qty": 315,
           "amount": 12757.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702583,
-          "voucherId": 27648029,
+          "id": 52842945,
+          "voucherId": 27717115,
           "itemCode": "1382",
           "qty": 73,
           "amount": 6387.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648030,
+      "id": 27717116,
       "vchCode": "36-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3364,62 +3364,62 @@
       "refBillNo": "36/2026-27",
       "refBillDate": "10-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702584,
-          "voucherId": 27648030,
+          "id": 52842946,
+          "voucherId": 27717116,
           "itemCode": "1415",
           "qty": 5,
           "amount": 750,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702585,
-          "voucherId": 27648030,
+          "id": 52842947,
+          "voucherId": 27717116,
           "itemCode": "1426",
           "qty": 1,
           "amount": 150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702586,
-          "voucherId": 27648030,
+          "id": 52842948,
+          "voucherId": 27717116,
           "itemCode": "1425",
           "qty": 3,
           "amount": 360,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702587,
-          "voucherId": 27648030,
+          "id": 52842949,
+          "voucherId": 27717116,
           "itemCode": "1422",
           "qty": 2,
           "amount": 420,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648031,
+      "id": 27717117,
       "vchCode": "37-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "PURCHASE",
@@ -3440,26 +3440,26 @@
       "refBillNo": "440",
       "refBillDate": "10-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702588,
-          "voucherId": 27648031,
+          "id": 52842950,
+          "voucherId": 27717117,
           "itemCode": "1413",
           "qty": 20000,
           "amount": 697000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648032,
+      "id": 27717118,
       "vchCode": "38-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3480,170 +3480,170 @@
       "refBillNo": "37/2026-27",
       "refBillDate": "11-11-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702589,
-          "voucherId": 27648032,
+          "id": 52842951,
+          "voucherId": 27717118,
           "itemCode": "1385",
           "qty": 2,
           "amount": 880,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702590,
-          "voucherId": 27648032,
+          "id": 52842952,
+          "voucherId": 27717118,
           "itemCode": "1382",
           "qty": 114,
           "amount": 10260,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702591,
-          "voucherId": 27648032,
+          "id": 52842953,
+          "voucherId": 27717118,
           "itemCode": "1413",
           "qty": 226,
           "amount": 11300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702592,
-          "voucherId": 27648032,
+          "id": 52842954,
+          "voucherId": 27717118,
           "itemCode": "1380",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702593,
-          "voucherId": 27648032,
+          "id": 52842955,
+          "voucherId": 27717118,
           "itemCode": "1349",
           "qty": 8,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702594,
-          "voucherId": 27648032,
+          "id": 52842956,
+          "voucherId": 27717118,
           "itemCode": "1396",
           "qty": 31,
           "amount": 2790,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702595,
-          "voucherId": 27648032,
+          "id": 52842957,
+          "voucherId": 27717118,
           "itemCode": "1337",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702596,
-          "voucherId": 27648032,
+          "id": 52842958,
+          "voucherId": 27717118,
           "itemCode": "1362",
           "qty": 9,
           "amount": 810,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702597,
-          "voucherId": 27648032,
+          "id": 52842959,
+          "voucherId": 27717118,
           "itemCode": "1360",
           "qty": 15,
           "amount": 750,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702598,
-          "voucherId": 27648032,
+          "id": 52842960,
+          "voucherId": 27717118,
           "itemCode": "1378",
           "qty": 10,
           "amount": 1000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702599,
-          "voucherId": 27648032,
+          "id": 52842961,
+          "voucherId": 27717118,
           "itemCode": "1355",
           "qty": 2,
           "amount": 180,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702600,
-          "voucherId": 27648032,
+          "id": 52842962,
+          "voucherId": 27717118,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702601,
-          "voucherId": 27648032,
+          "id": 52842963,
+          "voucherId": 27717118,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648033,
+      "id": 27717119,
       "vchCode": "39-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3664,38 +3664,38 @@
       "refBillNo": "38/2026-27",
       "refBillDate": "11-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702602,
-          "voucherId": 27648033,
+          "id": 52842964,
+          "voucherId": 27717119,
           "itemCode": "1413",
           "qty": 450,
           "amount": 18000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702603,
-          "voucherId": 27648033,
+          "id": 52842965,
+          "voucherId": 27717119,
           "itemCode": "1360",
           "qty": 200,
           "amount": 8000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648034,
+      "id": 27717120,
       "vchCode": "40-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3716,38 +3716,38 @@
       "refBillNo": "39/2026-27",
       "refBillDate": "11-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702604,
-          "voucherId": 27648034,
+          "id": 52842966,
+          "voucherId": 27717120,
           "itemCode": "1413",
           "qty": 288,
           "amount": 11664,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702605,
-          "voucherId": 27648034,
+          "id": 52842967,
+          "voucherId": 27717120,
           "itemCode": "1382",
           "qty": 75,
           "amount": 6562.5,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648035,
+      "id": 27717121,
       "vchCode": "41-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3768,86 +3768,86 @@
       "refBillNo": "40/2026-27",
       "refBillDate": "11-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702606,
-          "voucherId": 27648035,
+          "id": 52842968,
+          "voucherId": 27717121,
           "itemCode": "1415",
           "qty": 9,
           "amount": 1350,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702607,
-          "voucherId": 27648035,
+          "id": 52842969,
+          "voucherId": 27717121,
           "itemCode": "1426",
           "qty": 2,
           "amount": 300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702608,
-          "voucherId": 27648035,
+          "id": 52842970,
+          "voucherId": 27717121,
           "itemCode": "1425",
           "qty": 6,
           "amount": 720,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702609,
-          "voucherId": 27648035,
+          "id": 52842971,
+          "voucherId": 27717121,
           "itemCode": "1422",
           "qty": 2,
           "amount": 420,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702610,
-          "voucherId": 27648035,
+          "id": 52842972,
+          "voucherId": 27717121,
           "itemCode": "1416",
           "qty": 2,
           "amount": 280,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702611,
-          "voucherId": 27648035,
+          "id": 52842973,
+          "voucherId": 27717121,
           "itemCode": "1419",
           "qty": 1,
           "amount": 170,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648036,
+      "id": 27717122,
       "vchCode": "42-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -3868,170 +3868,170 @@
       "refBillNo": "41/2026-27",
       "refBillDate": "12-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702612,
-          "voucherId": 27648036,
+          "id": 52842974,
+          "voucherId": 27717122,
           "itemCode": "1385",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702613,
-          "voucherId": 27648036,
+          "id": 52842975,
+          "voucherId": 27717122,
           "itemCode": "1382",
           "qty": 149,
           "amount": 13410,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702614,
-          "voucherId": 27648036,
+          "id": 52842976,
+          "voucherId": 27717122,
           "itemCode": "1413",
           "qty": 162,
           "amount": 8100,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702615,
-          "voucherId": 27648036,
+          "id": 52842977,
+          "voucherId": 27717122,
           "itemCode": "1380",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702616,
-          "voucherId": 27648036,
+          "id": 52842978,
+          "voucherId": 27717122,
           "itemCode": "1349",
           "qty": 9,
           "amount": 810,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702617,
-          "voucherId": 27648036,
+          "id": 52842979,
+          "voucherId": 27717122,
           "itemCode": "1396",
           "qty": 39,
           "amount": 3510,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702618,
-          "voucherId": 27648036,
+          "id": 52842980,
+          "voucherId": 27717122,
           "itemCode": "1337",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702619,
-          "voucherId": 27648036,
+          "id": 52842981,
+          "voucherId": 27717122,
           "itemCode": "1362",
           "qty": 11,
           "amount": 990,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702620,
-          "voucherId": 27648036,
+          "id": 52842982,
+          "voucherId": 27717122,
           "itemCode": "1360",
           "qty": 18,
           "amount": 900,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702621,
-          "voucherId": 27648036,
+          "id": 52842983,
+          "voucherId": 27717122,
           "itemCode": "1378",
           "qty": 10,
           "amount": 1000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702622,
-          "voucherId": 27648036,
+          "id": 52842984,
+          "voucherId": 27717122,
           "itemCode": "1355",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702623,
-          "voucherId": 27648036,
+          "id": 52842985,
+          "voucherId": 27717122,
           "itemCode": "1411",
           "qty": 1,
           "amount": 90,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702624,
-          "voucherId": 27648036,
+          "id": 52842986,
+          "voucherId": 27717122,
           "itemCode": "1412",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648037,
+      "id": 27717123,
       "vchCode": "43-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -4052,38 +4052,38 @@
       "refBillNo": "42/2026-27",
       "refBillDate": "12-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702625,
-          "voucherId": 27648037,
+          "id": 52842987,
+          "voucherId": 27717123,
           "itemCode": "1413",
           "qty": 2100,
           "amount": 84000,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702626,
-          "voucherId": 27648037,
+          "id": 52842988,
+          "voucherId": 27717123,
           "itemCode": "1360",
           "qty": 0,
           "amount": 0,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648038,
+      "id": 27717124,
       "vchCode": "44-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -4104,38 +4104,38 @@
       "refBillNo": "43/2026-27",
       "refBillDate": "12-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702627,
-          "voucherId": 27648038,
+          "id": 52842989,
+          "voucherId": 27717124,
           "itemCode": "1382",
           "qty": 58,
           "amount": 5075,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702628,
-          "voucherId": 27648038,
+          "id": 52842990,
+          "voucherId": 27717124,
           "itemCode": "1413",
           "qty": 270,
           "amount": 10935,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null
     },
     {
-      "id": 27648039,
+      "id": 27717125,
       "vchCode": "45-158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
       "type": "SALES",
@@ -4156,80 +4156,80 @@
       "refBillNo": "44/2026-27",
       "refBillDate": "12-10-2026",
       "refBillAmount": null,
-      "createdAt": "2026-10-27T09:25:21.947Z",
-      "updatedAt": "2026-10-27T09:25:21.947Z",
+      "createdAt": "2026-10-27T12:20:07.365Z",
+      "updatedAt": "2026-10-27T12:20:07.365Z",
       "items": [
         {
-          "id": 52702629,
-          "voucherId": 27648039,
+          "id": 52842991,
+          "voucherId": 27717125,
           "itemCode": "1415",
           "qty": 1,
           "amount": 150,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702630,
-          "voucherId": 27648039,
+          "id": 52842992,
+          "voucherId": 27717125,
           "itemCode": "1426",
           "qty": 2,
           "amount": 300,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702631,
-          "voucherId": 27648039,
+          "id": 52842993,
+          "voucherId": 27717125,
           "itemCode": "1425",
           "qty": 3,
           "amount": 360,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702632,
-          "voucherId": 27648039,
+          "id": 52842994,
+          "voucherId": 27717125,
           "itemCode": "1422",
           "qty": 13,
           "amount": 2730,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702633,
-          "voucherId": 27648039,
+          "id": 52842995,
+          "voucherId": 27717125,
           "itemCode": "1416",
           "qty": 16,
           "amount": 2240,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         },
         {
-          "id": 52702634,
-          "voucherId": 27648039,
+          "id": 52842996,
+          "voucherId": 27717125,
           "itemCode": "1417",
           "qty": 25,
           "amount": 3500,
           "batchNumber": null,
           "expiryDate": null,
           "financialYearId": "158fbf7b-9e5a-4fc9-b4ab-cc4ae9589114",
-          "createdAt": "2026-10-27T09:25:23.462Z",
-          "updatedAt": "2026-10-27T09:25:23.462Z"
+          "createdAt": "2026-10-27T12:20:08.562Z",
+          "updatedAt": "2026-10-27T12:20:08.562Z"
         }
       ],
       "posSettlement": null

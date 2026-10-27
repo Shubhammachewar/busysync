@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { 
   RotateCcw, Search, User, Calendar, Package, Trash2, 
   CheckCircle2, AlertCircle, Send, ArrowRight, ShieldCheck, 
-  DollarSign, FileText, Plus, RefreshCw, Hash, Tag, Truck
+  DollarSign, FileText, Plus, RefreshCw, Hash, Tag, Truck, Printer
 } from 'lucide-react';
 
 export default function SalesReturnEntry({
@@ -98,28 +98,22 @@ export default function SalesReturnEntry({
     const q = parseFloat(newQty) || 0;
     setReturnItems(prev => prev.map(item => {
       if (item.id === id) {
-        const cappedQty = item.originalQty ? Math.min(q, item.originalQty) : q;
-        const validQty = Math.max(0, cappedQty);
-        return {
-          ...item,
-          qty: validQty,
-          amount: Math.round(validQty * item.price * 100) / 100
-        };
+        const amt = Math.round(q * (item.price || 0) * 100) / 100;
+        return { ...item, qty: q, amount: amt };
       }
       return item;
     }));
   };
 
   const handleRemoveItem = (id) => {
-    setReturnItems(prev => prev.filter(it => it.id !== id));
+    setReturnItems(prev => prev.filter(x => x.id !== id));
   };
 
-  // Add item manually if no bill searched
   const handleAddManualItem = () => {
     setReturnItems(prev => [
       ...prev,
       {
-        id: `man-${Date.now()}`,
+        id: `manual-${Date.now()}-${Math.random()}`,
         itemCode: '',
         name: '',
         originalQty: null,
@@ -132,46 +126,44 @@ export default function SalesReturnEntry({
     ]);
   };
 
-  const handleManualItemSelect = (id, itemCode) => {
-    const found = masterItems.find(m => String(m.itemCode) === String(itemCode) || String(m.id) === String(itemCode));
-    if (!found) return;
-    setReturnItems(prev => prev.map(it => {
-      if (it.id === id) {
-        const price = found.salePrice || found.mrp || 0;
+  const handleManualItemSelect = (rowId, itemCode) => {
+    const found = masterItems.find(m => String(m.itemCode) === String(itemCode));
+    setReturnItems(prev => prev.map(row => {
+      if (row.id === rowId) {
+        const p = found ? (Number(found.salePrice) || Number(found.mrp) || 0) : 0;
         return {
-          ...it,
-          itemCode: found.itemCode,
-          name: found.name,
-          price,
-          amount: Math.round(it.qty * price * 100) / 100
+          ...row,
+          itemCode,
+          name: found?.name || '',
+          price: p,
+          amount: Math.round(row.qty * p * 100) / 100
         };
       }
-      return it;
+      return row;
     }));
   };
 
   const totalReturnAmount = useMemo(() => {
-    return returnItems.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
+    return Math.round(returnItems.reduce((sum, it) => sum + (it.amount || 0), 0) * 100) / 100;
   }, [returnItems]);
 
   const totalReturnQty = useMemo(() => {
     return returnItems.reduce((sum, it) => sum + (parseFloat(it.qty) || 0), 0);
   }, [returnItems]);
 
-  const handleSubmitReturn = async (e) => {
-    if (e) e.preventDefault();
+  const handleSubmitReturn = async () => {
     if (!selectedParty && !partySearch.trim()) {
-      toast.error('Please select or enter Customer Name');
+      toast.error('Please select or specify a Customer Name');
       return;
     }
-    const validItems = returnItems.filter(it => (parseFloat(it.qty) || 0) > 0 && it.name);
+    const validItems = returnItems.filter(it => it.itemCode && it.qty > 0);
     if (validItems.length === 0) {
-      toast.error('Please select at least one item with valid return quantity');
+      toast.error('Please add at least one item with valid quantity to return');
       return;
     }
 
     setSaving(true);
-    const toastId = toast.loading('Recording Sales Return & replenishing batch stock in BUSY...');
+    const toastId = toast.loading('Recording Sales Return (Credit Note) in BUSY BDS...');
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
@@ -244,38 +236,66 @@ export default function SalesReturnEntry({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-amber-900/40 via-orange-950/30 to-zinc-900 border border-amber-500/30 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                <RotateCcw className="w-6 h-6 animate-pulse" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-white tracking-wide flex items-center gap-2">
-                  Sales Return & Credit Note Engine
-                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    BDS VchType 3
-                  </span>
+    <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      
+      {/* ── 1. HEADER BANNER (BUSYSYNC SYSTEM UI) ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '1.25rem 1.5rem',
+        boxShadow: 'var(--shadow-sm)'
+      }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <div style={{
+              width: 44,
+              height: 44,
+              borderRadius: 'var(--radius-lg)',
+              background: 'var(--badge-purple-bg)',
+              color: 'var(--badge-purple-text)',
+              border: '1px solid var(--glass-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <RotateCcw size={22} />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
+                  Sales Return &amp; Credit Note Engine
                 </h2>
-                <p className="text-sm text-zinc-400 mt-0.5">
-                  Counter returns with automatic batch stock replenishment & original bill link
-                </p>
+                <span className="badge badge-purple" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                  BDS VchType 3
+                </span>
+                <span className="badge badge-green" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                  Direct BDS Stock Replenish
+                </span>
               </div>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                Counter returns with automatic batch stock replenishment &amp; original invoice linkage
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800/80 text-zinc-300 border border-zinc-700/60 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span className="badge badge-amber" style={{ padding: '0.35rem 0.65rem', fontSize: '0.72rem' }}>
+              <ShieldCheck size={12} style={{ marginRight: 4 }} />
               Stock Restores to BDS Godown
             </span>
             <button
               type="button"
               onClick={handleReset}
-              className="px-3 py-1.5 text-xs text-zinc-400 hover:text-white bg-zinc-800/60 hover:bg-zinc-700/60 rounded-lg transition-colors border border-zinc-700/40"
+              className="btn btn-secondary btn-sm"
             >
               Reset Form
             </button>
@@ -283,253 +303,348 @@ export default function SalesReturnEntry({
         </div>
       </div>
 
-      {/* Success Notification Card */}
+      {/* ── 2. SUCCESS NOTIFICATION CARD ── */}
       {successResult && (
-        <div className="p-5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 shadow-lg text-emerald-200 flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
+        <div className="content-card" style={{
+          background: 'var(--badge-green-bg)',
+          border: '1px solid rgba(16, 185, 129, 0.35)',
+          borderRadius: 'var(--radius-lg)',
+          padding: '1.25rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <CheckCircle2 size={26} color="var(--accent-success)" />
             <div>
-              <h4 className="font-bold text-white text-base">
-                Sales Return #{successResult.vchNo} Generated Successfully!
+              <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                Sales Return #{successResult.vchNo} Recorded in BUSY BDS!
               </h4>
-              <p className="text-xs text-emerald-300/90 mt-0.5">
-                Party <strong className="text-white">{successResult.partyName}</strong> has been credited with ₹{successResult.totalAmt.toLocaleString('en-IN')}. Batch stock is restored.
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--badge-green-text)' }}>
+                Party <strong>{successResult.partyName}</strong> has been credited with <strong>₹{successResult.totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>. Batch inventory has been replenished.
               </p>
             </div>
           </div>
-          <button
-            onClick={handleReset}
-            className="px-4 py-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-xl transition-all shadow-md shrink-0"
-          >
-            New Return Voucher
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="btn btn-secondary btn-sm"
+            >
+              <Printer size={13} /> Print Credit Note
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              className="btn btn-primary btn-sm"
+            >
+              New Return Voucher
+            </button>
+          </div>
         </div>
       )}
 
-      {/* 1. Step: Search Original Bill */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-lg backdrop-blur-md">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 mb-3 flex items-center gap-2">
-          <Search className="w-4 h-4 text-amber-400" />
-          Step 1: Link Original Sales Invoice (Optional but Recommended)
-        </h3>
-        <form onSubmit={handleSearchOriginalBill} className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              placeholder="Enter Bill No (e.g. INV-10294 or 26-27/INV08)..."
-              value={originalBillSearch}
-              onChange={(e) => setOriginalBillSearch(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all font-mono"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={searchingBill}
-            className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 shrink-0"
-          >
-            {searchingBill ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-            {searchingBill ? 'Searching...' : 'Find Bill'}
-          </button>
-          <button
-            type="button"
-            onClick={handleAddManualItem}
-            className="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded-xl transition-colors border border-zinc-700/50 flex items-center gap-1.5 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Return Without Bill
-          </button>
-        </form>
-
-        {originalBillFound && (
-          <div className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
-            <span>
-              Linked Original Bill: <strong className="text-white font-mono">{originalBillFound.vchNo}</strong> | Customer: <strong className="text-white">{originalBillFound.partyName}</strong>
-            </span>
-            <span className="font-semibold text-emerald-400">
-              Original Total: ₹{(originalBillFound.totalAmt || 0).toLocaleString('en-IN')}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* 2. Step: Party & Details Form */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-lg backdrop-blur-md space-y-4">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-          <User className="w-4 h-4 text-amber-400" />
-          Step 2: Customer & Refund Particulars
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Customer Selector */}
-          <div className="relative">
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              Customer / Party Name *
-            </label>
-            <input
-              type="text"
-              placeholder="Search Customer / Walk-in..."
-              value={partySearch}
-              onChange={(e) => {
-                setPartySearch(e.target.value);
-                setShowPartyDropdown(true);
-              }}
-              onFocus={() => setShowPartyDropdown(true)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors"
-            />
-            {showPartyDropdown && filteredParties.length > 0 && (
-              <div className="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl py-1">
-                {filteredParties.map(p => (
-                  <button
-                    key={p.masterCode || p.id || p.name}
-                    type="button"
-                    onClick={() => {
-                      setSelectedParty(p);
-                      setPartySearch(p.name);
-                      setMobileNo(p.mobileNo || '');
-                      setShowPartyDropdown(false);
-                    }}
-                    className="w-full text-left px-3.5 py-2 hover:bg-zinc-800/80 text-xs text-zinc-200 flex justify-between items-center transition-colors border-b border-zinc-800/50 last:border-0"
-                  >
-                    <span className="font-medium text-white">{p.name}</span>
-                    <span className="text-[10px] text-zinc-400">{p.mobileNo || p.parentGrp}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Customer Mobile */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              WhatsApp Mobile No
-            </label>
-            <input
-              type="text"
-              placeholder="10-digit mobile..."
-              value={mobileNo}
-              onChange={(e) => setMobileNo(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors"
-            />
-          </div>
-
-          {/* Return Date */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              Return Date *
-            </label>
-            <input
-              type="date"
-              value={returnDate}
-              onChange={(e) => setReturnDate(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors"
-            />
-          </div>
+      {/* ── 3. STEP 1: LINK ORIGINAL INVOICE ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        overflow: 'hidden'
+      }}>
+        <div className="content-card-header">
+          <span className="content-card-title">
+            <Search size={16} color="var(--accent-warning)" />
+            Step 1: Link Original Sales Invoice (Optional but Recommended)
+          </span>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+            Auto-fills items, batch details &amp; customer prices
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-          {/* Return Reason */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              Reason for Return
-            </label>
-            <select
-              value={returnReason}
-              onChange={(e) => setReturnReason(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors"
+        <div className="content-card-body">
+          <form onSubmit={handleSearchOriginalBill} style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: 1, minWidth: 260 }}>
+              <input
+                type="text"
+                placeholder="Enter Bill No (e.g. 26-27/INV08 or INV-1002)..."
+                value={originalBillSearch}
+                onChange={(e) => setOriginalBillSearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 0.85rem',
+                  fontFamily: 'monospace',
+                  fontWeight: 600
+                }}
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={searchingBill}
+              className="btn btn-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.6rem 1.25rem' }}
             >
-              <option value="CUSTOMER_RETURN">Customer Return / Excess</option>
-              <option value="DAMAGED">Damaged / Leakage</option>
-              <option value="EXPIRED">Near Expiry / Expired</option>
-              <option value="WRONG_ITEM">Wrong Item Billed</option>
-              <option value="RATE_DIFFERENCE">Rate / Price Difference</option>
-            </select>
-          </div>
-
-          {/* Refund Mode */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              Settlement Mode
-            </label>
-            <select
-              value={refundMode}
-              onChange={(e) => setRefundMode(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors font-medium"
+              {searchingBill ? <RefreshCw size={14} className="animate-spin" /> : <Search size={14} />}
+              {searchingBill ? 'Searching...' : 'Find Bill'}
+            </button>
+            <button
+              type="button"
+              onClick={handleAddManualItem}
+              className="btn btn-secondary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
             >
-              <option value="ACCOUNT_CREDIT">Credit to Customer Ledger (Standard)</option>
-              <option value="CASH_REFUND">Immediate Cash Refund at Counter</option>
-            </select>
-          </div>
+              <Plus size={14} />
+              Return Without Bill
+            </button>
+          </form>
 
-          {/* Original Bill Ref */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-              Original Invoice Ref
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. 26-27/INV08"
-              value={originalVchNo}
-              onChange={(e) => setOriginalVchNo(e.target.value)}
-              className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors font-mono"
-            />
-          </div>
+          {originalBillFound && (
+            <div style={{
+              marginTop: '0.85rem',
+              padding: '0.65rem 0.95rem',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--badge-amber-bg)',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              fontSize: '0.8rem'
+            }}>
+              <span style={{ color: 'var(--badge-amber-text)' }}>
+                Linked Original Bill: <strong style={{ fontFamily: 'monospace' }}>#{originalBillFound.vchNo}</strong> &bull; Customer: <strong>{originalBillFound.partyName}</strong>
+              </span>
+              <span style={{ fontWeight: 700, color: 'var(--accent-success)' }}>
+                Original Total: ₹{(originalBillFound.totalAmt || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 3. Step: Return Items Table */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-lg backdrop-blur-md space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-            <Package className="w-4 h-4 text-amber-400" />
-            Step 3: Return Items & Batch Allocations
-          </h3>
+      {/* ── 4. STEP 2: CUSTOMER & REFUND PARTICULARS ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        overflow: 'hidden'
+      }}>
+        <div className="content-card-header">
+          <span className="content-card-title">
+            <User size={16} color="var(--accent-primary)" />
+            Step 2: Customer &amp; Settlement Particulars
+          </span>
+        </div>
+
+        <div className="content-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '1rem'
+          }}>
+            {/* Customer Search Dropdown */}
+            <div style={{ position: 'relative' }}>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Customer / Party Name *
+              </label>
+              <input
+                type="text"
+                placeholder="Search Customer / Walk-in..."
+                value={partySearch}
+                onChange={(e) => {
+                  setPartySearch(e.target.value);
+                  setShowPartyDropdown(true);
+                }}
+                onFocus={() => setShowPartyDropdown(true)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem' }}
+                required
+              />
+              {showPartyDropdown && filteredParties.length > 0 && (
+                <div style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  right: 0,
+                  maxHeight: 220,
+                  overflowY: 'auto',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 'var(--radius-md)',
+                  boxShadow: 'var(--shadow-lg)',
+                  zIndex: 30,
+                  marginTop: 4
+                }}>
+                  {filteredParties.map(p => (
+                    <div
+                      key={p.masterCode || p.name}
+                      onClick={() => {
+                        setSelectedParty(p);
+                        setPartySearch(p.name);
+                        setMobileNo(p.mobileNo || '');
+                        setShowPartyDropdown(false);
+                      }}
+                      style={{
+                        padding: '0.55rem 0.85rem',
+                        borderBottom: '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '0.8rem'
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{p.mobileNo || p.parentGrp}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Mobile No */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                WhatsApp Mobile No
+              </label>
+              <input
+                type="text"
+                placeholder="10-digit mobile number..."
+                value={mobileNo}
+                onChange={(e) => setMobileNo(e.target.value)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem' }}
+              />
+            </div>
+
+            {/* Return Date */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Return Date *
+              </label>
+              <input
+                type="date"
+                value={returnDate}
+                onChange={(e) => setReturnDate(e.target.value)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem' }}
+                required
+              />
+            </div>
+          </div>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '1rem',
+            paddingTop: '0.25rem'
+          }}>
+            {/* Reason */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Reason for Return
+              </label>
+              <select
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem' }}
+              >
+                <option value="CUSTOMER_RETURN">Customer Return / Excess</option>
+                <option value="DAMAGED">Damaged / Leakage</option>
+                <option value="EXPIRED">Near Expiry / Expired</option>
+                <option value="WRONG_ITEM">Wrong Item Billed</option>
+                <option value="RATE_DIFFERENCE">Rate / Price Difference</option>
+              </select>
+            </div>
+
+            {/* Refund Mode */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Settlement Mode
+              </label>
+              <select
+                value={refundMode}
+                onChange={(e) => setRefundMode(e.target.value)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem' }}
+              >
+                <option value="ACCOUNT_CREDIT">Credit to Customer Ledger (Standard Credit Note)</option>
+                <option value="CASH_REFUND">Immediate Cash Refund at Counter</option>
+              </select>
+            </div>
+
+            {/* Original Bill Ref */}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Original Invoice Ref
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. 26-27/INV08"
+                value={originalVchNo}
+                onChange={(e) => setOriginalVchNo(e.target.value)}
+                style={{ width: '100%', padding: '0.6rem 0.85rem', fontFamily: 'monospace' }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── 5. STEP 3: RETURN ITEMS TABLE ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        overflow: 'hidden'
+      }}>
+        <div className="content-card-header">
+          <span className="content-card-title">
+            <Package size={16} color="var(--accent-warning)" />
+            Step 3: Return Items &amp; Batch Allocations ({returnItems.length} items)
+          </span>
           <button
             type="button"
             onClick={handleAddManualItem}
-            className="px-3 py-1.5 text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-amber-300 rounded-lg transition-colors border border-zinc-700/60 flex items-center gap-1"
+            className="btn btn-secondary btn-sm"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Add Row
+            <Plus size={13} /> Add Row
           </button>
         </div>
 
-        {returnItems.length === 0 ? (
-          <div className="p-8 text-center border border-dashed border-zinc-800 rounded-xl">
-            <Package className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
-            <p className="text-sm text-zinc-400">No return items selected.</p>
-            <p className="text-xs text-zinc-600 mt-0.5">
-              Search an original bill above or click "Add Row" to add items manually.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-950/80 text-zinc-400 font-semibold border-b border-zinc-800">
+        <div className="content-card-body no-pad" style={{ overflowX: 'auto' }}>
+          {returnItems.length === 0 ? (
+            <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+              <Package size={36} style={{ margin: '0 auto 0.5rem', opacity: 0.3 }} />
+              <p style={{ margin: 0, fontSize: '0.88rem' }}>No return items selected.</p>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem' }}>
+                Search an original invoice above or click "Add Row" to add items manually.
+              </p>
+            </div>
+          ) : (
+            <table className="page-table">
+              <thead>
                 <tr>
-                  <th className="py-2.5 px-3">Item Details</th>
-                  <th className="py-2.5 px-3">Batch No</th>
-                  <th className="py-2.5 px-3 text-right">Orig Qty</th>
-                  <th className="py-2.5 px-3 text-center">Return Qty</th>
-                  <th className="py-2.5 px-3 text-right">Return Rate (₹)</th>
-                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
-                  <th className="py-2.5 px-3 text-center">Action</th>
+                  <th>Item Details</th>
+                  <th style={{ width: 140 }}>Batch #</th>
+                  <th className="text-right" style={{ width: 100 }}>Orig Qty</th>
+                  <th className="text-center" style={{ width: 150 }}>Return Qty</th>
+                  <th className="text-right" style={{ width: 130 }}>Return Rate (₹)</th>
+                  <th className="text-right" style={{ width: 140 }}>Amount (₹)</th>
+                  <th className="text-center" style={{ width: 70 }}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
-                {returnItems.map((item, index) => (
-                  <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
-                    {/* Item Name */}
-                    <td className="py-2.5 px-3">
+              <tbody>
+                {returnItems.map((item) => (
+                  <tr key={item.id}>
+                    <td>
                       {item.originalQty !== null ? (
                         <div>
-                          <div className="font-semibold text-white">{item.name}</div>
-                          <div className="text-[10px] text-zinc-500 font-mono">Code #{item.itemCode}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.name}</div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', fontFamily: 'monospace' }}>Code #{item.itemCode}</div>
                         </div>
                       ) : (
                         <select
                           value={item.itemCode || ''}
                           onChange={(e) => handleManualItemSelect(item.id, e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white"
+                          style={{ width: '100%', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}
                         >
                           <option value="">Select Item...</option>
                           {masterItems.map(m => (
@@ -541,8 +656,7 @@ export default function SalesReturnEntry({
                       )}
                     </td>
 
-                    {/* Batch Number */}
-                    <td className="py-2.5 px-3">
+                    <td>
                       <input
                         type="text"
                         value={item.batchNo || ''}
@@ -550,23 +664,22 @@ export default function SalesReturnEntry({
                           const val = e.target.value;
                           setReturnItems(prev => prev.map(x => x.id === item.id ? { ...x, batchNo: val } : x));
                         }}
-                        placeholder="Batch No..."
-                        className="w-24 bg-zinc-950 border border-zinc-700/80 rounded-lg px-2 py-1 text-xs text-white font-mono"
+                        placeholder="Batch #"
+                        style={{ width: '100%', padding: '0.35rem 0.55rem', fontFamily: 'monospace', fontSize: '0.8rem' }}
                       />
                     </td>
 
-                    {/* Original Qty */}
-                    <td className="py-2.5 px-3 text-right font-mono text-zinc-400">
+                    <td className="text-right" style={{ fontFamily: 'monospace', color: 'var(--text-tertiary)' }}>
                       {item.originalQty !== null ? item.originalQty : '—'}
                     </td>
 
-                    {/* Return Qty with Stepper */}
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
                         <button
                           type="button"
                           onClick={() => handleUpdateItemQty(item.id, Math.max(0, (parseFloat(item.qty) || 0) - 1))}
-                          className="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold flex items-center justify-center"
+                          className="btn btn-secondary btn-sm"
+                          style={{ width: 26, height: 26, padding: 0 }}
                         >
                           -
                         </button>
@@ -576,20 +689,20 @@ export default function SalesReturnEntry({
                           max={item.originalQty || 9999}
                           value={item.qty}
                           onChange={(e) => handleUpdateItemQty(item.id, e.target.value)}
-                          className="w-16 text-center bg-zinc-950 border border-zinc-700 rounded-lg py-1 text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500"
+                          style={{ width: 60, textAlign: 'center', padding: '0.3rem', fontWeight: 700, color: 'var(--accent-warning)', fontFamily: 'monospace' }}
                         />
                         <button
                           type="button"
                           onClick={() => handleUpdateItemQty(item.id, (parseFloat(item.qty) || 0) + 1)}
-                          className="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold flex items-center justify-center"
+                          className="btn btn-secondary btn-sm"
+                          style={{ width: 26, height: 26, padding: 0 }}
                         >
                           +
                         </button>
                       </div>
                     </td>
 
-                    {/* Price */}
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="text-right">
                       <input
                         type="number"
                         value={item.price}
@@ -597,88 +710,119 @@ export default function SalesReturnEntry({
                           const p = parseFloat(e.target.value) || 0;
                           setReturnItems(prev => prev.map(x => x.id === item.id ? { ...x, price: p, amount: Math.round(x.qty * p * 100) / 100 } : x));
                         }}
-                        className="w-20 text-right bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white font-mono"
+                        style={{ width: 90, textAlign: 'right', padding: '0.35rem 0.55rem', fontFamily: 'monospace', fontSize: '0.85rem' }}
                       />
                     </td>
 
-                    {/* Line Total */}
-                    <td className="py-2.5 px-3 text-right font-bold text-emerald-400 font-mono">
+                    <td className="text-right" style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--accent-success)', fontSize: '0.9rem' }}>
                       ₹{(item.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
 
-                    {/* Remove Action */}
-                    <td className="py-2.5 px-3 text-center">
+                    <td className="text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(item.id)}
-                        className="p-1 hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 rounded transition-colors"
+                        className="btn btn-ghost btn-sm"
+                        style={{ padding: '0.25rem', color: 'var(--accent-danger)' }}
                         title="Remove Item"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 size={14} />
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
+          )}
 
-        {/* Total Summary Footer */}
-        {returnItems.length > 0 && (
-          <div className="pt-3 border-t border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-6 text-xs text-zinc-400">
-              <span>Total Items: <strong className="text-white">{returnItems.length}</strong></span>
-              <span>Total Qty Replenishing: <strong className="text-amber-400 font-mono">{totalReturnQty}</strong></span>
+          {returnItems.length > 0 && (
+            <div style={{
+              padding: '0.85rem 1.25rem',
+              borderTop: '1px solid var(--border-subtle)',
+              background: 'var(--glass-bg-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '1rem'
+            }}>
+              <div style={{ display: 'flex', gap: '1.25rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                <span>Total Items: <strong style={{ color: 'var(--text-primary)' }}>{returnItems.length}</strong></span>
+                <span>Total Qty Replenishing: <strong style={{ color: 'var(--accent-warning)', fontFamily: 'monospace' }}>{totalReturnQty}</strong></span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>Total Credit Value:</span>
+                <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent-success)', fontFamily: 'monospace' }}>
+                  ₹{totalReturnAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-zinc-400">Total Credit Value:</span>
-              <span className="text-xl font-extrabold text-emerald-400 font-mono">
-                ₹{totalReturnAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* 4. Narration & Submit */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-lg backdrop-blur-md space-y-4">
-        <div>
-          <label className="block text-xs font-semibold text-zinc-400 mb-1.5">
-            Voucher Narration / Remarks
-          </label>
-          <input
-            type="text"
-            placeholder="Add specific remarks or inspection notes..."
-            value={narration}
-            onChange={(e) => setNarration(e.target.value)}
-            className="w-full bg-zinc-950/70 border border-zinc-700/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500 transition-colors"
-          />
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-          <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
+      {/* ── 6. STEP 4: NARRATION & SUBMIT ── */}
+      <div className="content-card" style={{
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '1.25rem 1.5rem'
+      }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+              Voucher Narration / Remarks
+            </label>
             <input
-              type="checkbox"
-              checked={sendWhatsApp}
-              onChange={(e) => setSendWhatsApp(e.target.checked)}
-              className="rounded bg-zinc-950 border-zinc-700 text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer"
+              type="text"
+              placeholder="Add specific remarks or inspection notes..."
+              value={narration}
+              onChange={(e) => setNarration(e.target.value)}
+              style={{ width: '100%', padding: '0.6rem 0.85rem' }}
             />
-            <span>Send Return & Credit Note Confirmation via WhatsApp</span>
-          </label>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleSubmitReturn}
-            disabled={saving || returnItems.length === 0}
-            className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 text-zinc-950 font-bold text-sm rounded-xl transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-            {saving ? 'Recording in BUSY...' : `Record Return (₹${totalReturnAmount.toLocaleString('en-IN')})`}
-          </button>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            borderTop: '1px solid var(--border-subtle)',
+            paddingTop: '1rem'
+          }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={sendWhatsApp}
+                onChange={(e) => setSendWhatsApp(e.target.checked)}
+                style={{ width: 16, height: 16 }}
+              />
+              <span>Send Return &amp; Credit Note Confirmation via WhatsApp</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={handleSubmitReturn}
+              disabled={saving || returnItems.length === 0}
+              className="btn btn-primary"
+              style={{
+                padding: '0.65rem 1.8rem',
+                fontSize: '0.88rem',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.3)'
+              }}
+            >
+              {saving ? <RefreshCw size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+              {saving ? 'Recording in BUSY...' : `Record Return (₹${totalReturnAmount.toLocaleString('en-IN')})`}
+            </button>
+          </div>
         </div>
       </div>
+
     </div>
   );
 }
-

@@ -132,7 +132,7 @@ export default function UniversalVoucherModifier({
           qty: it.qty,
           price: it.price,
           amount: it.amount,
-          batchNo: it.batchNo
+          batchNo: it.batchNo || it.batchNumber || ''
         })),
         accountLines: v.accountLines || []
       });

@@ -26,7 +26,7 @@ export default function PurchaseBillEntry({
 
   // Line items for Purchase Bill
   const [billLines, setBillLines] = useState([
-    { id: 1, itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+    { id: 1, itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
   ]);
 
   const [saving, setSaving] = useState(false);
@@ -70,7 +70,7 @@ export default function PurchaseBillEntry({
   const handleAddLine = () => {
     setBillLines(prev => [
       ...prev,
-      { id: Date.now(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
+      { id: Date.now(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }
     ]);
   };
 
@@ -181,6 +181,8 @@ export default function PurchaseBillEntry({
         items: validLines.map(l => ({
           itemCode: l.itemCode,
           name: l.name,
+          batchNo: (l.batchNo || '').trim(),
+          batchNumber: (l.batchNo || '').trim(),
           qty: parseFloat(l.qty) || 1,
           price: parseFloat(l.price) || 0,
           amount: (parseFloat(l.qty) || 1) * (parseFloat(l.price) || 0),
@@ -485,9 +487,10 @@ export default function PurchaseBillEntry({
               <thead>
                 <tr>
                   <th style={{ width: '4%' }}>#</th>
-                  <th style={{ width: '48%' }}>Item (Saved in BUSY Master Only) *</th>
-                  <th style={{ width: '18%' }}>Qty Inward</th>
-                  <th style={{ width: '16%' }}>Purc Rate (₹)</th>
+                  <th style={{ width: '42%' }}>Item (Saved in BUSY Master Only) *</th>
+                  <th style={{ width: '16%' }}>Batch #</th>
+                  <th style={{ width: '14%' }}>Qty Inward</th>
+                  <th style={{ width: '14%' }}>Purc Rate (₹)</th>
                   <th style={{ width: '10%', textAlign: 'right' }}>Total (₹)</th>
                   <th style={{ width: '4%', textAlign: 'center' }}></th>
                 </tr>
@@ -550,6 +553,18 @@ export default function PurchaseBillEntry({
                             </div>
                           )}
                         </div>
+                      </td>
+
+                      {/* Batch # */}
+                      <td>
+                        <input
+                          type="text"
+                          placeholder="Batch #"
+                          value={line.batchNo || ''}
+                          onChange={(e) => handleLineChange(line.id, 'batchNo', e.target.value)}
+                          className="input"
+                          style={{ fontSize: '0.82rem', fontFamily: 'monospace', padding: '0.45rem 0.6rem', width: '100%' }}
+                        />
                       </td>
 
                       {/* Quantity */}
