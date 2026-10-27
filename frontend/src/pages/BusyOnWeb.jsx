@@ -26,6 +26,8 @@ import SupplierPaymentExpenseEntry from '../components/busyWeb/SupplierPaymentEx
 import UniversalVoucherModifier from '../components/busyWeb/UniversalVoucherModifier';
 import GlobalCommandPalette from '../components/busyWeb/GlobalCommandPalette';
 import PartyLedgerPeekModal from '../components/busyWeb/PartyLedgerPeekModal';
+import QuickAddPartyModal from '../components/busyWeb/QuickAddPartyModal';
+import QuickAddItemModal from '../components/busyWeb/QuickAddItemModal';
 
 export default function BusyOnWeb() {
   const { selectedCompany } = useAuth();
@@ -230,6 +232,8 @@ export default function BusyOnWeb() {
   const [activeCategory, setActiveCategory] = useState(() => getCategoryForTab(initialTab));
   const [modifyTargetVoucher, setModifyTargetVoucher] = useState(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showQuickPartyModal, setShowQuickPartyModal] = useState(false);
+  const [showQuickItemModal, setShowQuickItemModal] = useState(false);
   const [ledgerPeekTarget, setLedgerPeekTarget] = useState({ isOpen: false, partyCode: null, partyName: null });
 
   const setActiveTab = (tabId) => {
@@ -985,6 +989,40 @@ export default function BusyOnWeb() {
 
           <button
             type="button"
+            onClick={() => setShowQuickPartyModal(true)}
+            className="btn btn-secondary btn-sm"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              color: '#ec4899',
+              borderColor: 'rgba(236, 72, 153, 0.35)'
+            }}
+            title="Create new Party master directly in Busy BDS"
+          >
+            <UserPlus size={13} />
+            <span>+ Party</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowQuickItemModal(true)}
+            className="btn btn-secondary btn-sm"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              color: '#14b8a6',
+              borderColor: 'rgba(20, 184, 166, 0.35)'
+            }}
+            title="Create new Item master directly in Busy BDS"
+          >
+            <Plus size={13} />
+            <span>+ Item</span>
+          </button>
+
+          <button
+            type="button"
             onClick={checkServerStatus}
             disabled={serverStatus.loading}
             className="btn btn-secondary btn-sm"
@@ -1434,9 +1472,23 @@ export default function BusyOnWeb() {
                         <span style={{ fontSize: '0.84rem', fontWeight: 800, color: isSelected ? '#6366f1' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {acc.name}
                         </span>
-                        <code style={{ fontSize: '0.7rem', padding: '0.1rem 0.35rem', borderRadius: 4, background: 'rgba(255,255,255,0.06)', color: 'var(--text-tertiary)' }}>
-                          #{acc.masterCode}
-                        </code>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <code style={{ fontSize: '0.7rem', padding: '0.1rem 0.35rem', borderRadius: 4, background: 'rgba(255,255,255,0.06)', color: 'var(--text-tertiary)' }}>
+                            #{acc.masterCode}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenLedgerPeek(acc.masterCode, acc.name);
+                            }}
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: '0.15rem 0.35rem', height: 'auto', color: '#818cf8' }}
+                            title="Quick View Ledger & Balances"
+                          >
+                            <Eye size={12} />
+                          </button>
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
@@ -3709,6 +3761,8 @@ export default function BusyOnWeb() {
         onOpenModifyItem={handleOpenItemModifyFromSearch}
         onOpenModifyVoucher={handleOpenVoucherModifyFromSearch}
         onOpenLedgerPeek={handleOpenLedgerPeek}
+        onOpenQuickAddParty={() => setShowQuickPartyModal(true)}
+        onOpenQuickAddItem={() => setShowQuickItemModal(true)}
       />
 
       {/* ── LIVE PARTY LEDGER PEEK MODAL ── */}
@@ -3718,6 +3772,30 @@ export default function BusyOnWeb() {
         partyName={ledgerPeekTarget.partyName}
         onClose={() => setLedgerPeekTarget({ isOpen: false, partyCode: null, partyName: null })}
         onOpenModifyParty={handleOpenPartyModifyFromSearch}
+      />
+
+      {/* ── QUICK ADD PARTY MODAL ── */}
+      <QuickAddPartyModal
+        isOpen={showQuickPartyModal}
+        onClose={() => setShowQuickPartyModal(false)}
+        selectedCompany={selectedCompany}
+        onPartyCreated={(newParty) => {
+          if (typeof fetchAccounts === 'function') fetchAccounts();
+          setShowQuickPartyModal(false);
+          toast.success(`Party "${newParty.name}" created and loaded into masters!`);
+        }}
+      />
+
+      {/* ── QUICK ADD ITEM MODAL ── */}
+      <QuickAddItemModal
+        isOpen={showQuickItemModal}
+        onClose={() => setShowQuickItemModal(false)}
+        selectedCompany={selectedCompany}
+        onItemCreated={(newItem) => {
+          if (typeof fetchItems === 'function') fetchItems();
+          setShowQuickItemModal(false);
+          toast.success(`Item "${newItem.name}" created and loaded into inventory!`);
+        }}
       />
 
     </div>

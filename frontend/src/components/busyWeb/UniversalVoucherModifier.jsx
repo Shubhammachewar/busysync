@@ -4,8 +4,9 @@ import {
   Edit3, Search, Calendar, User, Package, Trash2, 
   CheckCircle2, AlertCircle, Save, RotateCcw, ArrowRight,
   FileText, Truck, DollarSign, Wallet, ArrowLeftRight,
-  Plus, Printer, RefreshCw, X, ChevronRight, Hash, Tag
+  Plus, Printer, RefreshCw, X, ChevronRight, Hash, Tag, Eye
 } from 'lucide-react';
+import PartyLedgerPeekModal from './PartyLedgerPeekModal';
 
 const VOUCHER_TYPE_MAP = [
   { id: 'ALL', label: 'All Types', icon: <FileText size={13} /> },
@@ -40,6 +41,7 @@ export default function UniversalVoucherModifier({
 
   // Bank & Cash accounts (for payments/receipts/contras)
   const [bankCashAccounts, setBankCashAccounts] = useState([]);
+  const [peekParty, setPeekParty] = useState({ isOpen: false, code: null, name: null });
 
   // Fetch Bank/Cash accounts
   const fetchBankCashAccounts = async () => {
@@ -464,14 +466,31 @@ export default function UniversalVoucherModifier({
                         ₹{v.totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                       <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleLoadVoucher(v.vchCode, v.vchNo, v.vchType)}
-                          className="btn btn-primary btn-sm"
-                          style={{ fontSize: '0.72rem', padding: '0.25rem 0.65rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                        >
-                          <Edit3 size={11} /> Modify
-                        </button>
+                        <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleLoadVoucher(v.vchCode, v.vchNo, v.vchType)}
+                            className="btn btn-primary btn-sm"
+                            style={{ fontSize: '0.72rem', padding: '0.25rem 0.55rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                          >
+                            <Edit3 size={11} /> Modify
+                          </button>
+                          {v.partyName && (
+                            <button
+                              type="button"
+                              onClick={() => setPeekParty({
+                                isOpen: true,
+                                code: v.partyCode || v.partyName,
+                                name: v.partyName
+                              })}
+                              className="btn btn-secondary btn-sm"
+                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.45rem', display: 'inline-flex', alignItems: 'center' }}
+                              title="Peek Party Ledger & Balance"
+                            >
+                              <Eye size={12} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -551,9 +570,26 @@ export default function UniversalVoucherModifier({
 
               {/* Party / Account Name */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                  PARTY / ACCOUNT NAME <span style={{ color: '#ef4444' }}>*</span>
-                </label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                  <label style={{ margin: 0, fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    PARTY / ACCOUNT NAME <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  {activeVoucher.partyName && (
+                    <button
+                      type="button"
+                      onClick={() => setPeekParty({
+                        isOpen: true,
+                        code: activeVoucher.partyCode || activeVoucher.partyName,
+                        name: activeVoucher.partyName
+                      })}
+                      className="btn btn-secondary btn-sm"
+                      style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--accent-primary)' }}
+                      title="Peek Party Ledger & Balance"
+                    >
+                      <Eye size={11} /> Ledger Peek
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={activeVoucher.partyName}
@@ -763,6 +799,14 @@ export default function UniversalVoucherModifier({
 
         </div>
       )}
+
+      {/* ── LIVE PARTY LEDGER PEEK MODAL ── */}
+      <PartyLedgerPeekModal
+        isOpen={peekParty.isOpen}
+        partyCode={peekParty.code}
+        partyName={peekParty.name}
+        onClose={() => setPeekParty({ isOpen: false, code: null, name: null })}
+      />
 
     </div>
   );

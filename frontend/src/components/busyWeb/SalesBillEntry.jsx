@@ -2,9 +2,13 @@ import React, { useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { 
   FileText, Plus, Trash2, CheckCircle2, User, Phone, 
-  Calendar, Check, ChevronDown, Package, DollarSign, Tag, Eye
+  Calendar, Check, ChevronDown, Package, DollarSign, Tag, Eye,
+  UserPlus, Printer, Send
 } from 'lucide-react';
 import PartyLedgerPeekModal from './PartyLedgerPeekModal';
+import QuickAddPartyModal from './QuickAddPartyModal';
+import QuickAddItemModal from './QuickAddItemModal';
+import InvoiceSlipModal from './InvoiceSlipModal';
 
 export default function SalesBillEntry({ 
   accounts = [], 
@@ -15,6 +19,10 @@ export default function SalesBillEntry({
 }) {
   const [selectedParty, setSelectedParty] = useState(null);
   const [showPartyLedgerModal, setShowPartyLedgerModal] = useState(false);
+  const [showAddPartyModal, setShowAddPartyModal] = useState(false);
+  const [showAddItemModal, setShowAddItemModal] = useState(false);
+  const [showSlipModal, setShowSlipModal] = useState(false);
+  const [lastCreatedBillData, setLastCreatedBillData] = useState(null);
   const [partySearch, setPartySearch] = useState('');
   const [showPartyDropdown, setShowPartyDropdown] = useState(false);
 
@@ -32,6 +40,11 @@ export default function SalesBillEntry({
   const [discountAmt, setDiscountAmt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [successBill, setSuccessBill] = useState(null);
+
+  // Payment Mode & Tender Split State
+  const [paymentMode, setPaymentMode] = useState('CREDIT'); // 'CREDIT' | 'CASH' | 'UPI' | 'SPLIT'
+  const [cashTendered, setCashTendered] = useState('');
+  const [upiTendered, setUpiTendered] = useState('');
 
   // ── ACTIVE PRICE LIST STATE ──
   const [activePriceList, setActivePriceList] = useState('STANDARD');
@@ -203,6 +216,28 @@ export default function SalesBillEntry({
     return Math.max(0, subtotal - disc);
   }, [subtotal, discountAmt]);
 
+  useEffect(() => {
+    if (paymentMode === 'SPLIT') {
+      const c = parseFloat(cashTendered) || 0;
+      if (c > 0 && c <= totalAmount) {
+        setUpiTendered((totalAmount - c).toFixed(2));
+      } else {
+        const half = Math.round((totalAmount / 2) * 100) / 100;
+        setCashTendered(half.toString());
+        setUpiTendered((totalAmount - half).toFixed(2));
+      }
+    } else if (paymentMode === 'CASH') {
+      setCashTendered(totalAmount.toFixed(2));
+      setUpiTendered('0');
+    } else if (paymentMode === 'UPI') {
+      setCashTendered('0');
+      setUpiTendered(totalAmount.toFixed(2));
+    } else {
+      setCashTendered('0');
+      setUpiTendered('0');
+    }
+  }, [paymentMode, totalAmount]);
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
 
@@ -245,6 +280,9 @@ export default function SalesBillEntry({
         discountAmt: parseFloat(discountAmt) || 0,
         narration: narration.trim(),
         sendWhatsApp,
+        paymentMode,
+        cashAmt: paymentMode === 'CASH' ? totalAmount : (paymentMode === 'SPLIT' ? parseFloat(cashTendered) || 0 : 0),
+        bankAmt: paymentMode === 'UPI' ? totalAmount : (paymentMode === 'SPLIT' ? parseFloat(upiTendered) || 0 : 0),
         companyId: selectedCompany?.id,
         companyCode: compCode
       };
@@ -263,21 +301,33 @@ export default function SalesBillEntry({
       const data = await res.json();
       if (data && data.success) {
         toast.success(`Sales Bill #${data.vchNo} created successfully in BUSY!`, { id: toastId });
-        setSuccessBill({
+        const billSummary = {
           vchNo: data.vchNo,
           totalAmt: data.totalAmt,
           partyName: payload.partyName,
           mobileNo: payload.mobileNo,
+          address: payload.address,
           whatsAppSent: data.whatsAppSent,
-          itemCount: validLines.length
-        });
+          itemCount: validLines.length,
+          items: payload.items,
+          discountAmt: payload.discountAmt,
+          paymentMode: payload.paymentMode,
+          cashAmt: payload.cashAmt,
+          bankAmt: payload.bankAmt,
+          date: billDate
+        };
+        setSuccessBill(billSummary);
+        setLastCreatedBillData(billSummary);
         setSelectedParty(null);
         setPartySearch('');
         setMobileNo('');
         setAddress('');
         setNarration('');
-        setBillLines([{ id: Date.now(), itemCode: '', name: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
+        setBillLines([{ id: Date.now(), itemCode: '', name: '', batchNo: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
         setDiscountAmt(0);
+        setPaymentMode('CREDIT');
+        setCashTendered('');
+        setUpiTendered('');
         if (onBillCreated) onBillCreated();
       } else {
         toast.error(data?.error || 'Failed to create sales bill', { id: toastId });
@@ -319,13 +369,23 @@ export default function SalesBillEntry({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSuccessBill(null)}
-            className="btn btn-secondary btn-sm"
-          >
-            Create Another Bill
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={() => setShowSlipModal(true)}
+              className="btn btn-primary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <Printer size={14} /> View &amp; Print Invoice
+            </button>
+            <button
+              type="button"
+              onClick={() => setSuccessBill(null)}
+              className="btn btn-secondary btn-sm"
+            >
+              Create Another Bill
+            </button>
+          </div>
         </div>
       )}
 
@@ -395,10 +455,10 @@ export default function SalesBillEntry({
                     <label style={{ margin: 0, fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                       Customer / Buyer Name *
                     </label>
-                    {selectedParty?.masterCode && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                       <button
                         type="button"
-                        onClick={() => setShowPartyLedgerModal(true)}
+                        onClick={() => setShowAddPartyModal(true)}
                         className="btn btn-secondary btn-sm"
                         style={{
                           fontSize: '0.7rem',
@@ -406,13 +466,32 @@ export default function SalesBillEntry({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 3,
-                          color: '#818cf8',
-                          borderColor: 'rgba(99, 102, 241, 0.4)'
+                          color: '#34d399',
+                          borderColor: 'rgba(16, 185, 129, 0.4)'
                         }}
+                        title="Add a new customer master directly into Busy BDS"
                       >
-                        <Eye size={11} /> Peek Ledger
+                        <UserPlus size={11} /> + New Party
                       </button>
-                    )}
+                      {selectedParty?.masterCode && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPartyLedgerModal(true)}
+                          className="btn btn-secondary btn-sm"
+                          style={{
+                            fontSize: '0.7rem',
+                            padding: '0.15rem 0.45rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            color: '#818cf8',
+                            borderColor: 'rgba(99, 102, 241, 0.4)'
+                          }}
+                        >
+                          <Eye size={11} /> Peek Ledger
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div style={{ position: 'relative' }}>
                     <input
@@ -521,13 +600,24 @@ export default function SalesBillEntry({
                 <Package size={16} color="var(--accent-success)" /> 2. Invoice Line Items ({billLines.length})
               </h4>
 
-              <button
-                type="button"
-                onClick={handleAddLine}
-                className="btn btn-secondary btn-sm"
-              >
-                <Plus size={13} style={{ marginRight: 4 }} /> Add Line
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAddItemModal(true)}
+                  className="btn btn-secondary btn-sm"
+                  style={{ fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: 4, color: '#2dd4bf', borderColor: 'rgba(20, 184, 166, 0.4)' }}
+                  title="Create new item master directly in Busy BDS"
+                >
+                  <Plus size={12} /> + Master Item
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddLine}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Plus size={13} style={{ marginRight: 4 }} /> Add Line
+                </button>
+              </div>
             </div>
 
             <div className="content-card-body no-pad" style={{ overflowX: 'auto' }}>
@@ -846,6 +936,112 @@ export default function SalesBillEntry({
                 </div>
               </div>
 
+              {/* Payment Settlement & Split Tender */}
+              <div style={{
+                background: 'var(--glass-bg-subtle, rgba(255,255,255,0.03))',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.85rem',
+                border: 'var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ margin: 0, fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Payment Mode
+                  </label>
+                  <span className="badge badge-info" style={{ fontSize: '0.68rem' }}>
+                    {paymentMode === 'CREDIT' ? 'Ledger Debit' : (paymentMode === 'SPLIT' ? 'Dual Split Tender' : 'Direct Settlement')}
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+                  {[
+                    { id: 'CREDIT', label: 'Credit', icon: '📋' },
+                    { id: 'CASH', label: 'Cash', icon: '💵' },
+                    { id: 'UPI', label: 'UPI / QR', icon: '📱' },
+                    { id: 'SPLIT', label: 'Split', icon: '⚡' }
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setPaymentMode(m.id)}
+                      className={`btn btn-sm ${paymentMode === m.id ? 'btn-primary' : 'btn-ghost'}`}
+                      style={{
+                        padding: '0.35rem 0.2rem',
+                        fontSize: '0.74rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '0.15rem'
+                      }}
+                    >
+                      <span style={{ fontSize: '0.85rem' }}>{m.icon}</span>
+                      <span>{m.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Split Tender Inputs */}
+                {paymentMode === 'SPLIT' && (
+                  <div style={{
+                    marginTop: '0.25rem',
+                    padding: '0.65rem',
+                    background: 'rgba(0,0,0,0.25)',
+                    borderRadius: 'var(--radius-sm)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.5rem',
+                    border: '1px solid rgba(255,255,255,0.06)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>💵 Cash (₹):</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={cashTendered}
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value) || 0;
+                          setCashTendered(e.target.value);
+                          setUpiTendered(Math.max(0, totalAmount - val).toFixed(2));
+                        }}
+                        style={{ width: '100px', textAlign: 'right', padding: '0.25rem 0.45rem', fontSize: '0.82rem' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>📱 UPI / QR (₹):</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={upiTendered}
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value) || 0;
+                          setUpiTendered(e.target.value);
+                          setCashTendered(Math.max(0, totalAmount - val).toFixed(2));
+                        }}
+                        style={{ width: '100px', textAlign: 'right', padding: '0.25rem 0.45rem', fontSize: '0.82rem' }}
+                      />
+                    </div>
+
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '0.72rem',
+                      color: ((parseFloat(cashTendered) || 0) + (parseFloat(upiTendered) || 0)) === totalAmount ? 'var(--accent-success)' : 'var(--accent-warning)',
+                      fontWeight: 600,
+                      paddingTop: '0.25rem',
+                      borderTop: '1px solid rgba(255,255,255,0.06)'
+                    }}>
+                      <span>Tender: ₹{((parseFloat(cashTendered) || 0) + (parseFloat(upiTendered) || 0)).toFixed(2)}</span>
+                      <span>{Math.abs(((parseFloat(cashTendered) || 0) + (parseFloat(upiTendered) || 0)) - totalAmount) < 0.01 ? '✓ Balanced' : '⚠️ Difference'}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* WhatsApp Invoice Toggle */}
               <label style={{
                 display: 'flex',
@@ -904,6 +1100,48 @@ export default function SalesBillEntry({
           onClose={() => setShowPartyLedgerModal(false)}
         />
       )}
+
+      {/* ── QUICK ADD PARTY MODAL ── */}
+      <QuickAddPartyModal
+        isOpen={showAddPartyModal}
+        onClose={() => setShowAddPartyModal(false)}
+        defaultGroup="Sundry Debtors"
+        selectedCompany={selectedCompany}
+        onPartyCreated={(newParty) => {
+          handleSelectParty(newParty);
+        }}
+      />
+
+      {/* ── QUICK ADD ITEM MODAL ── */}
+      <QuickAddItemModal
+        isOpen={showAddItemModal}
+        onClose={() => setShowAddItemModal(false)}
+        selectedCompany={selectedCompany}
+        onItemCreated={(newItem) => {
+          setBillLines(prev => [
+            ...prev,
+            {
+              id: Date.now() + Math.random(),
+              itemCode: newItem.itemCode,
+              name: newItem.name,
+              batchNo: newItem.batches?.[0]?.batchNumber || '',
+              qty: 1,
+              price: newItem.salePrice || 0,
+              mrp: newItem.mrp || newItem.salePrice || 0,
+              unit: newItem.unit || 'PCS',
+              hsnCode: newItem.hsnCode || ''
+            }
+          ]);
+        }}
+      />
+
+      {/* ── TAX INVOICE PRINT & WHATSAPP MODAL ── */}
+      <InvoiceSlipModal
+        isOpen={showSlipModal}
+        onClose={() => setShowSlipModal(false)}
+        billData={lastCreatedBillData}
+        selectedCompany={selectedCompany}
+      />
 
     </div>
   );

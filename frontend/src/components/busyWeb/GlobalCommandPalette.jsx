@@ -14,7 +14,9 @@ export default function GlobalCommandPalette({
   onOpenModifyParty,
   onOpenModifyItem,
   onOpenModifyVoucher,
-  onOpenLedgerPeek
+  onOpenLedgerPeek,
+  onOpenQuickAddParty,
+  onOpenQuickAddItem
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState({ parties: [], items: [], vouchers: [] });
@@ -23,8 +25,10 @@ export default function GlobalCommandPalette({
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
-  // Quick Action Navigation Workspaces
+  // Quick Action Navigation Workspaces & Direct Master Actions
   const NAVIGATION_ACTIONS = [
+    { id: 'QUICK_ADD_PARTY', label: 'Create New Party Master (Sundry Debtor / Creditor)', category: 'Quick Create', icon: <UserPlus size={14} color="#ec4899" />, shortcut: '+ Party' },
+    { id: 'QUICK_ADD_ITEM', label: 'Create New Item Master (Inventory Master)', category: 'Quick Create', icon: <Plus size={14} color="#14b8a6" />, shortcut: '+ Item' },
     { id: 'POS', label: 'Quick POS Counter', category: 'Billing', icon: <Zap size={14} color="#f59e0b" />, shortcut: 'POS' },
     { id: 'SALES_BILL', label: 'Sales Bill (Invoice)', category: 'Billing', icon: <FileText size={14} color="#6366f1" />, shortcut: 'Sales' },
     { id: 'SALES_RETURN', label: 'Sales Return & Credit Note', category: 'Billing', icon: <RotateCcw size={14} color="#ec4899" />, shortcut: 'Return' },
@@ -142,7 +146,13 @@ export default function GlobalCommandPalette({
     onClose();
 
     if (item.type === 'NAV') {
-      if (onSelectTab) onSelectTab(item.data.id);
+      if (item.data.id === 'QUICK_ADD_PARTY') {
+        if (onOpenQuickAddParty) onOpenQuickAddParty();
+      } else if (item.data.id === 'QUICK_ADD_ITEM') {
+        if (onOpenQuickAddItem) onOpenQuickAddItem();
+      } else if (onSelectTab) {
+        onSelectTab(item.data.id);
+      }
     } else if (item.type === 'PARTY') {
       if (onOpenModifyParty) onOpenModifyParty(item.data.masterCode || item.data.id);
     } else if (item.type === 'ITEM') {
@@ -234,6 +244,70 @@ export default function GlobalCommandPalette({
               ESC
             </kbd>
           )}
+        </div>
+
+        {/* Quick Action Shortcuts Bar */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+          padding: '0.5rem 1.25rem',
+          background: 'rgba(15, 23, 42, 0.6)',
+          borderBottom: '1px solid var(--border-subtle, #334155)',
+          overflowX: 'auto',
+          scrollbarWidth: 'none'
+        }}>
+          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-tertiary)', marginRight: '0.25rem', textTransform: 'uppercase' }}>
+            Quick:
+          </span>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onOpenQuickAddParty) onOpenQuickAddParty(); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#ec4899', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(236,72,153,0.3)', borderRadius: 20 }}
+          >
+            <UserPlus size={12} /> + New Party
+          </button>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onOpenQuickAddItem) onOpenQuickAddItem(); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#14b8a6', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(20,184,166,0.3)', borderRadius: 20 }}
+          >
+            <Plus size={12} /> + New Item
+          </button>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onSelectTab) onSelectTab('POS'); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#f59e0b', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(245,158,11,0.25)', borderRadius: 20 }}
+          >
+            <Zap size={12} /> POS Counter
+          </button>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onSelectTab) onSelectTab('SALES_BILL'); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#6366f1', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(99,102,241,0.25)', borderRadius: 20 }}
+          >
+            <FileText size={12} /> Sales Bill
+          </button>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onSelectTab) onSelectTab('PURCHASE_BILL'); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#3b82f6', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(59,130,246,0.25)', borderRadius: 20 }}
+          >
+            <Truck size={12} /> Purchase Inward
+          </button>
+          <button
+            type="button"
+            onClick={() => { onClose(); if (onSelectTab) onSelectTab('PAYMENT'); }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', color: '#eab308', display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid rgba(234,179,8,0.25)', borderRadius: 20 }}
+          >
+            <Wallet size={12} /> Payment
+          </button>
         </div>
 
         {/* Results List */}

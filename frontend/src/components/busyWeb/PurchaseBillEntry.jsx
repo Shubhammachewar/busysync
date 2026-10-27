@@ -3,8 +3,10 @@ import toast from 'react-hot-toast';
 import { 
   FileText, Plus, Trash2, CheckCircle2, User, Phone, 
   Calendar, Check, ChevronDown, Package, DollarSign,
-  Truck, Hash, ShieldCheck, FileCode, RotateCcw
+  Truck, Hash, ShieldCheck, FileCode, RotateCcw, UserPlus, Eye
 } from 'lucide-react';
+import QuickAddPartyModal from './QuickAddPartyModal';
+import QuickAddItemModal from './QuickAddItemModal';
 
 export default function PurchaseBillEntry({ 
   accounts = [], 
@@ -14,6 +16,8 @@ export default function PurchaseBillEntry({
   onPreviewXml 
 }) {
   const [selectedParty, setSelectedParty] = useState(null);
+  const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
+  const [showAddItemModal, setShowAddItemModal] = useState(false);
   const [partySearch, setPartySearch] = useState('');
   const [showPartyDropdown, setShowPartyDropdown] = useState(false);
 
@@ -341,9 +345,28 @@ export default function PurchaseBillEntry({
           
           {/* Supplier Picker */}
           <div style={{ position: 'relative' }}>
-            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-              Supplier / Vendor *
-            </label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+              <label style={{ margin: 0, fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                Supplier / Vendor *
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowAddSupplierModal(true)}
+                className="btn btn-secondary btn-sm"
+                style={{
+                  fontSize: '0.7rem',
+                  padding: '0.15rem 0.45rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  color: '#ec4899',
+                  borderColor: 'rgba(236, 72, 153, 0.4)'
+                }}
+                title="Create a new vendor master in Busy BDS"
+              >
+                <UserPlus size={11} /> + New Supplier
+              </button>
+            </div>
             <div style={{ position: 'relative' }}>
               <input
                 type="text"
@@ -472,14 +495,25 @@ export default function PurchaseBillEntry({
             <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               Inward Material &amp; Items ({billLines.length})
             </h4>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleAddLine}
-            >
-              <Plus size={14} style={{ marginRight: 4 }} />
-              Add Item Row
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                type="button"
+                onClick={() => setShowAddItemModal(true)}
+                className="btn btn-secondary btn-sm"
+                style={{ fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: 4, color: '#2dd4bf', borderColor: 'rgba(20, 184, 166, 0.4)' }}
+                title="Create new item master directly in Busy BDS"
+              >
+                <Plus size={12} /> + Master Item
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleAddLine}
+              >
+                <Plus size={14} style={{ marginRight: 4 }} />
+                Add Item Row
+              </button>
+            </div>
           </div>
 
           <div style={{ overflowX: 'auto', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
@@ -711,6 +745,50 @@ export default function PurchaseBillEntry({
         </div>
 
       </div>
+
+      {/* ── QUICK ADD SUPPLIER / VENDOR MODAL ── */}
+      <QuickAddPartyModal
+        isOpen={showAddSupplierModal}
+        onClose={() => setShowAddSupplierModal(false)}
+        defaultGroup="Sundry Creditors"
+        selectedCompany={selectedCompany}
+        onPartyCreated={(newParty) => {
+          setSelectedParty(newParty);
+          setPartySearch(newParty.name);
+          if (newParty.mobileNo) setMobileNo(newParty.mobileNo);
+          setShowAddSupplierModal(false);
+        }}
+      />
+
+      {/* ── QUICK ADD ITEM MASTER MODAL ── */}
+      <QuickAddItemModal
+        isOpen={showAddItemModal}
+        onClose={() => setShowAddItemModal(false)}
+        selectedCompany={selectedCompany}
+        onItemCreated={(newItem) => {
+          setBillLines(prev => {
+            const emptyIdx = prev.findIndex(l => !l.itemCode);
+            const newRow = {
+              id: Date.now(),
+              itemCode: newItem.itemCode || newItem.code || '',
+              name: newItem.name || '',
+              batchNo: newItem.batchNo || '',
+              qty: 1,
+              price: parseFloat(newItem.purchasePrice) || 0,
+              mrp: parseFloat(newItem.mrp) || 0,
+              unit: newItem.mainUnit || 'PCS',
+              hsnCode: newItem.hsnCode || ''
+            };
+            if (emptyIdx >= 0) {
+              const copy = [...prev];
+              copy[emptyIdx] = { ...copy[emptyIdx], ...newRow, id: copy[emptyIdx].id };
+              return copy;
+            }
+            return [...prev, newRow];
+          });
+          setShowAddItemModal(false);
+        }}
+      />
 
     </div>
   );

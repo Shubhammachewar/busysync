@@ -681,7 +681,11 @@ class BusyWriterService {
     vchNo,
     narration = '',
     saleTypeCode,
-    saleTypeName
+    saleTypeName,
+    paymentMode = 'CREDIT',
+    cashAmt = 0,
+    bankAmt = 0,
+    bankAccountCode = null
   }) {
     if (!items || items.length === 0) {
       throw new Error('At least one item is required to create a sales voucher in BUSY.');
@@ -767,6 +771,26 @@ class BusyWriterService {
       ).catch(() => []);
       if (stRows && stRows.length > 0 && stRows[0].Code) {
         finalSaleTypeCode = stRows[0].Code;
+      }
+    }
+
+    // 5.6 Resolve Bank/UPI Account for non-cash/split payment
+    let bankAccCode = null;
+    if (paymentMode === 'UPI' || paymentMode === 'BANK' || paymentMode === 'SPLIT') {
+      if (bankAccountCode && !isNaN(parseInt(bankAccountCode, 10)) && parseInt(bankAccountCode, 10) > 0) {
+        bankAccCode = parseInt(bankAccountCode, 10);
+      } else {
+        const bankRows = await this.reader.queryMdb(
+          bdsPath,
+          "SELECT TOP 1 Code FROM Master1 WHERE MasterType = 2 AND (ParentGrp = 128 OR Name LIKE '%Bank%' OR Name LIKE '%HDFC%' OR Name LIKE '%SBI%' OR Name LIKE '%ICICI%') ORDER BY Code ASC",
+          this.password,
+          true
+        ).catch(() => []);
+        if (bankRows && bankRows.length > 0 && bankRows[0].Code) {
+          bankAccCode = bankRows[0].Code;
+        } else {
+          bankAccCode = 1;
+        }
       }
     }
 
@@ -911,33 +935,90 @@ class BusyWriterService {
       }
     }
 
-    // Insert Tran2 Account Debit Line (RecType = 1, Party / Cash)
-    const insertDebitTran2 = `
-      INSERT INTO Tran2 (
-        [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
-        [Value1], [ShortNar],
-        [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
-      ) VALUES (
-        1, ${nextVchCode}, ${partyMasterCode}, 0, 1, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
-        -${finalTotalAmt}, '',
-        #1899-12-30#, '', '', '', '', ''
-      )
-    `;
-    batchSqls.push(insertDebitTran2);
+    // 9. Account Postings (RecType = 1)
+    let acctSrNo = 1;
+    if (paymentMode === 'SPLIT' && (parseFloat(cashAmt) > 0 || parseFloat(bankAmt) > 0)) {
+      const cVal = parseFloat(cashAmt) || 0;
+      const bVal = parseFloat(bankAmt) || 0;
+
+      if (cVal > 0) {
+        batchSqls.push(`
+          INSERT INTO Tran2 (
+            [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+            [Value1], [ShortNar],
+            [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+          ) VALUES (
+            1, ${nextVchCode}, 1, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+            -${cVal}, 'Cash Payment',
+            #1899-12-30#, '', '', '', '', ''
+          )
+        `);
+      }
+
+      if (bVal > 0) {
+        batchSqls.push(`
+          INSERT INTO Tran2 (
+            [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+            [Value1], [ShortNar],
+            [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+          ) VALUES (
+            1, ${nextVchCode}, ${bankAccCode || 1}, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+            -${bVal}, 'UPI/Bank Payment',
+            #1899-12-30#, '', '', '', '', ''
+          )
+        `);
+      }
+    } else if (paymentMode === 'CASH') {
+      batchSqls.push(`
+        INSERT INTO Tran2 (
+          [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+          [Value1], [ShortNar],
+          [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+        ) VALUES (
+          1, ${nextVchCode}, 1, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+          -${finalTotalAmt}, 'Cash Sale',
+          #1899-12-30#, '', '', '', '', ''
+        )
+      `);
+    } else if (paymentMode === 'UPI' || paymentMode === 'BANK') {
+      batchSqls.push(`
+        INSERT INTO Tran2 (
+          [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+          [Value1], [ShortNar],
+          [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+        ) VALUES (
+          1, ${nextVchCode}, ${bankAccCode || 1}, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+          -${finalTotalAmt}, 'UPI / Online Sale',
+          #1899-12-30#, '', '', '', '', ''
+        )
+      `);
+    } else {
+      // Default: Credit to Party Master
+      batchSqls.push(`
+        INSERT INTO Tran2 (
+          [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+          [Value1], [ShortNar],
+          [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+        ) VALUES (
+          1, ${nextVchCode}, ${partyMasterCode}, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+          -${finalTotalAmt}, '',
+          #1899-12-30#, '', '', '', '', ''
+        )
+      `);
+    }
 
     // Insert Tran2 Account Credit Line (RecType = 1, Sales Account)
-    const insertCreditTran2 = `
+    batchSqls.push(`
       INSERT INTO Tran2 (
         [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
         [Value1], [ShortNar],
         [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
       ) VALUES (
-        1, ${nextVchCode}, ${salesAccCode}, 0, 2, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
+        1, ${nextVchCode}, ${salesAccCode}, 0, ${acctSrNo++}, 9, ${dStr}, '${cleanVchNo}', ${seriesCode},
         ${finalTotalAmt}, '',
         #1899-12-30#, '', '', '', '', ''
       )
-    `;
-    batchSqls.push(insertCreditTran2);
+    `);
 
     // Execute all voucher inserts and updates in a single connection and single atomic transaction
     await this.reader.executeBatchAdodb(bdsPath, batchSqls, this.password, true);

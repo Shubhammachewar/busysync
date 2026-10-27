@@ -985,6 +985,7 @@ router.get('/account/:code/ledger-peek', async (req, res) => {
     const ledgerDashboardService = require('../services/ledgerDashboardService');
     const ledger = await ledgerDashboardService.fetchPartyLedgerData({
       accountCode: code,
+      partyName: req.query.partyName || (isNaN(code) ? code : undefined),
       financialYearId: resolved.financialYearId
     });
 
@@ -2052,7 +2053,11 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
       narration = '',
       saleTypeCode,
       saleTypeName,
-      sendWhatsApp = false
+      sendWhatsApp = false,
+      paymentMode = 'CREDIT',
+      cashAmt = 0,
+      bankAmt = 0,
+      bankAccountCode = null
     } = req.body;
 
     if (!partyName || !partyName.trim()) {
@@ -2103,7 +2108,11 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
         vchNo: invNo,
         narration,
         saleTypeCode,
-        saleTypeName
+        saleTypeName,
+        paymentMode,
+        cashAmt,
+        bankAmt,
+        bankAccountCode
       });
       if (bdsResult && bdsResult.vchNo) {
         finalVchNo = bdsResult.vchNo;
@@ -3080,7 +3089,11 @@ router.post('/voucher/sales-return', requireAuth, async (req, res) => {
       narration = '',
       saleTypeCode,
       saleTypeName,
-      sendWhatsApp = false
+      sendWhatsApp = false,
+      paymentMode = 'CREDIT',
+      cashAmt = 0,
+      bankAmt = 0,
+      bankAccountCode = null
     } = req.body;
 
     if (!partyName || !partyName.trim()) {
