@@ -106,7 +106,14 @@ class StoreService {
       allowWhatsAppCheckout: true,
       allowDirectWebCheckout: true,
       autoCreateBusySalesOrder: false,
-      autoAlertStoreOwnerWhatsApp: true
+      autoAlertStoreOwnerWhatsApp: true,
+      passbookDisplay: {
+        showItemCode: true,
+        stockDisplay: 'EXACT',
+        priceDisplay: 'FULL',
+        showPackingSize: true,
+        layout: 'GRID'
+      }
     };
 
     const stored = allSettings[code] || {};
@@ -299,7 +306,14 @@ class StoreService {
         minOrderAmount: settings.minOrderAmount,
         deliveryFee: settings.deliveryFee,
         freeDeliveryAbove: settings.freeDeliveryAbove,
-        deliveryAreas: settings.deliveryAreas
+        deliveryAreas: settings.deliveryAreas,
+        passbookDisplay: settings.passbookDisplay || {
+          showItemCode: true,
+          stockDisplay: 'EXACT',
+          priceDisplay: 'FULL',
+          showPackingSize: true,
+          layout: 'GRID'
+        }
       },
       categories: [{ name: 'ALL', count: catalogItems.length }, ...groups],
       itemsCount: catalogItems.length,

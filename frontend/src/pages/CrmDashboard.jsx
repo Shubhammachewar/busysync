@@ -4021,6 +4021,91 @@ _Sent automatically via BusySync._`;
                           </div>
                         </div>
 
+                        {/* Passbook Mini-Store & Digital Catalog Defaults */}
+                        <div style={{
+                          background: 'var(--bg-tertiary)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 'var(--radius-md)',
+                          padding: '0.85rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.65rem'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <SlidersHorizontal size={15} style={{ color: 'var(--accent-primary)' }} />
+                            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                              Passbook Mini-Store &amp; Catalog Display Settings
+                            </span>
+                          </div>
+                          <p style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', margin: 0 }}>
+                            Configure default visibility of Item Code, Stock, Price and Packing Size for customers in their mobile passbook.
+                          </p>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginTop: '0.2rem' }}>
+                            {/* 1. Item Code */}
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                                Item Code (#CODE):
+                              </label>
+                              <select
+                                value={busyReformatConfig.passbookShowItemCode !== false ? 'SHOW' : 'HIDE'}
+                                onChange={(e) => handleToggleBusyReformat({ passbookShowItemCode: e.target.value === 'SHOW' })}
+                                style={{ width: '100%', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.35rem 0.5rem', color: 'var(--text-primary)', fontSize: '0.78rem' }}
+                              >
+                                <option value="SHOW">Show Item Code (#CODE)</option>
+                                <option value="HIDE">Hide Item Code</option>
+                              </select>
+                            </div>
+
+                            {/* 2. Stock Display */}
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                                Stock Display:
+                              </label>
+                              <select
+                                value={busyReformatConfig.passbookStockDisplay || 'EXACT'}
+                                onChange={(e) => handleToggleBusyReformat({ passbookStockDisplay: e.target.value })}
+                                style={{ width: '100%', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.35rem 0.5rem', color: 'var(--text-primary)', fontSize: '0.78rem' }}
+                              >
+                                <option value="EXACT">Exact Quantity (e.g. Stock: 45)</option>
+                                <option value="BADGE_ONLY">In-Stock Badge Only</option>
+                                <option value="HIDDEN">Hide Stock</option>
+                              </select>
+                            </div>
+
+                            {/* 3. Price Display */}
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                                Price Display:
+                              </label>
+                              <select
+                                value={busyReformatConfig.passbookPriceDisplay || 'FULL'}
+                                onChange={(e) => handleToggleBusyReformat({ passbookPriceDisplay: e.target.value })}
+                                style={{ width: '100%', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.35rem 0.5rem', color: 'var(--text-primary)', fontSize: '0.78rem' }}
+                              >
+                                <option value="FULL">Full Price (Sale + MRP + Discount %)</option>
+                                <option value="SALE_ONLY">Sale Price Only</option>
+                                <option value="ON_REQUEST">Contact for Price (On Request)</option>
+                              </select>
+                            </div>
+
+                            {/* 4. Packing Size */}
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                                Packing Size / Unit:
+                              </label>
+                              <select
+                                value={busyReformatConfig.passbookShowPackingSize !== false ? 'SHOW' : 'HIDE'}
+                                onChange={(e) => handleToggleBusyReformat({ passbookShowPackingSize: e.target.value === 'SHOW' })}
+                                style={{ width: '100%', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '0.35rem 0.5rem', color: 'var(--text-primary)', fontSize: '0.78rem' }}
+                              >
+                                <option value="SHOW">Show Packing Size (e.g. 50 kg)</option>
+                                <option value="HIDE">Hide Packing Size</option>
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+
                         {/* Save Button */}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '0.4rem' }}>
                           <button
