@@ -144,9 +144,11 @@ const CATEGORIES = [
 ];
 
 const Login = () => {
-  const { login, companies, selectedCompany, changeCompany } = useAuth();
+  const { login, authenticate, completeLogin, companies, selectedCompany, changeCompany } = useAuth();
   const { theme, toggleTheme } = useTheme();
   
+  const [step, setStep] = useState('CREDENTIALS'); // 'CREDENTIALS' | 'SELECT_COMPANY'
+  const [pendingAuth, setPendingAuth] = useState(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [companyId, setCompanyId] = useState(selectedCompany?.id || (companies[0]?.id || ''));
@@ -159,16 +161,29 @@ const Login = () => {
 
   // Filter companies to prioritize those with data, or show all discovered companies
   const availableCompanies = useMemo(() => {
-    if (!companies || companies.length === 0) return [];
-    const withData = companies.filter(c => (c.totalVouchers || 0) > 0 || (c.financialYears && c.financialYears.some(fy => (fy.voucherCount || 0) > 0)) || c.companyCode?.startsWith('PFA_') || (c.financialYears && c.financialYears.length > 0));
-    const list = withData.length > 0 ? withData : companies;
+    const listSource = (pendingAuth?.companies && pendingAuth.companies.length > 0)
+      ? pendingAuth.companies
+      : (companies || []);
+    if (!listSource || listSource.length === 0) return [];
+    
+    // Enrich with detailed FYs and voucher counts if available from context companies
+    const enriched = listSource.map(item => {
+      const match = companies?.find(c => c.id === item.id || c.companyCode === item.companyCode);
+      if (match && (!item.financialYears || item.financialYears.length === 0)) {
+        return { ...item, ...match };
+      }
+      return item;
+    });
+
+    const withData = enriched.filter(c => (c.totalVouchers || 0) > 0 || (c.financialYears && c.financialYears.some(fy => (fy.voucherCount || 0) > 0)) || c.companyCode?.startsWith('PFA_') || (c.financialYears && c.financialYears.length > 0));
+    const list = withData.length > 0 ? withData : enriched;
     return [...list].sort((a, b) => (b.totalVouchers || 0) - (a.totalVouchers || 0));
-  }, [companies]);
+  }, [pendingAuth, companies]);
 
   // Keep companyId in sync if companies load
   useEffect(() => {
     if (availableCompanies.length > 0) {
-      const current = availableCompanies.find(c => c.id === companyId);
+      const current = availableCompanies.find(c => c.id === companyId || c.companyCode === companyId);
       const isWeak = current && !current.companyCode?.startsWith('PFA_') && (current.totalVouchers || 0) < 50;
       const hasStrong = (availableCompanies[0]?.totalVouchers || 0) > 1000;
       if (!companyId || !current || (isWeak && hasStrong && !sessionStorage.getItem('selectedCompanyId') && !localStorage.getItem('selectedCompanyId'))) {
@@ -184,7 +199,8 @@ const Login = () => {
     return USP_LIST.filter(item => item.category === activeCategory);
   }, [activeCategory]);
 
-  const handleSubmit = async (e) => {
+  // Step 1: Verify username and password
+  const handleCredentialsSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -195,15 +211,23 @@ const Login = () => {
 
     setLoading(true);
     try {
-      const selectedComp = availableCompanies.find(c => c.id === companyId) || availableCompanies[0];
-      if (selectedComp) {
-        await changeCompany(selectedComp);
-      }
-
-      const res = await login(username, password, selectedComp?.id || companyId);
+      const res = await authenticate(username.trim(), password);
       if (!res.success) {
         setError(res.error || 'Authentication failed. Please check your credentials.');
+        setLoading(false);
+        return;
       }
+
+      setPendingAuth(res);
+
+      const comps = res.companies || companies || [];
+      const defaultComp = res.company || comps[0];
+      if (defaultComp) {
+        setCompanyId(defaultComp.id || defaultComp.companyCode);
+      }
+
+      // Transition to Target Company Workspace selection screen
+      setStep('SELECT_COMPANY');
     } catch {
       setError('Connection error. Please check backend server.');
     } finally {
@@ -211,17 +235,47 @@ const Login = () => {
     }
   };
 
+  // Step 2: Choose target company and launch workspace
+  const handleWorkspaceSubmit = async (e) => {
+    if (e) e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const chosenComp = availableCompanies.find(c => c.id === companyId || c.companyCode === companyId) || availableCompanies[0] || pendingAuth?.company;
+      if (chosenComp) {
+        await changeCompany(chosenComp);
+      }
+      await completeLogin(pendingAuth, chosenComp);
+    } catch (err) {
+      setError('Failed to launch workspace: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBackToCredentials = () => {
+    setStep('CREDENTIALS');
+    setPendingAuth(null);
+    setPassword('');
+    setError('');
+  };
+
   const handleLaunchDemoTour = async () => {
     setError('');
     setLoading(true);
     try {
       localStorage.setItem('busysync_demo_mode', 'true');
-      const selectedComp = availableCompanies.find(c => c.id === companyId) || availableCompanies[0];
-      if (selectedComp) {
-        await changeCompany(selectedComp);
-      }
-      const res = await login('demo', 'demo', selectedComp?.id || companyId);
-      if (!res.success) {
+      const res = await authenticate('demo', 'demo');
+      if (res.success) {
+        setPendingAuth(res);
+        const comps = res.companies || companies || [];
+        const defaultComp = res.company || comps[0];
+        if (defaultComp) {
+          setCompanyId(defaultComp.id || defaultComp.companyCode);
+        }
+        setStep('SELECT_COMPANY');
+      } else {
         // Direct fallback to demo-login endpoint
         const directRes = await fetch('/api/auth/demo-login', { method: 'POST' });
         const dData = await directRes.json();
@@ -424,209 +478,278 @@ const Login = () => {
         {/* Right Column: Clean Corporate Authentication Card */}
         <section className="ent-right-auth">
           <div className="ent-auth-card">
-            {/* Form Header */}
-            <div className="ent-card-header">
-              <div className="ent-card-icon-box">
-                <LogIn size={22} />
-              </div>
-              <div>
-                <h2 className="ent-card-title">Workspace Sign In</h2>
-                <p className="ent-card-subtitle">Authenticate into your local accounting workspace</p>
-              </div>
-            </div>
-
-            {/* Error Notification */}
-            {error && (
-              <div className="ent-error-box" role="alert">
-                <AlertCircle size={16} className="ent-error-icon" />
-                <span className="ent-error-text">{error}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="ent-form-body">
-              {/* Target Company Selector Corporate Panel */}
-              <div className="ent-company-panel">
-                <div className="ent-company-panel-header">
-                  <label htmlFor="company-select" className="ent-field-label">
-                    Target Company Workspace
-                  </label>
-                  {availableCompanies.length > 0 && (
-                    <span className="ent-company-count-badge">
-                      {availableCompanies.length} Available
-                    </span>
-                  )}
+            {step === 'CREDENTIALS' ? (
+              <>
+                {/* Step 1: Form Header */}
+                <div className="ent-card-header">
+                  <div className="ent-card-icon-box">
+                    <LogIn size={22} />
+                  </div>
+                  <div>
+                    <h2 className="ent-card-title">Workspace Sign In</h2>
+                    <p className="ent-card-subtitle">Authenticate with your enterprise credentials</p>
+                  </div>
                 </div>
 
-                <div className="ent-input-container">
-                  <Building2 className="ent-field-icon" size={17} />
-                  <select
-                    id="company-select"
-                    className="ent-select-field"
-                    value={companyId}
-                    onChange={(e) => setCompanyId(e.target.value)}
-                  >
-                    {availableCompanies.length > 0 ? (
-                      availableCompanies.map((comp) => {
-                        const meta = getSoftwareMeta(comp);
-                        const fys = comp.financialYears && comp.financialYears.length > 0
-                          ? ` (${comp.financialYears.map(formatFyLabel).join(', ')})`
-                          : '';
-                        return (
-                          <option key={comp.id} value={comp.id}>
-                            {comp.name} [{comp.companyCode}] [{meta.letter}]{fys}
-                          </option>
-                        );
-                      })
-                    ) : (
-                      <option value="">Select Company / Loading Workspaces…</option>
-                    )}
-                  </select>
-                </div>
-
-                {/* Selected Company Visual Snapshot Card */}
-                {selectedCompanyData && (
-                  <div className="ent-company-snapshot">
-                    <div className="ent-snapshot-top">
-                      <div className="ent-snapshot-name-wrap">
-                        <SoftwareAvatar company={selectedCompanyData} size={28} />
-                        <div className="ent-snapshot-name-block">
-                          <span className="ent-snapshot-name">{selectedCompanyData.name}</span>
-                          <span className="ent-snapshot-code">{selectedCompanyData.companyCode}</span>
-                        </div>
-                      </div>
-                      <SoftwareBadge company={selectedCompanyData} />
-                    </div>
-
-                    {selectedCompanyData.financialYears && selectedCompanyData.financialYears.length > 0 && (
-                      <div className="ent-snapshot-fys">
-                        <Calendar size={13} className="ent-fy-calendar-icon" />
-                        <span className="ent-fy-label">Financial Years:</span>
-                        <div className="ent-fy-tags-list">
-                          {selectedCompanyData.financialYears.map((fy, i) => (
-                            <span key={fy.id || i} className="ent-fy-chip">
-                              {formatFyLabel(fy)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                {/* Error Notification */}
+                {error && (
+                  <div className="ent-error-box" role="alert">
+                    <AlertCircle size={16} className="ent-error-icon" />
+                    <span className="ent-error-text">{error}</span>
                   </div>
                 )}
-              </div>
 
-              {/* Username Input */}
-              <div className="ent-field-group">
-                <label htmlFor="login-username" className="ent-field-label">
-                  Username
-                </label>
-                <div className="ent-input-container">
-                  <User className="ent-field-icon" size={17} />
-                  <input
-                    id="login-username"
-                    type="text"
-                    className="ent-text-input"
-                    placeholder="e.g. admin"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    autoComplete="username"
-                    required
-                  />
-                </div>
-              </div>
+                <form onSubmit={handleCredentialsSubmit} className="ent-form-body">
+                  {/* Username Input */}
+                  <div className="ent-field-group">
+                    <label htmlFor="login-username" className="ent-field-label">
+                      Username
+                    </label>
+                    <div className="ent-input-container">
+                      <User className="ent-field-icon" size={17} />
+                      <input
+                        id="login-username"
+                        type="text"
+                        className="ent-text-input"
+                        placeholder="e.g. admin"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        autoComplete="username"
+                        required
+                        autoFocus
+                      />
+                    </div>
+                  </div>
 
-              {/* Password Input */}
-              <div className="ent-field-group">
-                <div className="ent-field-label-row">
-                  <label htmlFor="login-password" className="ent-field-label">
-                    Password
-                  </label>
+                  {/* Password Input */}
+                  <div className="ent-field-group">
+                    <div className="ent-field-label-row">
+                      <label htmlFor="login-password" className="ent-field-label">
+                        Password
+                      </label>
+                    </div>
+                    <div className="ent-input-container">
+                      <Lock className="ent-field-icon" size={17} />
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        className="ent-text-input"
+                        placeholder="Enter workspace password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete="current-password"
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="ent-pwd-toggle-btn"
+                        onClick={() => setShowPassword(!showPassword)}
+                        tabIndex={-1}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Submit Action Button */}
+                  <button
+                    type="submit"
+                    className="ent-primary-btn"
+                    disabled={loading}
+                    id="login-submit-btn"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 size={18} className="ent-spinning-icon" />
+                        <span>Verifying Credentials…</span>
+                      </>
+                    ) : (
+                      <>
+                        <LogIn size={18} />
+                        <span>Sign In &amp; Continue ➔</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Separator / Divider */}
+                <div className="ent-divider-row">
+                  <div className="ent-divider-line" />
+                  <span className="ent-divider-text">OR PRESENTATION MODE</span>
+                  <div className="ent-divider-line" />
                 </div>
-                <div className="ent-input-container">
-                  <Lock className="ent-field-icon" size={17} />
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    className="ent-text-input"
-                    placeholder="Enter workspace password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    required
-                  />
+
+                {/* 1-Click Live Masked Demo Presentation Card */}
+                <div className="ent-demo-banner">
+                  <div className="ent-demo-left">
+                    <div className="ent-demo-icon-wrap">
+                      <Sparkles size={16} />
+                    </div>
+                    <div className="ent-demo-texts">
+                      <div className="ent-demo-title-row">
+                        <span className="ent-demo-title">Live Product Tour</span>
+                        <span className="ent-demo-badge">MASKED (****)</span>
+                      </div>
+                      <p className="ent-demo-sub">
+                        Explore full system with party names &amp; financial figures safely masked
+                      </p>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
-                    className="ent-pwd-toggle-btn"
-                    onClick={() => setShowPassword(!showPassword)}
-                    tabIndex={-1}
-                    title={showPassword ? 'Hide password' : 'Show password'}
+                    className="ent-demo-btn"
+                    onClick={handleLaunchDemoTour}
+                    disabled={loading}
+                    id="login-launch-demo-btn"
+                    title="Launch 1-Click Demo Mode with masked numbers &amp; names"
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    Launch Demo 🚀
                   </button>
                 </div>
-              </div>
 
-              {/* Submit Action Button */}
-              <button
-                type="submit"
-                className="ent-primary-btn"
-                disabled={loading}
-                id="login-submit-btn"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 size={18} className="ent-spinning-icon" />
-                    <span>Authenticating Workspace…</span>
-                  </>
-                ) : (
-                  <>
-                    <LogIn size={18} />
-                    <span>Sign In to Workspace</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            {/* Separator / Divider */}
-            <div className="ent-divider-row">
-              <div className="ent-divider-line" />
-              <span className="ent-divider-text">OR PRESENTATION MODE</span>
-              <div className="ent-divider-line" />
-            </div>
-
-            {/* 1-Click Live Masked Demo Presentation Card */}
-            <div className="ent-demo-banner">
-              <div className="ent-demo-left">
-                <div className="ent-demo-icon-wrap">
-                  <Sparkles size={16} />
+                {/* Helper Hint */}
+                <div className="ent-auth-footer-hint">
+                  <HelpCircle size={13} className="ent-hint-icon" />
+                  <span>Default credentials: <strong>admin</strong> / <strong>admin123</strong> or launch live demo tour.</span>
                 </div>
-                <div className="ent-demo-texts">
-                  <div className="ent-demo-title-row">
-                    <span className="ent-demo-title">Live Product Tour</span>
-                    <span className="ent-demo-badge">MASKED (****)</span>
+              </>
+            ) : (
+              <>
+                {/* Step 2: Target Company Workspace Selection (After Login Successful) */}
+                <div className="ent-card-header">
+                  <div className="ent-card-icon-box" style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.3)' }}>
+                    <Building2 size={22} />
                   </div>
-                  <p className="ent-demo-sub">
-                    Explore full system with party names &amp; financial figures safely masked
-                  </p>
+                  <div>
+                    <h2 className="ent-card-title">Target Company Workspace</h2>
+                    <p className="ent-card-subtitle">
+                      Signed in as <strong>{pendingAuth?.user?.name || pendingAuth?.user?.username || username}</strong>. Choose active workspace:
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                className="ent-demo-btn"
-                onClick={handleLaunchDemoTour}
-                disabled={loading}
-                id="login-launch-demo-btn"
-                title="Launch 1-Click Demo Mode with masked numbers &amp; names"
-              >
-                Launch Demo 🚀
-              </button>
-            </div>
+                {/* Error Notification */}
+                {error && (
+                  <div className="ent-error-box" role="alert">
+                    <AlertCircle size={16} className="ent-error-icon" />
+                    <span className="ent-error-text">{error}</span>
+                  </div>
+                )}
 
-            {/* Helper Hint */}
-            <div className="ent-auth-footer-hint">
-              <HelpCircle size={13} className="ent-hint-icon" />
-              <span>Default credentials: <strong>admin</strong> / <strong>admin</strong> or launch live demo tour.</span>
-            </div>
+                <form onSubmit={handleWorkspaceSubmit} className="ent-form-body">
+                  {/* Target Company Selector Corporate Panel */}
+                  <div className="ent-company-panel">
+                    <div className="ent-company-panel-header">
+                      <label htmlFor="company-select" className="ent-field-label">
+                        Target Company Workspace
+                      </label>
+                      {availableCompanies.length > 0 && (
+                        <span className="ent-company-count-badge">
+                          {availableCompanies.length} Available
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="ent-input-container">
+                      <Building2 className="ent-field-icon" size={17} />
+                      <select
+                        id="company-select"
+                        className="ent-select-field"
+                        value={companyId}
+                        onChange={(e) => setCompanyId(e.target.value)}
+                        autoFocus
+                      >
+                        {availableCompanies.length > 0 ? (
+                          availableCompanies.map((comp) => {
+                            const meta = getSoftwareMeta(comp);
+                            const fys = comp.financialYears && comp.financialYears.length > 0
+                              ? ` (${comp.financialYears.map(formatFyLabel).join(', ')})`
+                              : '';
+                            return (
+                              <option key={comp.id} value={comp.id}>
+                                {comp.name} [{comp.companyCode}] [{meta.letter}]{fys}
+                              </option>
+                            );
+                          })
+                        ) : (
+                          <option value="">Select Company / Loading Workspaces…</option>
+                        )}
+                      </select>
+                    </div>
+
+                    {/* Selected Company Visual Snapshot Card */}
+                    {selectedCompanyData && (
+                      <div className="ent-company-snapshot">
+                        <div className="ent-snapshot-top">
+                          <div className="ent-snapshot-name-wrap">
+                            <SoftwareAvatar company={selectedCompanyData} size={28} />
+                            <div className="ent-snapshot-name-block">
+                              <span className="ent-snapshot-name">{selectedCompanyData.name}</span>
+                              <span className="ent-snapshot-code">{selectedCompanyData.companyCode}</span>
+                            </div>
+                          </div>
+                          <SoftwareBadge company={selectedCompanyData} />
+                        </div>
+
+                        {selectedCompanyData.financialYears && selectedCompanyData.financialYears.length > 0 && (
+                          <div className="ent-snapshot-fys">
+                            <Calendar size={13} className="ent-fy-calendar-icon" />
+                            <span className="ent-fy-label">Financial Years:</span>
+                            <div className="ent-fy-tags-list">
+                              {selectedCompanyData.financialYears.map((fy, i) => (
+                                <span key={fy.id || i} className="ent-fy-chip">
+                                  {formatFyLabel(fy)}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Submit Action Button */}
+                  <button
+                    type="submit"
+                    className="ent-primary-btn"
+                    disabled={loading}
+                    id="login-launch-workspace-btn"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 size={18} className="ent-spinning-icon" />
+                        <span>Launching Workspace…</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={18} />
+                        <span>Launch Company Workspace ➔</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Back / Switch User Button */}
+                  <button
+                    type="button"
+                    className="ent-secondary-btn"
+                    onClick={handleBackToCredentials}
+                    disabled={loading}
+                    id="login-back-btn"
+                  >
+                    <User size={15} />
+                    <span>← Switch Account / Back to Sign In</span>
+                  </button>
+                </form>
+
+                {/* Helper Hint */}
+                <div className="ent-auth-footer-hint">
+                  <ShieldCheck size={13} className="ent-hint-icon" style={{ color: '#10b981' }} />
+                  <span>Session securely authenticated. Select workspace to load local accounting books.</span>
+                </div>
+              </>
+            )}
           </div>
         </section>
       </main>

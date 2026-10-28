@@ -8,6 +8,8 @@ const defaultAuthState = {
   selectedCompany: null,
   loading: false,
   login: async () => {},
+  authenticate: async () => {},
+  completeLogin: async () => {},
   logout: () => {},
   changeCompany: () => {},
   refetchCompanies: async () => {},
@@ -172,6 +174,52 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const authenticate = async (username, password) => {
+    try {
+      const res = await fetch(`/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Invalid username or password.');
+      }
+
+      return { success: true, ...data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  };
+
+  const completeLogin = async (authData, chosenCompany) => {
+    if (!authData) return;
+    const targetComp = chosenCompany || authData.company || (authData.companies && authData.companies[0]);
+    if (authData.companies && authData.companies.length > 0) {
+      setCompanies(authData.companies);
+    }
+    if (targetComp) {
+      setSelectedCompany(targetComp);
+      sessionStorage.setItem('selectedCompanyId', targetComp.id);
+      localStorage.setItem('selectedCompanyId', targetComp.id);
+    }
+    setUser(authData.user);
+    setToken(authData.token);
+    localStorage.setItem('busysync_token', authData.token);
+
+    if (targetComp && authData.token) {
+      fetch(`/api/auth/select-company`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authData.token}`
+        },
+        body: JSON.stringify({ companyId: targetComp.id })
+      }).catch(() => {});
+    }
+  };
+
   const logout = async () => {
     try {
       const prefRes = await fetch(`/api/dashboards/settings/preferences`).catch(() => null);
@@ -248,6 +296,8 @@ export const AuthProvider = ({ children }) => {
         selectedCompany,
         loading,
         login,
+        authenticate,
+        completeLogin,
         logout,
         changeCompany,
         refetchCompanies: fetchCompanies,
