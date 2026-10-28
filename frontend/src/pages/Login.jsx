@@ -23,7 +23,9 @@ import {
   FileSpreadsheet, 
   Check, 
   ChevronRight, 
-  ArrowRight
+  ArrowRight,
+  X,
+  Clock
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -894,169 +896,250 @@ const Login = () => {
         </div>
       </footer>
 
-      {/* Live Demo WhatsApp Verification Modal */}
+      {/* Live Demo WhatsApp Verification Modal (System UI) */}
       {showDemoModal && (
         <div className="modal-overlay" onClick={() => !demoLoading && setShowDemoModal(false)}>
           <div
-            className="ent-demo-modal"
+            className="ent-demo-system-modal"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
           >
+            {/* Modal Header */}
             <div className="ent-demo-modal-header">
               <div className="ent-demo-modal-header-left">
-                <div className="ent-demo-modal-icon">
-                  <MessageSquare size={22} />
+                <div className="ent-demo-modal-icon-box">
+                  {demoStep === 'INPUT' ? <Sparkles size={22} /> : <MessageSquare size={22} />}
                 </div>
                 <div className="ent-demo-modal-titles">
+                  <div className="ent-demo-badge-row">
+                    {demoStep === 'INPUT' ? (
+                      <span className="ent-demo-header-badge">
+                        <span className="ent-pulse-dot" /> LIVE PRODUCT TOUR &bull; SANDBOX
+                      </span>
+                    ) : (
+                      <span 
+                        className="ent-demo-header-badge" 
+                        style={{ color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.35)', background: 'rgba(56, 189, 248, 0.12)' }}
+                      >
+                        <span className="ent-pulse-dot" style={{ background: '#38bdf8', boxShadow: '0 0 6px rgba(56, 189, 248, 0.6)' }} /> STEP 2: WHATSAPP CODE
+                      </span>
+                    )}
+                  </div>
                   <h3 className="ent-demo-modal-title">
-                    {demoStep === 'INPUT' ? 'Access Live Product Tour' : 'Verify WhatsApp Code'}
+                    {demoStep === 'INPUT' ? 'Explore BusySync Live Tour' : 'Verify WhatsApp Access Code'}
                   </h3>
                   <p className="ent-demo-modal-subtitle">
                     {demoStep === 'INPUT'
-                      ? 'Enter your name & WhatsApp number to receive an instant verification OTP.'
+                      ? 'Experience local BDS sync, WhatsApp recovery & executive CFO dashboards.'
                       : `Enter the 6-digit verification code sent to +91 ${demoPhone}`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                className="ent-modal-close-btn"
+                className="ent-demo-close-btn"
                 onClick={() => !demoLoading && setShowDemoModal(false)}
                 title="Close"
               >
-                &times;
+                <X size={18} />
               </button>
             </div>
 
-            {demoError && (
-              <div className="ent-error-box" role="alert">
-                <AlertCircle size={16} className="ent-error-icon" />
-                <span className="ent-error-text">{demoError}</span>
-              </div>
-            )}
-
             {demoStep === 'INPUT' ? (
-              <form onSubmit={handleSendDemoOtp} className="ent-demo-modal-form">
-                <div className="ent-field-group">
-                  <label htmlFor="demo-name" className="ent-field-label">
-                    Your Full Name
-                  </label>
-                  <div className="ent-input-container">
-                    <User className="ent-field-icon" size={17} />
+              <form onSubmit={handleSendDemoOtp} className="ent-demo-modal-form-wrapper">
+                <div className="ent-demo-modal-body">
+                  {/* Error Box if any */}
+                  {demoError && (
+                    <div className="ent-error-box" role="alert">
+                      <AlertCircle size={16} className="ent-error-icon" />
+                      <span className="ent-error-text">{demoError}</span>
+                    </div>
+                  )}
+
+                  {/* Value Props Strip */}
+                  <div className="ent-demo-features-strip">
+                    <div className="ent-demo-feature-pill">
+                      <ShieldCheck size={14} className="ent-feat-icon green" />
+                      <span>100% Isolated Data</span>
+                    </div>
+                    <div className="ent-demo-feature-pill">
+                      <Zap size={14} className="ent-feat-icon amber" />
+                      <span>&lt; 10ms BDS Sync</span>
+                    </div>
+                    <div className="ent-demo-feature-pill">
+                      <Smartphone size={14} className="ent-feat-icon blue" />
+                      <span>Agri &bull; Liquor &bull; Retail</span>
+                    </div>
+                  </div>
+
+                  <div className="ent-field-group">
+                    <label htmlFor="demo-name" className="ent-field-label">
+                      Your Full Name
+                    </label>
+                    <div className="ent-input-container">
+                      <User className="ent-field-icon" size={17} />
+                      <input
+                        id="demo-name"
+                        type="text"
+                        className="ent-text-input"
+                        placeholder="e.g. Ramesh Patel"
+                        value={demoName}
+                        onChange={(e) => setDemoName(e.target.value)}
+                        required
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+
+                  <div className="ent-field-group">
+                    <label htmlFor="demo-phone" className="ent-field-label">
+                      WhatsApp Mobile Number
+                    </label>
+                    <div className="ent-phone-input-row">
+                      <span className="ent-country-prefix">🇮🇳 +91</span>
+                      <input
+                        id="demo-phone"
+                        type="tel"
+                        className="ent-text-input"
+                        placeholder="10-digit mobile number"
+                        value={demoPhone}
+                        onChange={(e) => setDemoPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        maxLength={10}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="ent-demo-privacy-box">
+                    <ShieldCheck size={15} style={{ color: '#10b981', flexShrink: 0 }} />
+                    <span><strong>Zero Spam Guarantee:</strong> Your number is used solely for one-time WhatsApp verification. No marketing or sales calls.</span>
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="ent-demo-modal-footer">
+                  <button
+                    type="button"
+                    className="ent-demo-cancel-btn"
+                    onClick={() => setShowDemoModal(false)}
+                    disabled={demoLoading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="ent-demo-submit-btn"
+                    disabled={demoLoading}
+                  >
+                    {demoLoading ? (
+                      <>
+                        <Loader2 size={16} className="ent-spinning-icon" />
+                        <span>Sending WhatsApp OTP…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Send WhatsApp OTP</span>
+                        <ArrowRight size={16} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyDemoOtp} className="ent-demo-modal-form-wrapper">
+                <div className="ent-demo-modal-body">
+                  {/* Error Box if any */}
+                  {demoError && (
+                    <div className="ent-error-box" role="alert">
+                      <AlertCircle size={16} className="ent-error-icon" />
+                      <span className="ent-error-text">{demoError}</span>
+                    </div>
+                  )}
+
+                  {/* Destination summary card */}
+                  <div className="ent-demo-dest-card">
+                    <div className="ent-demo-dest-left">
+                      <MessageSquare size={16} style={{ color: '#25d366' }} />
+                      <span className="ent-demo-dest-number">+91 {demoPhone}</span>
+                      <span className="ent-demo-dest-tag">
+                        <Check size={11} /> OTP Dispatched
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ent-demo-change-btn"
+                      onClick={() => { setDemoStep('INPUT'); setDemoError(''); }}
+                      disabled={demoLoading}
+                    >
+                      Change Number
+                    </button>
+                  </div>
+
+                  <div className="ent-otp-container">
+                    <label htmlFor="demo-otp" className="ent-field-label" style={{ textAlign: 'center', marginBottom: '0.4rem' }}>
+                      Enter 6-Digit WhatsApp Code
+                    </label>
                     <input
-                      id="demo-name"
+                      id="demo-otp"
                       type="text"
-                      className="ent-text-input"
-                      placeholder="e.g. Ramesh Patel"
-                      value={demoName}
-                      onChange={(e) => setDemoName(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      className="ent-otp-input"
+                      placeholder="• • • • • •"
+                      value={demoOtp}
+                      onChange={(e) => setDemoOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      maxLength={6}
                       required
                       autoFocus
                     />
                   </div>
-                </div>
 
-                <div className="ent-field-group">
-                  <label htmlFor="demo-phone" className="ent-field-label">
-                    WhatsApp Mobile Number
-                  </label>
-                  <div className="ent-phone-input-row">
-                    <span className="ent-country-prefix">🇮🇳 +91</span>
-                    <input
-                      id="demo-phone"
-                      type="tel"
-                      className="ent-text-input"
-                      placeholder="10-digit mobile number"
-                      value={demoPhone}
-                      onChange={(e) => setDemoPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      maxLength={10}
-                      required
-                    />
+                  <div className="ent-demo-resend-row">
+                    <span className="ent-demo-resend-label">Didn&apos;t receive the code?</span>
+                    {demoCountdown > 0 ? (
+                      <span className="ent-demo-countdown">
+                        <Clock size={13} /> Resend in {demoCountdown}s
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ent-demo-resend-btn"
+                        onClick={handleSendDemoOtp}
+                        disabled={demoLoading}
+                      >
+                        Resend WhatsApp Code
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  className="ent-primary-btn"
-                  disabled={demoLoading}
-                  style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)' }}
-                >
-                  {demoLoading ? (
-                    <>
-                      <Loader2 size={18} className="ent-spinning-icon" />
-                      <span>Sending OTP via WhatsApp…</span>
-                    </>
-                  ) : (
-                    <>
-                      <MessageSquare size={18} />
-                      <span>Send WhatsApp OTP ➔</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="ent-demo-privacy-note">
-                  <ShieldCheck size={13} style={{ color: '#10b981', flexShrink: 0 }} />
-                  <span>Your number is used exclusively for one-time tour authorization. Zero spam.</span>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyDemoOtp} className="ent-demo-modal-form">
-                <div className="ent-field-group">
-                  <label htmlFor="demo-otp" className="ent-field-label" style={{ textAlign: 'center' }}>
-                    Enter 6-Digit WhatsApp OTP
-                  </label>
-                  <input
-                    id="demo-otp"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    className="ent-text-input ent-otp-input"
-                    placeholder="• • • • • •"
-                    value={demoOtp}
-                    onChange={(e) => setDemoOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    maxLength={6}
-                    required
-                    autoFocus
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="ent-primary-btn"
-                  disabled={demoLoading || demoOtp.trim().length < 4}
-                  style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)' }}
-                >
-                  {demoLoading ? (
-                    <>
-                      <Loader2 size={18} className="ent-spinning-icon" />
-                      <span>Verifying Code…</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={18} />
-                      <span>Verify &amp; Launch Tour 🚀</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="ent-demo-verify-actions">
+                {/* Modal Footer */}
+                <div className="ent-demo-modal-footer">
                   <button
                     type="button"
-                    className="ent-demo-link-btn"
+                    className="ent-demo-cancel-btn"
                     onClick={() => { setDemoStep('INPUT'); setDemoError(''); }}
                     disabled={demoLoading}
                   >
-                    ← Change Mobile Number
+                    &larr; Back
                   </button>
-
                   <button
-                    type="button"
-                    className="ent-demo-link-btn"
-                    onClick={handleSendDemoOtp}
-                    disabled={demoLoading || demoCountdown > 0}
+                    type="submit"
+                    className="ent-demo-submit-btn"
+                    disabled={demoLoading || demoOtp.trim().length < 4}
                   >
-                    {demoCountdown > 0 ? `Resend Code in ${demoCountdown}s` : 'Resend WhatsApp OTP'}
+                    {demoLoading ? (
+                      <>
+                        <Loader2 size={16} className="ent-spinning-icon" />
+                        <span>Verifying Code…</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={16} />
+                        <span>Verify &amp; Launch Tour 🚀</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
