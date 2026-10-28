@@ -16,7 +16,8 @@ const VOUCHER_TYPE_MAP = [
   { id: '1', label: '💳 Receipts', icon: <DollarSign size={13} /> },
   { id: '3', label: '🔄 Sales Returns (Credit Notes)', icon: <RotateCcw size={13} /> },
   { id: '4', label: '📤 Purchase Returns (Debit Notes)', icon: <Truck size={13} /> },
-  { id: '6', label: '🏦 Contra Transfers', icon: <ArrowLeftRight size={13} /> }
+  { id: '6', label: '🏦 Contra Transfers', icon: <ArrowLeftRight size={13} /> },
+  { id: '15', label: '📑 Journal Vouchers', icon: <ArrowLeftRight size={13} /> }
 ];
 
 export default function UniversalVoucherModifier({

@@ -38,6 +38,10 @@ export default function SalesBillEntry({
   ]);
 
   const [discountAmt, setDiscountAmt] = useState(0);
+  const [discountPercent, setDiscountPercent] = useState('');
+  const [freightCharges, setFreightCharges] = useState('');
+  const [autoRoundOff, setAutoRoundOff] = useState(true);
+  const [isTaxInclusive, setIsTaxInclusive] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successBill, setSuccessBill] = useState(null);
 
@@ -231,10 +235,39 @@ export default function SalesBillEntry({
     }, 0);
   }, [billLines]);
 
-  const totalAmount = useMemo(() => {
-    const disc = parseFloat(discountAmt) || 0;
-    return Math.max(0, subtotal - disc);
-  }, [subtotal, discountAmt]);
+  const computedDiscount = useMemo(() => {
+    const pct = parseFloat(discountPercent) || 0;
+    if (pct > 0) {
+      return (subtotal * pct) / 100;
+    }
+    return parseFloat(discountAmt) || 0;
+  }, [subtotal, discountPercent, discountAmt]);
+
+  const freightAmt = parseFloat(freightCharges) || 0;
+  const rawNetTotal = Math.max(0, subtotal - computedDiscount + freightAmt);
+  const roundOffDiff = autoRoundOff ? (Math.round(rawNetTotal) - rawNetTotal) : 0;
+  const totalAmount = autoRoundOff ? Math.round(rawNetTotal) : rawNetTotal;
+
+  // Global Busy Keyboard Shortcuts: F2 Save, F3 Add Master, F9 Delete Row
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        handleSubmit();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setShowAddItemModal(true);
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        if (billLines.length > 1) {
+          setBillLines(prev => prev.slice(0, prev.length - 1));
+          toast.success('Removed last item row [F9]');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   useEffect(() => {
     if (paymentMode === 'SPLIT') {
@@ -974,16 +1007,67 @@ export default function SalesBillEntry({
                   <span style={{ fontWeight: 600 }}>₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
 
+                {/* Bill Sundries: Discount, Freight, Round-off */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem' }}>
-                  <span className="muted">Discount (₹):</span>
+                  <span className="muted">Trade Discount:</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="any"
+                      placeholder="%"
+                      value={discountPercent}
+                      onChange={e => {
+                        setDiscountPercent(e.target.value);
+                        setDiscountAmt(0);
+                      }}
+                      style={{ width: 48, padding: '0.2rem 0.35rem', fontSize: '0.78rem', textAlign: 'right' }}
+                      title="Discount Percentage"
+                    />
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>% or ₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="₹0"
+                      value={discountPercent ? computedDiscount.toFixed(2) : discountAmt}
+                      onChange={e => {
+                        setDiscountPercent('');
+                        setDiscountAmt(e.target.value);
+                      }}
+                      style={{ width: 75, padding: '0.2rem 0.35rem', fontSize: '0.78rem', textAlign: 'right' }}
+                      title="Discount Amount in ₹"
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem' }}>
+                  <span className="muted">Freight & Transport (₹):</span>
                   <input
                     type="number"
                     min="0"
                     step="any"
-                    value={discountAmt}
-                    onChange={e => setDiscountAmt(e.target.value)}
-                    style={{ width: 85, padding: '0.25rem 0.45rem', fontSize: '0.8rem', textAlign: 'right' }}
+                    placeholder="0"
+                    value={freightCharges}
+                    onChange={e => setFreightCharges(e.target.value)}
+                    style={{ width: 85, padding: '0.2rem 0.35rem', fontSize: '0.78rem', textAlign: 'right' }}
                   />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', margin: 0, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={autoRoundOff}
+                      onChange={e => setAutoRoundOff(e.target.checked)}
+                      style={{ width: 14, height: 14, accentColor: 'var(--accent-primary)' }}
+                    />
+                    <span>Auto Round-Off</span>
+                  </label>
+                  <span style={{ fontWeight: 600, color: roundOffDiff >= 0 ? '#10b981' : '#ef4444' }}>
+                    {roundOffDiff > 0 ? `+₹${roundOffDiff.toFixed(2)}` : (roundOffDiff < 0 ? `-₹${Math.abs(roundOffDiff).toFixed(2)}` : '₹0.00')}
+                  </span>
                 </div>
 
                 <div style={{

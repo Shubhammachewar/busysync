@@ -58,6 +58,22 @@ export default function SupplierPaymentExpenseEntry({
   const [saving, setSaving] = useState(false);
   const [lastPaymentRecorded, setLastPaymentRecorded] = useState(null);
 
+  // F2 Save Keyboard Shortcut
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        if (activeTab === 'SUPPLIER') {
+          handleSubmitSupplierPayment();
+        } else {
+          handleSubmitExpense();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
   // Fetch Bank and Cash accounts from BDS
   const fetchBankCashAccounts = async () => {
     setLoadingBankCash(true);

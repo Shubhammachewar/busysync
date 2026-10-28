@@ -8,7 +8,7 @@ import {
   ExternalLink, Info, Filter, Plus, ChevronRight, Hash, Box,
   Users, UserPlus, Phone, MapPin, Building2, CreditCard, Shield, AlertTriangle,
   TrendingUp, ShoppingCart, Receipt as ReceiptIcon, ClipboardList,
-  FileText, Truck, ArrowLeftRight, Wallet, Database, Sparkles, ChevronDown, Eye
+  FileText, Truck, ArrowLeftRight, Wallet, Database, Sparkles, ChevronDown, Eye, BookOpen, Calendar, ArrowRightLeft
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
@@ -28,6 +28,9 @@ import GlobalCommandPalette from '../components/busyWeb/GlobalCommandPalette';
 import PartyLedgerPeekModal from '../components/busyWeb/PartyLedgerPeekModal';
 import QuickAddPartyModal from '../components/busyWeb/QuickAddPartyModal';
 import QuickAddItemModal from '../components/busyWeb/QuickAddItemModal';
+import JournalVoucherEntry from '../components/busyWeb/JournalVoucherEntry';
+import BusyDayBook from '../components/busyWeb/BusyDayBook';
+import BusyAccountLedger from '../components/busyWeb/BusyAccountLedger';
 
 export default function BusyOnWeb() {
   const { selectedCompany } = useAuth();
@@ -147,8 +150,8 @@ export default function BusyOnWeb() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawUrlTab = searchParams.get('tab');
   const VALID_TABS = useMemo(() => [
-    'POS', 'SALES_BILL', 'PURCHASE_BILL', 'PURCHASE_RETURN', 'SALES_RETURN', 'PAYMENT', 'CONTRA',
-    'VOUCHER_MODIFY', 'STOCK_TRANSFER', 'PARTY_MODIFY', 'MODIFY', 'RECEIPT', 'BULK_PRICE', 'REGISTER', 'PARTY_ADD', 'ADD', 'AUDIT'
+    'POS', 'SALES_BILL', 'PURCHASE_BILL', 'PURCHASE_RETURN', 'SALES_RETURN', 'PAYMENT', 'RECEIPT', 'CONTRA', 'JOURNAL',
+    'VOUCHER_MODIFY', 'DAY_BOOK', 'ACCOUNT_LEDGER', 'STOCK_TRANSFER', 'PARTY_MODIFY', 'MODIFY', 'BULK_PRICE', 'REGISTER', 'PARTY_ADD', 'ADD', 'AUDIT'
   ], []);
 
   const [saving, setSaving] = useState(false);
@@ -185,21 +188,24 @@ export default function BusyOnWeb() {
     {
       id: 'cash_bank',
       label: 'Cash & Banking',
-      badge: '3',
+      badge: '4',
       icon: <Wallet size={14} />,
       tabs: [
         { id: 'PAYMENT', label: 'Supplier Payment & Expenses', icon: <Wallet size={13} /> },
         { id: 'RECEIPT', label: 'Payment Receipt', icon: <ReceiptIcon size={13} /> },
-        { id: 'CONTRA', label: 'Contra & Cash Register', icon: <ArrowLeftRight size={13} /> }
+        { id: 'CONTRA', label: 'Contra & Cash Register', icon: <ArrowLeftRight size={13} /> },
+        { id: 'JOURNAL', label: 'Journal Voucher (Dr/Cr)', icon: <ArrowRightLeft size={13} />, badge: 'VchType 15' }
       ]
     },
     {
       id: 'operations',
-      label: 'Voucher Studio',
-      badge: '3',
+      label: 'Voucher Studio & Reports',
+      badge: '5',
       icon: <Edit3 size={14} />,
       tabs: [
         { id: 'VOUCHER_MODIFY', label: 'Modify Vouchers', icon: <Edit3 size={13} />, badge: 'Universal' },
+        { id: 'DAY_BOOK', label: 'Day Book (Roznamcha)', icon: <Calendar size={13} />, badge: 'Daily' },
+        { id: 'ACCOUNT_LEDGER', label: 'Account Ledger Statement', icon: <BookOpen size={13} /> },
         { id: 'STOCK_TRANSFER', label: 'Stock Transfer', icon: <ArrowLeftRight size={13} /> },
         { id: 'BULK_PRICE', label: 'Bulk Price & Price Lists', icon: <TrendingUp size={13} /> }
       ]
@@ -281,15 +287,32 @@ export default function BusyOnWeb() {
         if (e.key === 'F2') {
           e.preventDefault();
           setActiveTab('POS');
+        } else if (e.key === 'F3') {
+          e.preventDefault();
+          setShowQuickItemModal(true);
         } else if (e.key === 'F4') {
           e.preventDefault();
           setActiveTab('CONTRA');
+        } else if (e.key === 'F5') {
+          e.preventDefault();
+          setActiveTab('DAY_BOOK');
+        } else if (e.key === 'F6') {
+          e.preventDefault();
+          setActiveTab('ACCOUNT_LEDGER');
         } else if (e.key === 'F7') {
           e.preventDefault();
-          setActiveTab('VOUCHER_MODIFY');
+          setActiveTab('JOURNAL');
+        } else if (e.key === 'F8') {
+          e.preventDefault();
+          setActiveTab('SALES_BILL');
         } else if (e.key === 'F9') {
           e.preventDefault();
-          setActiveTab('REGISTER');
+          setActiveTab('PURCHASE_BILL');
+        } else if (e.altKey && e.key.toLowerCase() === 'l') {
+          e.preventDefault();
+          if (accounts.length > 0) {
+            handleOpenLedgerPeek(accounts[0].masterCode, accounts[0].name);
+          }
         }
       }
     };
@@ -3638,6 +3661,39 @@ export default function BusyOnWeb() {
         />
       )}
 
+      {/* ── 8B. TAB: JOURNAL VOUCHER (GENERAL DR / CR) ── */}
+      {activeTab === 'JOURNAL' && (
+        <JournalVoucherEntry
+          onVoucherSaved={() => {
+            setVoucherRefreshCount(c => c + 1);
+            fetchAuditLogs();
+            setActiveTab('REGISTER');
+          }}
+          onCancel={() => setActiveTab('POS')}
+        />
+      )}
+
+      {/* ── 8C. TAB: DAY BOOK (ROZNAMCHA) ── */}
+      {activeTab === 'DAY_BOOK' && (
+        <BusyDayBook
+          onEditVoucher={(v) => {
+            setModifyTargetVoucher(v);
+            setActiveTab('VOUCHER_MODIFY');
+          }}
+        />
+      )}
+
+      {/* ── 8D. TAB: ACCOUNT LEDGER STATEMENT ── */}
+      {activeTab === 'ACCOUNT_LEDGER' && (
+        <BusyAccountLedger
+          initialAccountCode={ledgerPeekTarget.partyCode}
+          onEditVoucher={(v) => {
+            setModifyTargetVoucher(v);
+            setActiveTab('VOUCHER_MODIFY');
+          }}
+        />
+      )}
+
       {/* ── 9. XML PREVIEW MODAL ── */}
       {showXmlModal && (
         <div style={{
@@ -3794,6 +3850,14 @@ export default function BusyOnWeb() {
           </button>
           <button
             type="button"
+            onClick={() => setShowQuickItemModal(true)}
+            className="duration-pill-btn"
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F3 +Master
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('CONTRA')}
             className={`duration-pill-btn ${activeTab === 'CONTRA' ? 'active' : ''}`}
             style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
@@ -3802,11 +3866,35 @@ export default function BusyOnWeb() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('VOUCHER_MODIFY')}
-            className={`duration-pill-btn ${activeTab === 'VOUCHER_MODIFY' ? 'active' : ''}`}
+            onClick={() => setActiveTab('DAY_BOOK')}
+            className={`duration-pill-btn ${activeTab === 'DAY_BOOK' ? 'active' : ''}`}
             style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
           >
-            F7 Modify
+            F5 Day Book
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('ACCOUNT_LEDGER')}
+            className={`duration-pill-btn ${activeTab === 'ACCOUNT_LEDGER' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F6 Ledger
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('JOURNAL')}
+            className={`duration-pill-btn ${activeTab === 'JOURNAL' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F7 Journal
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('SALES_BILL')}
+            className={`duration-pill-btn ${activeTab === 'SALES_BILL' ? 'active' : ''}`}
+            style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+          >
+            F8 Sale
           </button>
           <button
             type="button"

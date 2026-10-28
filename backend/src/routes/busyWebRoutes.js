@@ -4170,7 +4170,8 @@ router.get('/voucher/search-for-modify', async (req, res) => {
       14: 'Payment Receipt',
       3: 'Sales Return (Credit Note)',
       4: 'Purchase Return (Debit Note)',
-      6: 'Contra Transfer'
+      6: 'Contra Transfer',
+      15: 'Journal Voucher'
     };
 
     const results = rows.map(r => ({
@@ -4326,6 +4327,263 @@ router.post('/voucher/modify', requireAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('[BusyOnWeb] Error modifying voucher in BDS:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+function getCompanyCode(req) {
+  return req.headers['x-company-code'] || req.query?.companyCode || req.body?.companyCode || 'COMP0001';
+}
+
+/**
+ * POST /api/busy-web/voucher/journal
+ * Body: { entries: [{ accountCode, accountName, drCr: 'DR'|'CR', amount, narration }], date, vchNo, narration, refNo, companyCode }
+ * Creates a Direct Journal Voucher (VchType 15) in BDS
+ */
+router.post('/voucher/journal', requireAuth, async (req, res) => {
+  try {
+    const compCode = getCompanyCode(req);
+    const { entries, date, vchNo, narration, refNo } = req.body;
+
+    if (!Array.isArray(entries) || entries.length < 2) {
+      return res.status(400).json({ success: false, error: 'Journal voucher requires at least two lines (one Debit and one Credit)' });
+    }
+
+    const bdsResult = await busyWriter.createJournalVoucherInBusy(compCode, {
+      entries,
+      date,
+      vchNo,
+      narration,
+      refNo
+    });
+
+    recordAudit({
+      action: 'JOURNAL_VOUCHER_CREATED',
+      vchCode: bdsResult.vchCode,
+      vchNo: bdsResult.vchNo,
+      totalAmt: bdsResult.totalAmt,
+      entriesCount: entries.length,
+      narration
+    });
+
+    return res.json({
+      success: true,
+      message: `Journal Voucher #${bdsResult.vchNo} created directly in BUSY BDS!`,
+      vchCode: bdsResult.vchCode,
+      vchNo: bdsResult.vchNo,
+      totalAmt: bdsResult.totalAmt,
+      bdsResult
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error creating Journal voucher in BDS:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/busy-web/account/:code/pending-bills
+ * Returns unpaid/pending invoices for bill-by-bill reference adjustment
+ */
+router.get('/account/:code/pending-bills', async (req, res) => {
+  try {
+    const compCode = getCompanyCode(req);
+    const targetAccountCode = String(req.params.code).trim();
+    if (!targetAccountCode) {
+      return res.status(400).json({ success: false, error: 'Account code is required' });
+    }
+
+    // Try reading pending bills from BDS or Prisma
+    const vouchers = await prisma.voucher.findMany({
+      where: {
+        accountCode: targetAccountCode,
+        type: { in: ['SALES', 'PURCHASE', 'CREDIT_NOTE', 'DEBIT_NOTE'] }
+      },
+      orderBy: { date: 'asc' },
+      take: 100
+    }).catch(() => []);
+
+    const now = new Date();
+    const pendingBills = vouchers.map(v => {
+      const vDate = v.date ? new Date(v.date) : now;
+      const diffDays = Math.max(0, Math.floor((now - vDate) / (1000 * 60 * 60 * 24)));
+      const tot = parseFloat(v.totalAmt || 0);
+      const setl = parseFloat(v.settledAmt || 0);
+      const pend = Math.max(0, tot - setl);
+      return {
+        id: v.id,
+        vchCode: v.vchCode,
+        vchNo: v.vchNo || v.refBillNo || `BILL-${v.vchCode}`,
+        date: v.date,
+        type: v.type,
+        originalAmt: tot,
+        settledAmt: setl,
+        pendingAmt: pend > 0 ? pend : tot,
+        overdueDays: diffDays
+      };
+    }).filter(b => b.pendingAmt > 0);
+
+    return res.json({
+      success: true,
+      accountCode: targetAccountCode,
+      totalPending: pendingBills.reduce((s, b) => s + b.pendingAmt, 0),
+      count: pendingBills.length,
+      bills: pendingBills
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error fetching pending bills:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/busy-web/day-book
+ * Returns chronological transactions for a given date matching Busy Desktop Roznamcha
+ */
+router.get('/day-book', async (req, res) => {
+  try {
+    const compCode = getCompanyCode(req);
+    const queryDate = req.query.date ? new Date(req.query.date) : new Date();
+    const startOfDay = new Date(queryDate.getFullYear(), queryDate.getMonth(), queryDate.getDate(), 0, 0, 0);
+    const endOfDay = new Date(queryDate.getFullYear(), queryDate.getMonth(), queryDate.getDate(), 23, 59, 59);
+
+    const vouchers = await prisma.voucher.findMany({
+      where: {
+        date: {
+          gte: startOfDay,
+          lte: endOfDay
+        }
+      },
+      include: { items: true },
+      orderBy: { createdAt: 'asc' }
+    }).catch(() => []);
+
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    const formattedRows = vouchers.map(v => {
+      const amt = parseFloat(v.totalAmt || 0);
+      const isOutflow = ['PURCHASE', 'PAYMENT', 'SALES_RETURN'].includes(v.type);
+      if (isOutflow) totalDebit += amt;
+      else totalCredit += amt;
+
+      return {
+        id: v.id,
+        vchCode: v.vchCode,
+        vchNo: v.vchNo || '-',
+        vchType: v.type,
+        date: v.date,
+        partyName: v.partyName || 'Cash Sale / General',
+        accountCode: v.accountCode,
+        debitAmt: isOutflow ? amt : 0,
+        creditAmt: !isOutflow ? amt : 0,
+        narration: v.shortNarration || v.longNarration || '',
+        itemsCount: v.items?.length || 0
+      };
+    });
+
+    return res.json({
+      success: true,
+      date: queryDate.toISOString().slice(0, 10),
+      totalVouchers: formattedRows.length,
+      totalDebit,
+      totalCredit,
+      netDifference: totalCredit - totalDebit,
+      vouchers: formattedRows
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error fetching Day Book:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/busy-web/account-ledger
+ * Full Statement of Account with Running Balance matching Busy Desktop format
+ */
+router.get('/account-ledger', async (req, res) => {
+  try {
+    const compCode = getCompanyCode(req);
+    const accountCode = String(req.query.accountCode || '').trim();
+    if (!accountCode) {
+      return res.status(400).json({ success: false, error: 'accountCode query parameter is required' });
+    }
+
+    const startDate = req.query.startDate ? new Date(req.query.startDate) : new Date(new Date().getFullYear(), 3, 1);
+    const endDate = req.query.endDate ? new Date(req.query.endDate) : new Date();
+
+    // Query vouchers for this account
+    const vouchers = await prisma.voucher.findMany({
+      where: {
+        OR: [
+          { accountCode: accountCode },
+          { accountCode2: accountCode }
+        ]
+      },
+      orderBy: { date: 'asc' }
+    }).catch(() => []);
+
+    let openingBalance = 0;
+    let runningBalance = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    const periodRows = [];
+
+    vouchers.forEach(v => {
+      const vDate = v.date ? new Date(v.date) : new Date();
+      const amt = parseFloat(v.totalAmt || 0);
+
+      // Debit / Credit determination for this account
+      let isDebit = false;
+      if (['SALES', 'PAYMENT', 'PURCHASE_RETURN'].includes(v.type)) {
+        isDebit = (v.accountCode === accountCode);
+      } else if (['PURCHASE', 'RECEIPT', 'SALES_RETURN'].includes(v.type)) {
+        isDebit = (v.accountCode2 === accountCode);
+      }
+
+      const drAmt = isDebit ? amt : 0;
+      const crAmt = !isDebit ? amt : 0;
+
+      if (vDate < startDate) {
+        openingBalance += (drAmt - crAmt);
+      } else if (vDate <= endDate) {
+        totalDebit += drAmt;
+        totalCredit += crAmt;
+        runningBalance += (drAmt - crAmt);
+        periodRows.push({
+          id: v.id,
+          vchCode: v.vchCode,
+          vchNo: v.vchNo || '-',
+          vchType: v.type,
+          date: v.date,
+          particulars: v.partyName || (isDebit ? 'To Sales / Payment' : 'By Purchase / Receipt'),
+          debit: drAmt,
+          credit: crAmt,
+          runningBalance: openingBalance + runningBalance,
+          runningDrCr: (openingBalance + runningBalance) >= 0 ? 'Dr' : 'Cr',
+          narration: v.shortNarration || v.longNarration || ''
+        });
+      }
+    });
+
+    const closingBalance = openingBalance + runningBalance;
+
+    return res.json({
+      success: true,
+      accountCode,
+      startDate: startDate.toISOString().slice(0, 10),
+      endDate: endDate.toISOString().slice(0, 10),
+      openingBalance: Math.abs(openingBalance),
+      openingDrCr: openingBalance >= 0 ? 'Dr' : 'Cr',
+      totalDebit,
+      totalCredit,
+      closingBalance: Math.abs(closingBalance),
+      closingDrCr: closingBalance >= 0 ? 'Dr' : 'Cr',
+      entriesCount: periodRows.length,
+      entries: periodRows
+    });
+  } catch (err) {
+    console.error('[BusyOnWeb] Error fetching Account Ledger:', err);
     return res.status(500).json({ success: false, error: err.message });
   }
 });

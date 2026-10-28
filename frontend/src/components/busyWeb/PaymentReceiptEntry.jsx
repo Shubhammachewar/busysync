@@ -29,6 +29,66 @@ export default function PaymentReceiptEntry({
   const [saving, setSaving] = useState(false);
   const [successReceipt, setSuccessReceipt] = useState(null);
 
+  // Bill-by-Bill Reference Adjustment State
+  const [pendingBills, setPendingBills] = useState([]);
+  const [loadingPendingBills, setLoadingPendingBills] = useState(false);
+  const [showBillAdjustment, setShowBillAdjustment] = useState(false);
+
+  useEffect(() => {
+    if (selectedParty?.masterCode) {
+      const fetchPendingBills = async () => {
+        setLoadingPendingBills(true);
+        try {
+          const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
+          const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+          const res = await fetch(`/api/busy-web/account/${selectedParty.masterCode}/pending-bills?companyCode=${compCode}`, {
+            headers: { 'Authorization': `Bearer ${token}`, 'x-company-code': compCode }
+          });
+          const data = await res.json();
+          if (data.success && Array.isArray(data.bills)) {
+            setPendingBills(data.bills);
+            if (data.bills.length > 0) setShowBillAdjustment(true);
+          }
+        } catch (_) {} finally {
+          setLoadingPendingBills(false);
+        }
+      };
+      fetchPendingBills();
+    } else {
+      setPendingBills([]);
+      setShowBillAdjustment(false);
+    }
+  }, [selectedParty, selectedCompany]);
+
+  // F2 Save Keyboard Shortcut
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  const handleFifoAutoAdjust = () => {
+    if (!pendingBills.length) return;
+    const totalPending = pendingBills.reduce((s, b) => s + b.pendingAmt, 0);
+    setAmount(totalPending.toFixed(2));
+    const refStr = pendingBills.slice(0, 3).map(b => `#${b.vchNo}`).join(', ');
+    setRefNo(`Agst Ref: ${refStr}`);
+    setNarration(`Settlement against pending bills ${refStr}`);
+    toast.success(`Auto-adjusted ₹${totalPending.toFixed(2)} against ${pendingBills.length} pending bills!`);
+  };
+
+  const handleSelectSpecificBill = (bill) => {
+    setAmount(bill.pendingAmt.toFixed(2));
+    setRefNo(`Agst Ref: #${bill.vchNo}`);
+    setNarration(`Payment received against Bill #${bill.vchNo} dated ${bill.date?.slice(0, 10) || ''}`);
+    toast.success(`Selected Bill #${bill.vchNo} (₹${bill.pendingAmt.toFixed(2)})`);
+  };
+
   const filteredParties = useMemo(() => {
     if (!partySearch.trim()) return accounts.slice(0, 20);
     const q = partySearch.toLowerCase();
@@ -333,6 +393,63 @@ export default function PaymentReceiptEntry({
               </div>
             </div>
 
+            {/* 2.5 Bill-by-Bill Reference & Outstanding Invoices Drawer */}
+            {selectedParty && pendingBills.length > 0 && (
+              <div style={{
+                background: 'rgba(59, 130, 246, 0.05)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                borderRadius: '8px',
+                padding: '0.75rem 1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                      📑 Bill-by-Bill Settlement ({pendingBills.length} Pending Bills)
+                    </span>
+                    <span style={{ fontSize: '0.72rem', color: '#ef4444', fontWeight: 700 }}>
+                      Total Due: ₹{pendingBills.reduce((s, b) => s + b.pendingAmt, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFifoAutoAdjust}
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.72rem', padding: '0.2rem 0.5rem', fontWeight: 700, color: 'var(--accent-primary)' }}
+                  >
+                    ⚡ Auto FIFO Adjust All
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', paddingBottom: '0.3rem', scrollbarWidth: 'thin' }}>
+                  {pendingBills.map(b => (
+                    <button
+                      key={b.id || b.vchCode}
+                      type="button"
+                      onClick={() => handleSelectSpecificBill(b)}
+                      style={{
+                        padding: '0.35rem 0.6rem',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-primary)',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        fontSize: '0.74rem'
+                      }}
+                      title="Click to settle this invoice"
+                    >
+                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>#{b.vchNo}</div>
+                      <div style={{ color: '#ef4444', fontWeight: 700 }}>₹{b.pendingAmt.toFixed(2)}</div>
+                      <div style={{ color: 'var(--text-tertiary)', fontSize: '0.68rem' }}>{b.overdueDays}d ago</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* 3. Payment Mode Selector */}
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>
@@ -497,7 +614,7 @@ export default function PaymentReceiptEntry({
                 marginTop: '0.5rem'
               }}
             >
-              <Check size={16} /> {saving ? 'Recording in BUSY...' : 'Record Receipt & Sync to BUSY'}
+              <Check size={16} /> {saving ? 'Recording in BUSY...' : '⚡ Record Receipt & Sync to BUSY [F2]'}
             </button>
 
           </form>

@@ -3203,6 +3203,28 @@ class BusyWriterService {
             ${finalTotalAmt}, '', #1899-12-30#, '', '', '', '', ''
           )
         `);
+      } else if (type === 15) { // JOURNAL
+        // If entries array provided in payload, reconstruct Tran2 rows
+        if (Array.isArray(items) && items.length > 0) {
+          items.forEach((entry, idx) => {
+            const accCode = parseInt(entry.accountCode || entry.itemCode, 10);
+            if (accCode) {
+              const amt = parseFloat(entry.amount || entry.price || 0);
+              const isDr = entry.isDr !== undefined ? entry.isDr : (entry.drCr === 'DR');
+              const val1 = isDr ? -amt : amt;
+              const rowNar = (entry.narration || cleanNarration).replace(/'/g, "''");
+              batchSqls.push(`
+                INSERT INTO Tran2 (
+                  [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+                  [Value1], [ShortNar], [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+                ) VALUES (
+                  1, ${targetCode}, ${accCode}, 0, ${idx + 1}, 15, ${dStr}, '${cleanVchNo}', ${seriesCode},
+                  ${val1}, '${rowNar}', #1899-12-30#, '', '', '', '', ''
+                )
+              `);
+            }
+          });
+        }
       }
 
       // Execute atomic transaction
@@ -3215,6 +3237,180 @@ class BusyWriterService {
         vchType: type,
         vchNo: cleanVchNo,
         totalAmt: finalTotalAmt
+      };
+    });
+  }
+
+  /**
+   * Create a Direct Journal Voucher (General Dr/Cr Voucher) in BUSY BDS Database
+   * VchType = 15 (Standard Busy Journal Voucher)
+   * entries: [ { accountCode, accountName, drCr: 'DR' | 'CR', amount, narration } ]
+   */
+  async createJournalVoucherInBusy(companyCode, {
+    entries = [],
+    date = new Date(),
+    vchNo,
+    narration = '',
+    refNo = ''
+  }) {
+    if (!Array.isArray(entries) || entries.length < 2) {
+      throw new Error('Journal voucher requires at least two account entries (one Debit and one Credit)');
+    }
+
+    let totalDr = 0;
+    let totalCr = 0;
+
+    const validatedEntries = entries.map((entry, idx) => {
+      const amt = parseFloat(entry.amount);
+      if (isNaN(amt) || amt <= 0) {
+        throw new Error(`Invalid amount in Journal entry row #${idx + 1}`);
+      }
+      const code = parseInt(entry.accountCode, 10);
+      if (isNaN(code) || code <= 0) {
+        throw new Error(`Valid Account Code is required in Journal entry row #${idx + 1}`);
+      }
+      const isDr = String(entry.drCr || 'DR').toUpperCase() === 'DR';
+      if (isDr) totalDr += amt;
+      else totalCr += amt;
+
+      return {
+        accountCode: code,
+        accountName: entry.accountName || '',
+        isDr,
+        amount: amt,
+        narration: (entry.narration || '').trim()
+      };
+    });
+
+    // Check balance
+    if (Math.abs(totalDr - totalCr) > 0.05) {
+      throw new Error(`Journal voucher is unbalanced: Total Debits (₹${totalDr.toFixed(2)}) must equal Total Credits (₹${totalCr.toFixed(2)})`);
+    }
+
+    return await this.safeWrite(companyCode, async (bdsPath) => {
+      // 1. Resolve Next VchCode
+      const maxRows = await this.reader.queryMdb(bdsPath, 'SELECT MAX(VchCode) AS maxCode FROM Tran1', this.password);
+      const nextVchCode = (maxRows[0]?.maxCode || 1000) + 1;
+
+      // 2. Resolve Series & VchNo
+      let seriesCode = 251; // Standard series
+      let targetVchNo = vchNo;
+      const lastJrn = await this.reader.queryMdb(
+        bdsPath,
+        'SELECT TOP 1 VchNo, VchSeriesCode FROM Tran1 WHERE VchType = 15 ORDER BY VchCode DESC',
+        this.password,
+        true
+      ).catch(() => []);
+      if (lastJrn && lastJrn.length > 0) {
+        if (lastJrn[0].VchSeriesCode) seriesCode = lastJrn[0].VchSeriesCode;
+        if (!targetVchNo || targetVchNo.startsWith('JRN-')) {
+          const match = String(lastJrn[0].VchNo || '').match(/\d+/g);
+          if (match) {
+            const nextSeq = parseInt(match[match.length - 1], 10) + 1;
+            targetVchNo = `JRN-${String(nextSeq).padStart(4, '0')}`;
+          }
+        }
+      }
+      if (!targetVchNo) {
+        targetVchNo = `JRN-${Date.now().toString().slice(-5)}`;
+      }
+
+      // 3. Format Date
+      const vDate = date ? new Date(date) : new Date();
+      const dStr = `#${vDate.getFullYear()}-${String(vDate.getMonth() + 1).padStart(2, '0')}-${String(vDate.getDate()).padStart(2, '0')}#`;
+      const cleanVchNo = targetVchNo.replace(/'/g, "''");
+      const cleanNarration = (narration || 'Journal Adjustment Entry').replace(/'/g, "''");
+      const cleanRefNo = (refNo || '').replace(/'/g, "''");
+
+      // First Dr and First Cr accounts as headers
+      const firstDr = validatedEntries.find(e => e.isDr);
+      const firstCr = validatedEntries.find(e => !e.isDr);
+      const masterCode1 = firstDr ? firstDr.accountCode : validatedEntries[0].accountCode;
+      const masterCode2 = firstCr ? firstCr.accountCode : (validatedEntries[1] ? validatedEntries[1].accountCode : 0);
+
+      const batchSqls = [];
+
+      // A. Insert Tran1 Header (VchType = 15, Journal)
+      const insertTran1Sql = `
+        INSERT INTO Tran1 (
+          [VchCode], [VchType], [Date], [StockUpdationDate], [VchNo], [VchSeriesCode],
+          [MasterCode1], [MasterCode2], [Stamp], [VchAmtBaseCur], [VchSalePurcAmt],
+          [OrgVchAmtBaseCur], [POSEnabled], [Status], [CreatedBy], [CreationTime], [AuthorisationTime], [ModificationTime],
+          [Date1], [Date2], [CM1], [InputType],
+          [C1], [C2], [C3], [C4], [C5], [C6], [C7], [SENO], [VchNotes],
+          [B1], [B2], [B3], [B4], [B5], [B6], [B7], [B8], [B9], [B10],
+          [I1], [I2], [I3], [I4], [I5], [I6], [I7], [I8], [I9], [I10],
+          [D1], [D2], [D3], [D4], [D5], [D6], [D7], [D8], [D9], [D10],
+          [CurrencyCode], [CurRate]
+        ) VALUES (
+          ${nextVchCode}, 15, ${dStr}, ${dStr}, '${cleanVchNo}', ${seriesCode},
+          ${masterCode1}, ${masterCode2}, 1, ${totalDr}, ${totalDr},
+          ${totalDr}, false, 0, 'BusySync_Journal', ${dStr}, #1899-12-30#, #1899-12-30#,
+          #1899-12-30#, #1899-12-30#, 0, 0,
+          '', '', '', '', '', '', '', 0, '${cleanNarration}',
+          False, False, False, False, False, False, False, False, False, False,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          1, 1
+        )
+      `;
+      batchSqls.push(insertTran1Sql);
+
+      // B. Insert VchOtherInfo
+      const dDisplay = `${String(vDate.getDate()).padStart(2, '0')}-${String(vDate.getMonth() + 1).padStart(2, '0')}-${vDate.getFullYear()}`;
+      const insertOtherSql = `
+        INSERT INTO VchOtherInfo (
+          [VchCode], [PurchaseBillNo], [PurchaseBillDate], [Narration1], [Narration2],
+          [OF1], [OF2], [OF3], [OF4], [OF5], [OF6], [OF7], [OF8], [OF9], [OF10],
+          [OF11], [OF12], [OF13], [OF14], [OF15], [OF16], [OF17], [OF18], [OF19], [OF20],
+          [Transport], [Station], [GrNo], [VehicleNo], [ItemDesc], [Form31No], [Form31IssuedOn], [TotalQty],
+          [InvoicePrepTime], [GoodsRemovalTime], [GrDate], [VchNotes], [I1],
+          [PortCode], [Distance], [EWayBillReqd], [TransportMode], [PinCode], [EWayBillDate],
+          [EWayBillPrinted], [EWayBillSubType], [EWayBillTranType], [EInvoiceReq], [CombinedEwayBillEInvoice],
+          [DispatchDetReq], [DispatcherPartyName], [DispatchAddr1], [DispatchAddr2], [DispatchAddr3], [DispatchAddr4],
+          [DispatchPlace], [DispatchPIN], [DispatchStateCode], [DispatchGSTIN], [B1], [B2]
+        ) VALUES (
+          ${nextVchCode}, '${cleanRefNo}', '${dDisplay}', '${cleanNarration}', 'JOURNAL',
+          '${cleanRefNo}', '', '', '', '', '', '', '', '', '',
+          '', '', '', '', '', '', '', '', '', '',
+          '', '', '', '', '', '', '', '',
+          '', '', #1899-12-30#, '', 0,
+          '', 0, False, 0, '', #1899-12-30#,
+          False, 0, 0, False, False,
+          False, '', '', '', '', '',
+          '', '', 0, '', False, False
+        )
+      `;
+      batchSqls.push(insertOtherSql);
+
+      // C. Insert Tran2 Rows for each Debit and Credit leg
+      validatedEntries.forEach((entry, idx) => {
+        const srNo = idx + 1;
+        // In Busy: Debits have negative Value1 (-amt), Credits have positive Value1 (+amt) in Tran2
+        const val1 = entry.isDr ? -entry.amount : entry.amount;
+        const rowNar = (entry.narration || cleanNarration).replace(/'/g, "''");
+        batchSqls.push(`
+          INSERT INTO Tran2 (
+            [RecType], [VchCode], [MasterCode1], [MasterCode2], [SrNo], [VchType], [Date], [VchNo], [VchSeriesCode],
+            [Value1], [ShortNar], [ClrDate], [C1], [C2], [C3], [TrackingNo], [EcomOrderItemID]
+          ) VALUES (
+            1, ${nextVchCode}, ${entry.accountCode}, 0, ${srNo}, 15, ${dStr}, '${cleanVchNo}', ${seriesCode},
+            ${val1}, '${rowNar}', #1899-12-30#, '', '', '', '', ''
+          )
+        `);
+      });
+
+      // Execute atomic transaction in BDS
+      await this.reader.executeBatchAdodb(bdsPath, batchSqls, this.password, true);
+
+      return {
+        success: true,
+        bdsPath,
+        vchCode: nextVchCode,
+        vchNo: targetVchNo,
+        vchType: 15,
+        totalAmt: totalDr,
+        entriesCount: validatedEntries.length
       };
     });
   }
