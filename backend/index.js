@@ -221,8 +221,23 @@ try {
 // Serve Uploaded Files & Branding Assets
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Serve Build Output Installer Files
-app.use('/dist_installer', express.static(path.join(__dirname, '..', 'dist_installer')));
+// Serve Build Output Installer Files (Protected: Local admin only, never exposed to demo or external passbook traffic)
+const { verifyToken } = require('./src/utils/tokenManager');
+app.use('/dist_installer', (req, res, next) => {
+  const host = (req.headers.host || '').toLowerCase();
+  if (host.includes('trycloudflare.com') || host.includes('.loca.lt') || host.startsWith('passbook.') || req.headers['cf-ray']) {
+    return res.status(403).json({ error: 'Installer downloads are restricted to local management console.' });
+  }
+  const authHeader = req.headers.authorization || req.headers['x-access-token'];
+  if (authHeader) {
+    const token = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(authHeader).trim();
+    const decoded = verifyToken(token);
+    if (decoded && (decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo')) {
+      return res.status(403).json({ error: 'Installer distribution files are disabled in Demo Mode.' });
+    }
+  }
+  next();
+}, express.static(path.join(__dirname, '..', 'dist_installer')));
 
 // Serve Frontend Production Static Assets with maxAge caching (no-cache for index.html)
 const frontendDistPath = path.join(__dirname, '..', 'frontend', 'dist');

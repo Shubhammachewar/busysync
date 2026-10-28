@@ -306,6 +306,13 @@ const DashboardLayout = () => {
     isSaleHidden, isAllHidden,
     isDemoMode, setDemoMode
   } = usePrivacy();
+  const isDemoSession = Boolean(
+    isDemoMode ||
+    user?.role === 'DEMO' ||
+    user?.isDemo ||
+    user?.username === 'demo' ||
+    (typeof window !== 'undefined' && localStorage.getItem('busysync_demo_mode') === 'true')
+  );
   const { isFeatureDisabled, license } = useLicense();
   const [showWaSimulator, setShowWaSimulator] = useState(false);
   const [showDemoTour, setShowDemoTour] = useState(false);
@@ -407,9 +414,13 @@ const DashboardLayout = () => {
 
   // Listen for open data directory modal events and Alt+D shortcut
   useEffect(() => {
-    const handleOpenDataPath = () => setShowDataPathModal(true);
+    const handleOpenDataPath = () => {
+      if (isDemoSession) return;
+      setShowDataPathModal(true);
+    };
     const handleKeyDown = (e) => {
       if (e.altKey && (e.key === 'd' || e.key === 'D')) {
+        if (isDemoSession) return;
         e.preventDefault();
         setShowDataPathModal(prev => !prev);
       }
@@ -420,7 +431,7 @@ const DashboardLayout = () => {
       window.removeEventListener('busysync:open-datapath', handleOpenDataPath);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [isDemoSession]);
 
   // BDS Live Sync Toast age ticker & auto-hide
   useEffect(() => {
@@ -710,12 +721,14 @@ const DashboardLayout = () => {
 
   useEffect(() => {
     const handleOpenDiagEvent = (e) => {
+      if (isDemoSession) return;
       if (e.detail?.tab) {
         setDiagInitialTab(e.detail.tab);
       }
       setShowDiagModal(true);
     };
     const handleOpenBackupEvent = () => {
+      if (isDemoSession) return;
       setShowBackupModal(true);
     };
     window.addEventListener('busysync:open-diagnostics', handleOpenDiagEvent);
@@ -724,7 +737,7 @@ const DashboardLayout = () => {
       window.removeEventListener('busysync:open-diagnostics', handleOpenDiagEvent);
       window.removeEventListener('busysync:open-backup', handleOpenBackupEvent);
     };
-  }, []);
+  }, [isDemoSession]);
 
   async function handleInstallPwa() {
     if (!deferredInstallPrompt) {
@@ -1297,6 +1310,7 @@ const DashboardLayout = () => {
       // 11. Alt + B -> Auto-Backup & Disaster Recovery Center
       if (e.altKey && (e.key === 'b' || e.key === 'B')) {
         e.preventDefault();
+        if (isDemoSession) return;
         setShowBackupModal(prev => !prev);
         return;
       }
@@ -1304,6 +1318,7 @@ const DashboardLayout = () => {
       // 12. Alt + O -> Remote Online Diagnostics & Error Sentinel
       if (e.altKey && (e.key === 'o' || e.key === 'O')) {
         e.preventDefault();
+        if (isDemoSession) return;
         setShowDiagModal(prev => !prev);
         return;
       }
@@ -1326,6 +1341,7 @@ const DashboardLayout = () => {
       // 13. F3 or Alt + Shift + C -> Switch Company Workspace
       if (e.key === 'F3' || (e.altKey && e.shiftKey && (e.key === 'c' || e.key === 'C'))) {
         e.preventDefault();
+        if (isDemoSession) return;
         const activeComps = (companies || []).filter(c => (c.totalVouchers || 0) > 0 || (c.financialYears && c.financialYears.some(fy => (fy.voucherCount || 0) > 0)) || c.companyCode?.startsWith('PFA_') || (c.financialYears && c.financialYears.length > 0));
         if (activeComps.length > 1) {
           const currentIndex = activeComps.findIndex(c => c.id === selectedCompany?.id);
@@ -1416,7 +1432,7 @@ const DashboardLayout = () => {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [navigate, handleTriggerHeaderSync, showShortcutsModal, showSyncDrawer, showLanModal, showRegisterModal, showBackupModal, showDiagModal, showGroupModal, companies, selectedCompany, changeCompany, hideSaleNumbers, toggleHideSaleNumbers, hideAllNumbers, toggleHideAllNumbers, isSaleHidden, isAllHidden]);
+  }, [navigate, handleTriggerHeaderSync, showShortcutsModal, showSyncDrawer, showLanModal, showRegisterModal, showBackupModal, showDiagModal, showGroupModal, companies, selectedCompany, changeCompany, hideSaleNumbers, toggleHideSaleNumbers, hideAllNumbers, toggleHideAllNumbers, isSaleHidden, isAllHidden, isDemoSession]);
 
   const _currentCompanyName = selectedCompany?.name || 'BusySync';
 
@@ -2111,7 +2127,7 @@ const DashboardLayout = () => {
                     title={`Active Company: ${currentDisplayName} [${softwareMeta.shortLabel}] • Click to switch (F3) • Right-click to manage (Alt+D)`}
                     onContextMenu={(e) => {
                       e.preventDefault();
-                      setShowDataPathModal(true);
+                      if (!isDemoSession) setShowDataPathModal(true);
                     }}
                     style={{
                       width: '34px',
@@ -2246,6 +2262,7 @@ const DashboardLayout = () => {
                       </div>
 
                       {/* Footer Actions */}
+                      {!isDemoSession && (
                       <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: '0.5rem', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                         <button
                           type="button"
@@ -2317,6 +2334,7 @@ const DashboardLayout = () => {
                           <span>Consolidated Group Overview (Alt+G)</span>
                         </button>
                       </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2710,6 +2728,8 @@ const DashboardLayout = () => {
                         }}>Alt+C</kbd>
                       </button>
 
+                      {!isDemoSession && (
+                        <>
                       {/* Auto-Backup & Disaster Recovery Center */}
                       <button
                         onClick={() => {
@@ -2818,6 +2838,9 @@ const DashboardLayout = () => {
                           fontFamily: 'monospace'
                         }}>Alt+D</kbd>
                       </button>
+
+                        </>
+                      )}
 
                       {/* Theme Toggle Button */}
                       <button
@@ -2976,7 +2999,7 @@ const DashboardLayout = () => {
         </div>
       </main>
 
-      <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />
+      {!isDemoSession && <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />}
       <UserProfileModal isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} />
       <FirstTimeSetupWizard isOpen={showSetupWizard} onClose={() => setShowSetupWizard(false)} />
       <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
@@ -2992,8 +3015,8 @@ const DashboardLayout = () => {
       />
       <MobileLanAccessModal isOpen={showLanModal} onClose={() => setShowLanModal(false)} />
       <CashierRegisterModal isOpen={showRegisterModal} onClose={() => setShowRegisterModal(false)} selectedCompany={selectedCompany} />
-      <AutoBackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />
-      <RemoteDiagnosticsModal isOpen={showDiagModal} onClose={() => setShowDiagModal(false)} initialTab={diagInitialTab} />
+      {!isDemoSession && <AutoBackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />}
+      {!isDemoSession && <RemoteDiagnosticsModal isOpen={showDiagModal} onClose={() => setShowDiagModal(false)} initialTab={diagInitialTab} />}
 
       {/* ─── CONSOLIDATED ENTERPRISE GROUP WORKSPACES OVERVIEW MODAL ─── */}
       {showGroupModal && (

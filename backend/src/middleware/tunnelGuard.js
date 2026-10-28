@@ -146,6 +146,15 @@ function tunnelGuard(req, res, next) {
     }
   }
 
+  // 2b. Block installer distribution binaries over public tunnels
+  if (isExternal && (path.startsWith('/dist_installer') || path.endsWith('.exe') || path.endsWith('.msi'))) {
+    return res.status(403).json({
+      success: false,
+      error: 'InstallerDownloadsRestricted',
+      message: 'Access to software setup executables is restricted to local installation management.'
+    });
+  }
+
   // 3. Endpoint Access Policy for External / Tunnel Traffic
   if (isExternal && path.startsWith('/api/')) {
     const host = (req.headers.host || '').toLowerCase();
@@ -164,7 +173,6 @@ function tunnelGuard(req, res, next) {
     const isPublicEndpoint =
       path.startsWith('/api/passbook') ||
       path.startsWith('/api/store') ||
-      path.startsWith('/api/backup') ||
       path.startsWith('/api/auth/login') ||
       path.startsWith('/api/auth/companies') ||
       path.startsWith('/api/auth/me') ||
@@ -173,16 +181,16 @@ function tunnelGuard(req, res, next) {
       path === '/health';
 
     if (!isPublicEndpoint) {
-      // Any other ERP route coming through tunnel REQUIRES valid JWT authentication
+      // Any other ERP route coming through tunnel REQUIRES valid administrative JWT authentication
       const authHeader = req.headers?.authorization || req.headers?.['x-access-token'];
       const token = authHeader ? (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader) : (req.query?.token || null);
       const decoded = token ? verifyToken(token) : null;
 
-      if (!decoded) {
+      if (!decoded || decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo') {
         return res.status(401).json({
           success: false,
           error: 'ExternalAccessUnauthorized',
-          message: 'Access to administrative ERP endpoints requires active authentication.'
+          message: 'Access to administrative ERP endpoints requires active administrative authentication.'
         });
       }
     }

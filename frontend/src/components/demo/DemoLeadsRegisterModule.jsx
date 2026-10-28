@@ -10,7 +10,10 @@ const DemoLeadsRegisterModule = () => {
   const fetchLeads = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/demo/leads');
+      const token = localStorage.getItem('busysync_token');
+      const res = await fetch('/api/auth/demo/leads', {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
       const data = await res.json();
       if (data && data.success) {
         setLeads(data.leads || []);

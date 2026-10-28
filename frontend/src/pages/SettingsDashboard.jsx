@@ -30,10 +30,11 @@ const SettingsDashboard = () => {
   const { 
     hideSaleNumbers, toggleHideSaleNumbers, setHideSaleNumbers,
     hideAllNumbers, toggleHideAllNumbers, setHideAllNumbers,
-    isSaleHidden, isAllHidden 
+    isSaleHidden, isAllHidden, isDemoMode 
   } = usePrivacy();
   const { license } = useLicense();
-  const { selectedCompany: activeAuthCompany, companies: authCompanies } = useAuth();
+  const { user, selectedCompany: activeAuthCompany, companies: authCompanies } = useAuth();
+  const isDemoSession = Boolean(isDemoMode || user?.role === 'DEMO' || user?.isDemo || user?.username === 'demo');
   const { profile: currentIndustryProfile, allProfiles, setCompanyIndustry, industryCode: activeCompanyIndustryCode, normalizeIndustryLicenses } = useIndustry();
   const [selectedLicenceIndustry, setSelectedLicenceIndustry] = useState(activeCompanyIndustryCode || 'AGRI');
 
@@ -144,6 +145,10 @@ const SettingsDashboard = () => {
   const [copiedKey, setCopiedKey] = useState(false);
 
   const fetchApiKey = async () => {
+    if (isDemoSession) {
+      setApiKey('demo_sec_live_9941a8e244b0c791');
+      return;
+    }
     try {
       const res = await fetch(`/api/crm/busy-integration`, { headers: getAuthHeaders() });
       if (res.ok) {
@@ -163,6 +168,10 @@ const SettingsDashboard = () => {
   };
 
   const regenerateApiKey = async () => {
+    if (isDemoSession) {
+      toast.error('API Key generation is disabled in Demo Mode.');
+      return;
+    }
     if (!window.confirm('Generating a new API key will invalidate the old one. Busy ERP configurations must be updated with the new key. Proceed?')) return;
     try {
       const res = await fetch(`/api/crm/busy-integration/generate`, {
@@ -512,6 +521,10 @@ const SettingsDashboard = () => {
   const getInitialSettingsTab = () => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('tab');
+      const isDemo = localStorage.getItem('busysync_demo_mode') === 'true';
+      if (isDemo && (p === 'ship' || p === 'feedback' || p === 'demo-leads' || p === 'terminal')) {
+        return 'system';
+      }
       if (p === 'sync' || p === 'audit-doctor' || p === 'resources' || p === 'integration' || p === 'busy') {
         return 'busy';
       }
@@ -520,6 +533,13 @@ const SettingsDashboard = () => {
     return 'profile';
   };
   const [activeSettingsTab, setActiveSettingsTab] = useState(getInitialSettingsTab);
+
+  // Strictly lock out demo users from developer/administrative tabs
+  useEffect(() => {
+    if (isDemoSession && (activeSettingsTab === 'ship' || activeSettingsTab === 'feedback' || activeSettingsTab === 'demo-leads' || activeSettingsTab === 'terminal')) {
+      setActiveSettingsTab('system');
+    }
+  }, [isDemoSession, activeSettingsTab]);
 
   const getInitialBusySubTab = () => {
     if (typeof window !== 'undefined') {
@@ -572,13 +592,13 @@ const SettingsDashboard = () => {
   };
 
   useEffect(() => {
-    if (activeSettingsTab === 'terminal') {
+    if (activeSettingsTab === 'terminal' && !isDemoSession) {
       fetchTerminalLogs();
       fetchServerStatus();
       const interval = setInterval(fetchTerminalLogs, 2000);
       return () => clearInterval(interval);
     }
-  }, [activeSettingsTab]);
+  }, [activeSettingsTab, isDemoSession]);
 
   // Server & Startup Control State
   const [startupEnabled, setStartupEnabled] = useState(false);
@@ -1918,9 +1938,11 @@ const SettingsDashboard = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               {[
                 { id: 'system', label: 'System & Appearance', icon: Sliders, color: '#6366f1', desc: 'Dark/light, database cache & WAL' },
-                { id: 'ship', label: 'Installation Suite', icon: Package, color: '#f59e0b', desc: 'Offline client installer builds' },
-                { id: 'feedback', label: 'Feedback & Error Logs', icon: AlertCircle, color: '#ef4444', desc: 'Direct WhatsApp to Shubham' },
-                { id: 'demo-leads', label: 'Demo Leads Register', icon: Users, color: '#10b981', desc: 'Captured prospective leads & WhatsApp follow-ups' },
+                ...(!isDemoSession ? [
+                  { id: 'ship', label: 'Installation Suite', icon: Package, color: '#f59e0b', desc: 'Offline client installer builds' },
+                  { id: 'feedback', label: 'Feedback & Error Logs', icon: AlertCircle, color: '#ef4444', desc: 'Direct WhatsApp to Shubham' },
+                  { id: 'demo-leads', label: 'Demo Leads Register', icon: Users, color: '#10b981', desc: 'Captured prospective leads & WhatsApp follow-ups' },
+                ] : [])
               ].map(t => {
                 const isActive = activeSettingsTab === t.id;
                 const Icon = t.icon;
@@ -3815,7 +3837,7 @@ const SettingsDashboard = () => {
                   { id: 'mapping', label: 'Item Master Mapping' },
                   { id: 'audit', label: 'Ledger Audit Doctor' },
                   { id: 'resources', label: 'Format Resources' },
-                  { id: 'integration', label: 'API & Integration' }
+                  ...(!isDemoSession ? [{ id: 'integration', label: 'API & Integration' }] : [])
                 ].map(tool => (
                   <button
                     key={tool.id}
@@ -5627,7 +5649,7 @@ const SettingsDashboard = () => {
             )}
 
             {/* ── SUB-SECTION: API & INTEGRATION ── */}
-            {(busySubTab === 'busy' || busySubTab === 'integration' || busySubTab === 'all') && (
+            {!isDemoSession && (busySubTab === 'busy' || busySubTab === 'integration' || busySubTab === 'all') && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
                 {/* ── NATIVE BUSY SMS & WHATSAPP INTEGRATION STUDIO ── */}
                 <BusySmsIntegrationPanel
@@ -5908,12 +5930,13 @@ const SettingsDashboard = () => {
             </div>
 
             {/* System Log Register & Demo Session Auditing */}
-            <SystemLogRegisterCard />
+            {!isDemoSession && <SystemLogRegisterCard />}
 
             {/* Over-The-Air (OTA) Updates & Master Sync */}
-            <OtaUpdateClientCard />
+            {!isDemoSession && <OtaUpdateClientCard />}
 
             {/* Danger Zone */}
+            {!isDemoSession && (
             <div style={{
               borderRadius: 'var(--radius-xl)',
               border: '1px solid rgba(239, 68, 68, 0.25)',
@@ -6012,6 +6035,7 @@ const SettingsDashboard = () => {
                 </button>
               </div>
             </div>
+            )}
           </div>
         )}
 
@@ -6684,7 +6708,7 @@ const SettingsDashboard = () => {
         </div>
       )}
 
-        {activeSettingsTab === 'ship' && (
+        {activeSettingsTab === 'ship' && !isDemoSession && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
             <ShippingSuiteCard />
             {isMaster && <ShipManagerPanel />}
@@ -6858,12 +6882,12 @@ const SettingsDashboard = () => {
         )}
 
         {/* ── TAB: DEVELOPER FEEDBACK & ERROR LOGS DISPATCH ── */}
-        {activeSettingsTab === 'feedback' && (
+        {activeSettingsTab === 'feedback' && !isDemoSession && (
           <DeveloperFeedbackModule />
         )}
 
         {/* ── TAB: DEMO LEADS REGISTER & WHATSAPP FOLLOW-UP ── */}
-        {activeSettingsTab === 'demo-leads' && (
+        {activeSettingsTab === 'demo-leads' && !isDemoSession && (
           <DemoLeadsRegisterModule />
         )}
     </div>

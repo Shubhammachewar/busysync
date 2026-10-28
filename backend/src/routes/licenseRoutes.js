@@ -4,9 +4,52 @@ const path = require('path');
 const fs = require('fs');
 const licenseService = require('../services/licenseService');
 
+const { verifyToken } = require('../utils/tokenManager');
+
+// Guard against demo sessions mutating licenses or accessing developer license ledger
+const blockLicenseMutationInDemo = (req, res, next) => {
+  const authHeader = req.headers['authorization'] || req.headers['x-access-token'];
+  if (authHeader) {
+    const token = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(authHeader).trim();
+    const decoded = verifyToken(token);
+    if (decoded && (decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo')) {
+      return res.status(403).json({
+        error: 'Access denied: License state cannot be modified in Demo Mode.',
+        code: 'DemoFeatureRestricted'
+      });
+    }
+  }
+  if (req.headers['x-demo-mode'] === 'true' || req.query.demo === 'true') {
+    return res.status(403).json({
+      error: 'Access denied: License state cannot be modified in Demo Mode.',
+      code: 'DemoFeatureRestricted'
+    });
+  }
+  next();
+};
+
 // Middleware to restrict vendor distribution actions to Master Authority installations
 const requireMasterAuthority = (req, res, next) => {
   if (process.env.NODE_ENV === 'test') return next();
+
+  const authHeader = req.headers['authorization'] || req.headers['x-access-token'];
+  if (authHeader) {
+    const token = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(authHeader).trim();
+    const decoded = verifyToken(token);
+    if (decoded && (decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo')) {
+      return res.status(403).json({
+        error: 'Access denied: Master vendor authority and installation suite are disabled in Demo Mode.',
+        code: 'DemoFeatureRestricted'
+      });
+    }
+  }
+  if (req.headers['x-demo-mode'] === 'true' || req.query.demo === 'true') {
+    return res.status(403).json({
+      error: 'Access denied: Master vendor authority and installation suite are disabled in Demo Mode.',
+      code: 'DemoFeatureRestricted'
+    });
+  }
+
   if (!licenseService.isMasterAuthority()) {
     return res.status(403).json({
       error: 'Access denied: Master vendor authority required to access distribution ledger and key generation.',
@@ -61,7 +104,7 @@ router.get('/features', (req, res) => {
 });
 
 // 4. Activate current machine with license key
-router.post('/activate', (req, res) => {
+router.post('/activate', blockLicenseMutationInDemo, (req, res) => {
   try {
     const { licenseKey } = req.body;
     if (!licenseKey) {
@@ -80,7 +123,7 @@ router.post('/activate', (req, res) => {
 });
 
 // 4b. Deactivate / Lock current machine (for lock test)
-router.post('/lock', (req, res) => {
+router.post('/lock', blockLicenseMutationInDemo, (req, res) => {
   try {
     const result = licenseService.deactivateLicense();
     res.json(result);
@@ -90,7 +133,7 @@ router.post('/lock', (req, res) => {
 });
 
 // 4c. Restore default master license
-router.post('/restore-default', (req, res) => {
+router.post('/restore-default', blockLicenseMutationInDemo, (req, res) => {
   try {
     licenseService.ensureDefaultLicense();
     res.json(licenseService.getActiveLicense());
@@ -192,7 +235,7 @@ router.get('/grace-status', (req, res) => {
 });
 
 // 3d. Activate 72-Hour Emergency Grace Period
-router.post('/grace-period', (req, res) => {
+router.post('/grace-period', blockLicenseMutationInDemo, (req, res) => {
   try {
     const result = licenseService.activateGracePeriod();
     if (!result.success) {

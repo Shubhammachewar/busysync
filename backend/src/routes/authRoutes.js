@@ -973,9 +973,26 @@ router.post('/demo/switch-industry', async (req, res) => {
 /**
  * GET /api/auth/demo/leads
  * Returns all prospective leads captured via demo tour verification
+ * Strictly restricted to verified administrator/master users.
  */
 router.get('/demo/leads', async (req, res) => {
   try {
+    const authHeader = req.headers.authorization || req.headers['x-access-token'];
+    let token = null;
+    if (authHeader && typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7).trim();
+    } else if (authHeader) {
+      token = String(authHeader).trim();
+    }
+    const decoded = token ? verifyToken(token) : null;
+    if (!decoded || decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo') {
+      return res.status(403).json({
+        success: false,
+        error: 'AccessDenied',
+        message: 'Demo leads register is confidential and restricted to system administrators.'
+      });
+    }
+
     let leads = [];
     if (fs.existsSync(DEMO_LEADS_FILE)) {
       leads = JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf-8'));

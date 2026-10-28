@@ -78,6 +78,87 @@ async function demoIsolationGuard(req, res, next) {
     return next();
   }
 
+  // 1. Strictly block developer tools, installer builders, lead registers, and system controls in Demo mode
+  const isDeveloperOrConfidential = (
+    rawPath.includes('/api/auth/demo/leads') ||
+    rawPath.includes('/api/license/build-installer') ||
+    rawPath.includes('/api/license/ship-package') ||
+    rawPath.includes('/api/license/generate') ||
+    rawPath.includes('/api/license/ledger') ||
+    rawPath.includes('/api/license/clock-resync') ||
+    rawPath.includes('/api/license/lock') ||
+    rawPath.includes('/api/license/restore-default') ||
+    rawPath.includes('/api/license/activate') ||
+    rawPath.includes('/api/license/grace-period') ||
+    rawPath.includes('/dist_installer') ||
+    rawPath.includes('/api/dashboards/settings/terminal-logs') ||
+    rawPath.includes('/api/dashboards/settings/server') ||
+    rawPath.includes('/api/dashboards/settings/toggle-startup') ||
+    rawPath.includes('/api/dashboards/settings/backup') ||
+    rawPath.includes('/api/dashboards/settings/activation-keys') ||
+    rawPath.includes('/api/dashboards/settings/generate-activation-key') ||
+    rawPath.includes('/api/dashboards/settings/build-exe') ||
+    rawPath.includes('/api/dashboards/settings/browse') ||
+    rawPath.includes('/api/dashboards/settings/browse-directory') ||
+    rawPath.includes('/api/dashboards/settings/software-directories') ||
+    rawPath.includes('/api/dashboards/settings/scan') ||
+    rawPath.includes('/api/dashboards/settings/select-data-path') ||
+    rawPath.includes('/api/dashboards/settings/create-company-folder') ||
+    rawPath.includes('/api/dashboards/settings/clear-data') ||
+    rawPath.includes('/api/dashboards/settings/clean-cache') ||
+    rawPath.includes('/api/dashboards/settings/reset-database') ||
+    rawPath.includes('/api/dashboards/settings/wal-checkpoint') ||
+    rawPath.includes('/api/dashboards/settings/feedback') ||
+    rawPath.includes('/api/dashboards/settings/bds-watcher') ||
+    rawPath.includes('/api/dashboards/settings/open-explorer') ||
+    rawPath.includes('/api/crm/busy-integration/generate') ||
+    rawPath.includes('/api/backup') ||
+    rawPath.includes('/api/ota') ||
+    rawPath.includes('/api/autoupdate') ||
+    rawPath.includes('/api/feedback/diagnostic-package')
+  );
+
+  if (isDeveloperOrConfidential) {
+    return res.status(403).json({
+      success: false,
+      error: 'DemoFeatureRestricted',
+      message: 'Access Restricted: Developer tools, installer building, terminal logs, and system controls are confidential and disabled in Demo Mode.'
+    });
+  }
+
+  // Sanitize Busy ERP integration API key & live WhatsApp logs for Demo mode
+  if (rawPath.startsWith('/api/crm/busy-integration') && req.method === 'GET') {
+    return res.json({
+      apiKey: 'demo_sec_live_9941a8e244b0c791',
+      connectedNumber: '919876543210'
+    });
+  }
+
+  if (rawPath.startsWith('/api/crm/busy-logs') && req.method === 'GET') {
+    return res.json([
+      {
+        id: 'demo_log_001',
+        timestamp: '11:15:00 AM',
+        date: new Date().toLocaleDateString('en-IN'),
+        phone: '9876543210',
+        voucherNo: 'DEMO-INV-001',
+        amount: '18,500',
+        status: 'SENT (Simulated Sandbox)',
+        partyName: 'Kisan Agro Traders'
+      },
+      {
+        id: 'demo_log_002',
+        timestamp: '10:45:20 AM',
+        date: new Date().toLocaleDateString('en-IN'),
+        phone: '9876543211',
+        voucherNo: 'DEMO-INV-002',
+        amount: '42,000',
+        status: 'SENT (Simulated Sandbox)',
+        partyName: 'Bharat Fertilizers Co.'
+      }
+    ]);
+  }
+
   const demoComp = await getDemoCompany();
   if (!demoComp) {
     return next();
