@@ -642,7 +642,8 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
       phone: shopPhone,
       address: shopAddress,
       gstin: shopGstin,
-      logoUrl: waSetting?.busyImageLogoUrl || '/shop-logo.png'
+      logoUrl: waSetting?.busyImageLogoUrl || '/shop-logo.png',
+      companyCode: company?.companyCode || 'COMP0001'
     },
     vouchers: displayVouchers
   };

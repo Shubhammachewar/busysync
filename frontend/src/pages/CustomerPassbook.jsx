@@ -9,7 +9,8 @@ import {
   MapPin, User, Receipt, Clock, Banknote, Calendar, SlidersHorizontal,
   X, Smartphone, Share2, Languages, Sun, Users,
   WifiOff, Send, HelpCircle, Tag, Sprout, Home, Moon, Image as ImageIcon,
-  Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award
+  Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award,
+  ShoppingBag, Plus, Minus, Trash2, Truck
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
@@ -73,6 +74,22 @@ const CustomerPassbook = () => {
 
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [receiptImageData, setReceiptImageData] = useState(null);
+
+  // 6b. WhatsApp Mini-Store & In-Stock Digital Catalog State
+  const [storeCatalogItems, setStoreCatalogItems] = useState([]);
+  const [storeCategories, setStoreCategories] = useState([]);
+  const [storeSelectedCat, setStoreSelectedCat] = useState('ALL');
+  const [storeSearchQuery, setStoreSearchQuery] = useState('');
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeCart, setStoreCart] = useState(() => {
+    try {
+      const saved = localStorage.getItem('busy_passbook_store_cart');
+      return saved ? JSON.parse(saved) : {};
+    } catch { return {}; }
+  });
+  const [showStoreCartModal, setShowStoreCartModal] = useState(false);
+  const [deliveryMode, setDeliveryMode] = useState('DELIVERY'); // 'DELIVERY' | 'PICKUP'
+  const [orderNotes, setOrderNotes] = useState('');
 
   // 7. PWA Install State
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -275,6 +292,203 @@ const CustomerPassbook = () => {
     setData(null);
     setError(null);
     setInputPhone('');
+  };
+
+  // -------------------------------------------------------------
+  // WhatsApp Mini-Store & In-Stock Digital Catalog Handlers
+  // -------------------------------------------------------------
+  const fetchStoreCatalog = useCallback(async () => {
+    const comp = data?.shop?.companyCode || 'COMP0001';
+    setStoreLoading(true);
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(comp)}/catalog?inStockOnly=true`);
+      const json = await res.json();
+      if (json.success && Array.isArray(json.items)) {
+        // Strict in-stock only: only items with stock > 0
+        const inStockItems = json.items.filter(it => (Number(it.stock) || 0) > 0);
+        setStoreCatalogItems(inStockItems);
+        if (Array.isArray(json.categories)) {
+          setStoreCategories(json.categories);
+        }
+      }
+    } catch (e) {
+      console.error('Error fetching store catalog:', e);
+    } finally {
+      setStoreLoading(false);
+    }
+  }, [data?.shop?.companyCode]);
+
+  useEffect(() => {
+    if (activeNav === 'store') {
+      fetchStoreCatalog();
+    }
+  }, [activeNav, fetchStoreCatalog]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('busy_passbook_store_cart', JSON.stringify(storeCart));
+    } catch {}
+  }, [storeCart]);
+
+  const handleAddToCart = (item) => {
+    setStoreCart(prev => {
+      const currentQty = prev[item.id]?.qty || 0;
+      const maxStock = Number(item.stock) || 9999;
+      if (currentQty >= maxStock) {
+        toast(lang === 'MR' ? `कमाल उपलब्ध स्टॉक ${maxStock} आहे` : `Max available stock is ${maxStock}`, { icon: '⚠️' });
+        return prev;
+      }
+      return {
+        ...prev,
+        [item.id]: {
+          id: item.id,
+          itemCode: item.itemCode,
+          name: item.name,
+          unit: item.unit,
+          salePrice: Number(item.salePrice) || 0,
+          mrp: Number(item.mrp) || 0,
+          stock: maxStock,
+          qty: currentQty + 1
+        }
+      };
+    });
+    toast.success(lang === 'MR' ? 'वस्तू कार्टमध्ये जोडली! 🛒' : 'Item added to cart! 🛒');
+  };
+
+  const handleUpdateCartQty = (itemId, delta) => {
+    setStoreCart(prev => {
+      const item = prev[itemId];
+      if (!item) return prev;
+      const newQty = item.qty + delta;
+      if (newQty <= 0) {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      }
+      if (newQty > item.stock) {
+        toast(lang === 'MR' ? `कमाल उपलब्ध स्टॉक ${item.stock} आहे` : `Max available stock is ${item.stock}`, { icon: '⚠️' });
+        return prev;
+      }
+      return {
+        ...prev,
+        [itemId]: { ...item, qty: newQty }
+      };
+    });
+  };
+
+  const handleRemoveFromCart = (itemId) => {
+    setStoreCart(prev => {
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+  };
+
+  const handleClearCart = () => {
+    setStoreCart({});
+  };
+
+  const cartItemList = useMemo(() => Object.values(storeCart), [storeCart]);
+  const cartTotalItems = useMemo(() => cartItemList.reduce((sum, it) => sum + (it.qty || 0), 0), [cartItemList]);
+  const cartSubtotal = useMemo(() => cartItemList.reduce((sum, it) => sum + ((it.salePrice || 0) * (it.qty || 0)), 0), [cartItemList]);
+  const cartSavings = useMemo(() => cartItemList.reduce((sum, it) => {
+    const mrp = Number(it.mrp) || 0;
+    const sale = Number(it.salePrice) || 0;
+    return sum + (mrp > sale ? (mrp - sale) * (it.qty || 0) : 0);
+  }, 0), [cartItemList]);
+
+  // Strict In-Stock Only filter + Category + Search query
+  const filteredStoreItems = useMemo(() => {
+    return storeCatalogItems.filter(it => {
+      const hasStock = (Number(it.stock) || 0) > 0;
+      if (!hasStock) return false;
+      const matchesCat = storeSelectedCat === 'ALL' || it.category === storeSelectedCat;
+      if (!matchesCat) return false;
+      if (!storeSearchQuery.trim()) return true;
+      const q = storeSearchQuery.toLowerCase();
+      return (it.name && it.name.toLowerCase().includes(q)) ||
+             (it.itemCode && String(it.itemCode).toLowerCase().includes(q)) ||
+             (it.category && it.category.toLowerCase().includes(q));
+    });
+  }, [storeCatalogItems, storeSelectedCat, storeSearchQuery]);
+
+  const handleSendWhatsAppOrder = async () => {
+    if (cartItemList.length === 0) {
+      toast.error(lang === 'MR' ? 'कार्ट रिकामे आहे!' : 'Cart is empty!');
+      return;
+    }
+
+    const shopPhone = data?.shop?.phone || '8928313708';
+    const cleanShopPhone = String(shopPhone).replace(/\D/g, '');
+    const fullShopPhone = cleanShopPhone.length === 10 ? `91${cleanShopPhone}` : cleanShopPhone;
+
+    const custName = data?.customer?.name || (lang === 'MR' ? 'ग्राहक' : 'Customer');
+    const custPhone = data?.customer?.phone || '';
+    const custAddr = data?.customer?.address || '';
+
+    // Create itemized order lines
+    let itemsText = '';
+    cartItemList.forEach((it, idx) => {
+      const lineTotal = (it.salePrice * it.qty).toLocaleString('en-IN');
+      itemsText += `${idx + 1}. *${it.name}*\n   ${it.qty} × ₹${it.salePrice} = *₹${lineTotal}*\n`;
+    });
+
+    const deliveryText = deliveryMode === 'DELIVERY'
+      ? (lang === 'MR' ? '🚚 होम डिलिव्हरी (Home Delivery)' : '🚚 Home Delivery')
+      : (lang === 'MR' ? '🏪 दुकानातून पिकअप (Store Pickup)' : '🏪 Store Pickup');
+
+    const msg = [
+      `🛒 *नवीन ऑर्डर (New Order) - ${data?.shop?.name || 'BusySync Store'}*`,
+      `━━━━━━━━━━━━━━━━━━`,
+      `👤 *ग्राहक (Customer):* ${custName}`,
+      custPhone ? `📞 *मोबाईल:* ${custPhone}` : null,
+      (deliveryMode === 'DELIVERY' && custAddr) ? `📍 *पत्ता:* ${custAddr}` : null,
+      `📦 *प्रकार:* ${deliveryText}`,
+      orderNotes ? `📝 *नोंद (Note):* ${orderNotes}` : null,
+      `━━━━━━━━━━━━━━━━━━`,
+      `*ऑर्डर साहित्य (Order Items):*`,
+      itemsText,
+      `━━━━━━━━━━━━━━━━━━`,
+      `💰 *एकूण रक्कम (Total):* ₹${cartSubtotal.toLocaleString('en-IN')}`,
+      cartSavings > 0 ? `🎉 *बचत (Savings):* ₹${cartSavings.toLocaleString('en-IN')}` : null,
+      `━━━━━━━━━━━━━━━━━━`,
+      lang === 'MR' 
+        ? `कृपया ही ऑर्डर तपासून कन्फर्म करा. धन्यवाद!` 
+        : `Please confirm and process this order. Thank you!`
+    ].filter(Boolean).join('\n');
+
+    // Also send order to backend for logging
+    try {
+      const comp = data?.shop?.companyCode || 'COMP0001';
+      fetch(`/api/store/${encodeURIComponent(comp)}/order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: custName,
+          customerPhone: custPhone,
+          deliveryAddress: deliveryMode === 'DELIVERY' ? custAddr : '',
+          deliveryMode: deliveryMode,
+          notes: orderNotes,
+          items: cartItemList.map(it => ({
+            id: it.id,
+            itemCode: it.itemCode,
+            name: it.name,
+            qty: it.qty,
+            unit: it.unit,
+            salePrice: it.salePrice,
+            total: it.salePrice * it.qty
+          })),
+          subtotal: cartSubtotal,
+          source: 'PASSBOOK_WHATSAPP'
+        })
+      }).catch(e => console.warn('Order background log failed', e));
+    } catch (_) {}
+
+    // Open WhatsApp
+    const waUrl = `https://wa.me/${fullShopPhone}?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank');
+    setShowStoreCartModal(false);
+    toast.success(lang === 'MR' ? 'ऑर्डर WhatsApp वर पाठवली! 🚀' : 'Order sent to WhatsApp! 🚀');
   };
 
   // Account Switching
@@ -1744,7 +1958,462 @@ const CustomerPassbook = () => {
         )}
 
         {/* ======================================================== */}
-        {/* TAB 3: GUIDES (मार्गदर्शन व मदत)                         */}
+        {/* TAB 3: MINI-STORE & DIGITAL CATALOG (केवळ उपलब्ध स्टॉक)  */}
+        {/* ======================================================== */}
+        {activeNav === 'store' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            {/* Header banner */}
+            <div style={{
+              background: dm ? 'rgba(5, 150, 105, 0.12)' : '#ecfdf5',
+              border: `1px solid ${dm ? 'rgba(5, 150, 105, 0.25)' : '#a7f3d0'}`,
+              borderRadius: '16px',
+              padding: '0.9rem 1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.6rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                  <div style={{
+                    background: '#059669',
+                    color: '#ffffff',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <ShoppingBag size={20} />
+                  </div>
+                  <div>
+                    <h2 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: theme.text }}>
+                      {lang === 'MR' ? 'डिजिटल कॅटलॉग व खरेदी' : 'Digital Catalog & Store'}
+                    </h2>
+                    <p style={{ fontSize: '0.74rem', color: theme.textMuted, margin: '0.1rem 0 0 0' }}>
+                      {lang === 'MR' ? 'थेट दुकानातून मागवा • फक्त उपलब्ध साठा' : 'Direct from store • In-stock items only'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={fetchStoreCatalog}
+                  disabled={storeLoading}
+                  title={lang === 'MR' ? 'स्टॉक रीफ्रेश करा' : 'Refresh Stock'}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.4rem 0.65rem',
+                    borderRadius: '8px',
+                    border: `1px solid ${theme.border}`,
+                    background: theme.cardBg,
+                    color: theme.text,
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <RefreshCw size={13} className={storeLoading ? 'spin' : ''} />
+                  <span>{lang === 'MR' ? 'रीफ्रेश' : 'Refresh'}</span>
+                </button>
+              </div>
+
+              {/* In-Stock Highlight Bar */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '0.3rem',
+                borderTop: `1px dashed ${dm ? 'rgba(5, 150, 105, 0.2)' : '#a7f3d0'}`
+              }}>
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  color: '#059669'
+                }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }}></span>
+                  <span>{filteredStoreItems.length} {lang === 'MR' ? 'उत्पादने उपलब्ध स्टॉकमध्ये' : 'Items In Stock'}</span>
+                </div>
+                {cartTotalItems > 0 && (
+                  <button
+                    onClick={() => setShowStoreCartModal(true)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#059669',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.2rem',
+                      padding: 0
+                    }}
+                  >
+                    <span>{cartTotalItems} {lang === 'MR' ? 'वस्तू कार्टमध्ये' : 'in cart'} (₹{cartSubtotal.toLocaleString('en-IN')})</span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Search Input Box */}
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={16}
+                color={theme.textMuted}
+                style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }}
+              />
+              <input
+                type="text"
+                value={storeSearchQuery}
+                onChange={(e) => setStoreSearchQuery(e.target.value)}
+                placeholder={lang === 'MR' ? 'उत्पादन किंवा कोड शोधा...' : 'Search products or item codes...'}
+                style={{
+                  width: '100%',
+                  padding: '0.65rem 2.2rem 0.65rem 2.3rem',
+                  borderRadius: '12px',
+                  border: `1.5px solid ${theme.border}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontSize: '0.85rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+              {storeSearchQuery && (
+                <button
+                  onClick={() => setStoreSearchQuery('')}
+                  style={{
+                    position: 'absolute',
+                    right: '0.65rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'transparent',
+                    border: 'none',
+                    color: theme.textMuted,
+                    cursor: 'pointer',
+                    padding: '0.2rem'
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+
+            {/* Category Chips Scroller */}
+            <div style={{
+              display: 'flex',
+              gap: '0.45rem',
+              overflowX: 'auto',
+              paddingBottom: '0.35rem',
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none'
+            }}>
+              <button
+                onClick={() => setStoreSelectedCat('ALL')}
+                style={{
+                  padding: '0.35rem 0.75rem',
+                  borderRadius: '100px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  background: storeSelectedCat === 'ALL' ? theme.primary : theme.cardBg,
+                  color: storeSelectedCat === 'ALL' ? '#ffffff' : theme.text,
+                  border: `1px solid ${storeSelectedCat === 'ALL' ? theme.primary : theme.border}`,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {lang === 'MR' ? 'सर्व उत्पादने' : 'All Products'}
+              </button>
+              {storeCategories.map(cat => (
+                <button
+                  key={cat.name}
+                  onClick={() => setStoreSelectedCat(cat.name)}
+                  style={{
+                    padding: '0.35rem 0.75rem',
+                    borderRadius: '100px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    background: storeSelectedCat === cat.name ? theme.primary : theme.cardBg,
+                    color: storeSelectedCat === cat.name ? '#ffffff' : theme.text,
+                    border: `1px solid ${storeSelectedCat === cat.name ? theme.primary : theme.border}`,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {cat.name} {cat.count ? `(${cat.count})` : ''}
+                </button>
+              ))}
+            </div>
+
+            {/* Product Cards Grid */}
+            {storeLoading ? (
+              <div style={{
+                textAlign: 'center',
+                padding: '3rem 1rem',
+                background: theme.cardBg,
+                borderRadius: '16px',
+                border: `1px solid ${theme.border}`,
+                color: theme.textMuted
+              }}>
+                <RefreshCw size={24} className="spin" style={{ margin: '0 auto 0.5rem', color: theme.primary }} />
+                <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>
+                  {lang === 'MR' ? 'उपलब्ध स्टॉक लोड होत आहे...' : 'Loading in-stock catalog...'}
+                </div>
+              </div>
+            ) : filteredStoreItems.length === 0 ? (
+              <div style={{
+                textAlign: 'center',
+                padding: '2.5rem 1rem',
+                background: theme.cardBg,
+                borderRadius: '16px',
+                border: `1px solid ${theme.border}`
+              }}>
+                <ShoppingBag size={36} color={theme.textMuted} style={{ margin: '0 auto 0.5rem', opacity: 0.6 }} />
+                <h3 style={{ fontSize: '1rem', fontWeight: 800, margin: '0 0 0.3rem 0', color: theme.text }}>
+                  {lang === 'MR' ? 'कोणतेही उपलब्ध उत्पादन सापडले नाही' : 'No In-Stock Items Found'}
+                </h3>
+                <p style={{ fontSize: '0.78rem', color: theme.textMuted, margin: 0 }}>
+                  {lang === 'MR' 
+                    ? 'कृपया सर्च किंवा कॅटेगरी फिल्टर बदला, किंवा दुकानदाराशी थेट संपर्क साधा.' 
+                    : 'Please try another search or category filter.'}
+                </p>
+                {(storeSearchQuery || storeSelectedCat !== 'ALL') && (
+                  <button
+                    onClick={() => { setStoreSearchQuery(''); setStoreSelectedCat('ALL'); }}
+                    style={{
+                      marginTop: '0.8rem',
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '8px',
+                      background: theme.primaryLight,
+                      color: theme.primary,
+                      border: 'none',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {lang === 'MR' ? 'फिल्टर हटवा' : 'Reset Filters'}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+                gap: '0.75rem',
+                marginBottom: '1rem'
+              }}>
+                {filteredStoreItems.map(it => {
+                  const inCartItem = storeCart[it.id];
+                  const isMaxStock = inCartItem && inCartItem.qty >= it.stock;
+
+                  return (
+                    <div
+                      key={it.id}
+                      style={{
+                        background: theme.cardBg,
+                        border: `1px solid ${inCartItem ? theme.primary : theme.border}`,
+                        borderRadius: '14px',
+                        padding: '0.75rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        boxShadow: inCartItem ? '0 4px 12px rgba(5, 150, 105, 0.12)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <div>
+                        {/* In-Stock Badge & Unit */}
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.3rem',
+                          marginBottom: '0.45rem'
+                        }}>
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            background: dm ? 'rgba(16, 185, 129, 0.15)' : '#ecfdf5',
+                            color: '#059669',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '100px',
+                            fontSize: '0.68rem',
+                            fontWeight: 800
+                          }}>
+                            <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#10b981' }}></span>
+                            {lang === 'MR' ? `स्टॉक: ${it.stock}` : `Stock: ${it.stock}`}
+                          </span>
+                          {it.unit && (
+                            <span style={{
+                              fontSize: '0.66rem',
+                              color: theme.textMuted,
+                              fontWeight: 700,
+                              background: dm ? 'rgba(255, 255, 255, 0.05)' : '#f1f5f9',
+                              padding: '0.1rem 0.35rem',
+                              borderRadius: '4px'
+                            }}>
+                              {it.unit}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Product Name */}
+                        <div style={{
+                          fontWeight: 800,
+                          fontSize: '0.84rem',
+                          color: theme.text,
+                          lineHeight: 1.3,
+                          marginBottom: '0.25rem',
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                          minHeight: '2.2rem'
+                        }}>
+                          {it.name}
+                        </div>
+
+                        {/* Category tag */}
+                        <div style={{
+                          fontSize: '0.65rem',
+                          color: theme.textMuted,
+                          marginBottom: '0.5rem',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {it.category}
+                        </div>
+                      </div>
+
+                      {/* Pricing and Cart Actions */}
+                      <div>
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'baseline',
+                          gap: '0.35rem',
+                          flexWrap: 'wrap',
+                          marginBottom: '0.4rem'
+                        }}>
+                          <span style={{ fontSize: '1rem', fontWeight: 900, color: theme.primary }}>
+                            ₹{it.salePrice.toLocaleString('en-IN')}
+                          </span>
+                          {it.mrp > it.salePrice && (
+                            <span style={{ fontSize: '0.72rem', color: theme.textMuted, textDecoration: 'line-through' }}>
+                              ₹{it.mrp.toLocaleString('en-IN')}
+                            </span>
+                          )}
+                          {it.savings > 0 && (
+                            <span style={{
+                              fontSize: '0.62rem',
+                              fontWeight: 800,
+                              background: dm ? 'rgba(234, 88, 12, 0.15)' : '#fff7ed',
+                              color: '#ea580c',
+                              padding: '0.05rem 0.3rem',
+                              borderRadius: '4px'
+                            }}>
+                              {it.discountPct}% छूट
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Add / Stepper */}
+                        {inCartItem ? (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            background: dm ? 'rgba(5, 150, 105, 0.2)' : '#ecfdf5',
+                            border: `1.5px solid ${theme.primary}`,
+                            borderRadius: '8px',
+                            padding: '0.15rem 0.3rem'
+                          }}>
+                            <button
+                              onClick={() => handleUpdateCartQty(it.id, -1)}
+                              aria-label="Decrease quantity"
+                              style={{
+                                background: theme.primary,
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '5px',
+                                width: '24px',
+                                height: '24px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span style={{ fontWeight: 800, fontSize: '0.85rem', color: theme.primary, minWidth: '22px', textAlign: 'center' }}>
+                              {inCartItem.qty}
+                            </span>
+                            <button
+                              onClick={() => handleUpdateCartQty(it.id, 1)}
+                              disabled={isMaxStock}
+                              aria-label="Increase quantity"
+                              style={{
+                                background: isMaxStock ? theme.textMuted : theme.primary,
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '5px',
+                                width: '24px',
+                                height: '24px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: isMaxStock ? 'not-allowed' : 'pointer'
+                              }}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => handleAddToCart(it)}
+                            style={{
+                              width: '100%',
+                              padding: '0.45rem',
+                              background: theme.primary,
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '8px',
+                              fontWeight: 700,
+                              fontSize: '0.78rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.3rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Plus size={13} />
+                            <span>{lang === 'MR' ? 'खरेदी करा' : 'Add to Cart'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 4: GUIDES (मार्गदर्शन व मदत)                         */}
         {/* ======================================================== */}
         {activeNav === 'guides' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
@@ -2208,6 +2877,68 @@ const CustomerPassbook = () => {
         )}
       </main>
 
+      {/* Floating Bottom Cart Pill (Visible whenever cart has items) */}
+      {cartTotalItems > 0 && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '68px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 'calc(100% - 1.5rem)',
+            maxWidth: '520px',
+            background: '#059669',
+            color: '#ffffff',
+            borderRadius: '16px',
+            padding: '0.7rem 1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            boxShadow: '0 10px 25px -5px rgba(5, 150, 105, 0.45), 0 8px 10px -6px rgba(5, 150, 105, 0.25)',
+            zIndex: 49,
+            cursor: 'pointer'
+          }}
+          onClick={() => setShowStoreCartModal(true)}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{
+              background: 'rgba(255, 255, 255, 0.2)',
+              padding: '0.4rem',
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <ShoppingBag size={20} color="#ffffff" />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>
+                {cartTotalItems} {lang === 'MR' ? 'वस्तू निवडल्या' : 'Items'} • ₹{cartSubtotal.toLocaleString('en-IN')}
+              </div>
+              {cartSavings > 0 && (
+                <div style={{ fontSize: '0.72rem', opacity: 0.9 }}>
+                  {lang === 'MR' ? `बचत: ₹${cartSavings.toLocaleString('en-IN')}` : `You save ₹${cartSavings.toLocaleString('en-IN')}`}
+                </div>
+              )}
+            </div>
+          </div>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            background: '#ffffff',
+            color: '#059669',
+            padding: '0.45rem 0.85rem',
+            borderRadius: '100px',
+            fontWeight: 800,
+            fontSize: '0.8rem'
+          }}>
+            <span>{lang === 'MR' ? 'ऑर्डर पहा' : 'View Cart'}</span>
+            <ArrowUpRight size={15} />
+          </div>
+        </div>
+      )}
+
       {/* ======================================================== */}
       {/* 3. BOTTOM APP NAVIGATION BAR (Mobile Native Minimal UI)  */}
       {/* ======================================================== */}
@@ -2226,7 +2957,7 @@ const CustomerPassbook = () => {
           maxWidth: '680px',
           margin: '0 auto',
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr 1fr 1fr',
+          gridTemplateColumns: 'repeat(5, 1fr)',
           alignItems: 'center'
         }}>
           {/* 1. Home / Ledger */}
@@ -2273,7 +3004,50 @@ const CustomerPassbook = () => {
             </span>
           </button>
 
-          {/* 3. Guides */}
+          {/* 3. Mini-Store & In-Stock Digital Catalog */}
+          <button
+            onClick={() => setActiveNav('store')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.2rem',
+              padding: '0.35rem 0',
+              cursor: 'pointer',
+              color: activeNav === 'store' ? theme.primary : theme.textMuted,
+              transition: 'all 0.15s ease',
+              position: 'relative'
+            }}
+          >
+            <div style={{ position: 'relative' }}>
+              <ShoppingBag size={20} strokeWidth={activeNav === 'store' ? 2.8 : 2} />
+              {cartTotalItems > 0 && (
+                <span style={{
+                  position: 'absolute',
+                  top: '-4px',
+                  right: '-8px',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '0.6rem',
+                  fontWeight: 900,
+                  borderRadius: '100px',
+                  padding: '0.05rem 0.3rem',
+                  minWidth: '15px',
+                  textAlign: 'center',
+                  lineHeight: '12px'
+                }}>
+                  {cartTotalItems}
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: '0.68rem', fontWeight: activeNav === 'store' ? 800 : 600 }}>
+              {lang === 'MR' ? 'खरेदी' : 'Store'}
+            </span>
+          </button>
+
+          {/* 4. Guides */}
           <button
             onClick={() => setActiveNav('guides')}
             style={{
@@ -2295,7 +3069,7 @@ const CustomerPassbook = () => {
             </span>
           </button>
 
-          {/* 4. Profile & Connect */}
+          {/* 5. Profile & Connect */}
           <button
             onClick={() => setActiveNav('profile')}
             style={{
@@ -3029,6 +3803,377 @@ const CustomerPassbook = () => {
             >
               {lang === 'MR' ? 'समजले' : 'Got it'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: WhatsApp Mini-Store & Order Cart Modal */}
+      {showStoreCartModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 110,
+          background: 'rgba(0, 0, 0, 0.65)',
+          backdropFilter: 'blur(6px)',
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'center'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            width: '100%',
+            maxWidth: '560px',
+            maxHeight: '90vh',
+            borderTopLeftRadius: '24px',
+            borderTopRightRadius: '24px',
+            padding: '1.25rem',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1rem',
+            border: `1px solid ${theme.border}`,
+            boxShadow: '0 -10px 40px rgba(0, 0, 0, 0.3)'
+          }}>
+            {/* Modal Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div style={{
+                  background: '#059669',
+                  color: '#ffffff',
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <ShoppingBag size={18} />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: theme.text }}>
+                    {lang === 'MR' ? 'माझी खरेदी कार्ट' : 'My Order Cart'}
+                  </h3>
+                  <p style={{ fontSize: '0.74rem', color: theme.textMuted, margin: 0 }}>
+                    {cartTotalItems} {lang === 'MR' ? 'उत्पादने निवडली' : 'items selected'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowStoreCartModal(false)}
+                style={{
+                  background: theme.border,
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: theme.text
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Delivery Mode Selector */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '0.5rem',
+              background: dm ? 'rgba(255, 255, 255, 0.04)' : '#f8fafc',
+              padding: '0.35rem',
+              borderRadius: '12px',
+              border: `1px solid ${theme.border}`
+            }}>
+              <button
+                onClick={() => setDeliveryMode('DELIVERY')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  padding: '0.55rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: deliveryMode === 'DELIVERY' ? theme.primary : 'transparent',
+                  color: deliveryMode === 'DELIVERY' ? '#ffffff' : theme.text,
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Truck size={15} />
+                <span>{lang === 'MR' ? '🚚 होम डिलिव्हरी' : '🚚 Home Delivery'}</span>
+              </button>
+
+              <button
+                onClick={() => setDeliveryMode('PICKUP')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  padding: '0.55rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: deliveryMode === 'PICKUP' ? theme.primary : 'transparent',
+                  color: deliveryMode === 'PICKUP' ? '#ffffff' : theme.text,
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Store size={15} />
+                <span>{lang === 'MR' ? '🏪 दुकानातून पिकअप' : '🏪 Store Pickup'}</span>
+              </button>
+            </div>
+
+            {/* Customer Details info block */}
+            <div style={{
+              background: theme.cardBg,
+              border: `1px solid ${theme.border}`,
+              borderRadius: '12px',
+              padding: '0.75rem',
+              fontSize: '0.76rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.3rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <User size={14} color={theme.primary} />
+                <span style={{ fontWeight: 800, color: theme.text }}>
+                  {data?.customer?.name || (lang === 'MR' ? 'ग्राहक' : 'Customer')}
+                </span>
+                {data?.customer?.phone && (
+                  <span style={{ color: theme.textMuted }}>• {data.customer.phone}</span>
+                )}
+              </div>
+              {deliveryMode === 'DELIVERY' && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', color: theme.textMuted }}>
+                  <MapPin size={14} color="#ea580c" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span>{data?.customer?.address || (lang === 'MR' ? 'पत्ता उपलब्ध नाही (ऑर्डरसोबत पाठवा)' : 'Address not specified')}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Cart Items List */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', maxHeight: '220px', overflowY: 'auto' }}>
+              {cartItemList.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '1.5rem', color: theme.textMuted, fontSize: '0.85rem' }}>
+                  {lang === 'MR' ? 'कार्ट रिकामे आहे' : 'Your cart is empty'}
+                </div>
+              ) : (
+                cartItemList.map(it => (
+                  <div
+                    key={it.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.6rem 0.75rem',
+                      borderRadius: '10px',
+                      background: dm ? 'rgba(255, 255, 255, 0.03)' : '#f8fafc',
+                      border: `1px solid ${theme.border}`
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0, marginRight: '0.6rem' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.82rem', color: theme.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {it.name}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: theme.textMuted }}>
+                        ₹{it.salePrice} × {it.qty} {it.unit ? `(${it.unit})` : ''} = <strong style={{ color: theme.primary }}>₹{(it.salePrice * it.qty).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        background: dm ? 'rgba(5, 150, 105, 0.2)' : '#ecfdf5',
+                        border: `1px solid ${theme.primary}`,
+                        borderRadius: '6px',
+                        padding: '0.1rem'
+                      }}>
+                        <button
+                          onClick={() => handleUpdateCartQty(it.id, -1)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: theme.primary,
+                            width: '22px',
+                            height: '22px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Minus size={11} />
+                        </button>
+                        <span style={{ fontWeight: 800, fontSize: '0.8rem', color: theme.primary, minWidth: '20px', textAlign: 'center' }}>
+                          {it.qty}
+                        </span>
+                        <button
+                          onClick={() => handleUpdateCartQty(it.id, 1)}
+                          disabled={it.qty >= it.stock}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: it.qty >= it.stock ? theme.textMuted : theme.primary,
+                            width: '22px',
+                            height: '22px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: it.qty >= it.stock ? 'not-allowed' : 'pointer'
+                          }}
+                        >
+                          <Plus size={11} />
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={() => handleRemoveFromCart(it.id)}
+                        title={lang === 'MR' ? 'हटवा' : 'Remove'}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#ef4444',
+                          cursor: 'pointer',
+                          padding: '0.3rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Special Instructions / Notes */}
+            <div>
+              <label style={{ fontSize: '0.74rem', fontWeight: 700, color: theme.textMuted, display: 'block', marginBottom: '0.3rem' }}>
+                {lang === 'MR' ? '📝 विशेष सूचना किंवा वेळ (पर्यायी):' : '📝 Order Notes or Delivery Time (Optional):'}
+              </label>
+              <input
+                type="text"
+                value={orderNotes}
+                onChange={(e) => setOrderNotes(e.target.value)}
+                placeholder={lang === 'MR' ? 'उदा. तातडीने पाठवा / दुपारी २ वाजता येईल...' : 'e.g. Please deliver by 4 PM...'}
+                style={{
+                  width: '100%',
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '10px',
+                  border: `1px solid ${theme.border}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontSize: '0.8rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            {/* Bill Total & Savings Breakdown */}
+            <div style={{
+              background: dm ? 'rgba(255, 255, 255, 0.04)' : '#f8fafc',
+              border: `1px solid ${theme.border}`,
+              borderRadius: '12px',
+              padding: '0.85rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: theme.textMuted }}>
+                <span>{lang === 'MR' ? 'उप-एकूण (Subtotal):' : 'Subtotal:'}</span>
+                <span>₹{cartSubtotal.toLocaleString('en-IN')}</span>
+              </div>
+              {cartSavings > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#059669', fontWeight: 700 }}>
+                  <span>{lang === 'MR' ? 'एकूण बचत (Total Savings):' : 'Total Savings:'}</span>
+                  <span>- ₹{cartSavings.toLocaleString('en-IN')}</span>
+                </div>
+              )}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: '1.05rem',
+                fontWeight: 900,
+                color: theme.text,
+                paddingTop: '0.45rem',
+                borderTop: `1px dashed ${theme.border}`
+              }}>
+                <span>{lang === 'MR' ? 'एकूण देय रक्कम:' : 'Total Payable:'}</span>
+                <span style={{ color: theme.primary }}>₹{cartSubtotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            {/* Actions: Send WhatsApp Order */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <button
+                onClick={handleSendWhatsAppOrder}
+                disabled={cartItemList.length === 0}
+                style={{
+                  width: '100%',
+                  padding: '0.85rem',
+                  borderRadius: '14px',
+                  background: '#25D366',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 900,
+                  fontSize: '0.95rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem',
+                  cursor: cartItemList.length === 0 ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 14px rgba(37, 211, 102, 0.4)',
+                  opacity: cartItemList.length === 0 ? 0.6 : 1
+                }}
+              >
+                <Smartphone size={18} />
+                <span>{lang === 'MR' ? '📱 WhatsApp वर थेट ऑर्डर पाठवा' : '📱 Order via WhatsApp'}</span>
+              </button>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button
+                  onClick={handleClearCart}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#ef4444',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '0.3rem 0.5rem'
+                  }}
+                >
+                  {lang === 'MR' ? 'कार्ट रिकामी करा' : 'Clear Cart'}
+                </button>
+                <button
+                  onClick={() => setShowStoreCartModal(false)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: theme.textMuted,
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '0.3rem 0.5rem'
+                  }}
+                >
+                  {lang === 'MR' ? 'आणखी खरेदी करा' : 'Continue Shopping'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
