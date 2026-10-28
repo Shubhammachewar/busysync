@@ -853,6 +853,19 @@ router.post('/demo/verify-otp', async (req, res) => {
       verifiedAt: new Date().toISOString()
     });
 
+    // Schedule automated WhatsApp follow-up (10 minutes after verification)
+    setTimeout(async () => {
+      try {
+        if (whatsappService && whatsappService.status === 'CONNECTED') {
+          const followUpMsg = `*BusySync Enterprise Suite*\n\nHello *${record.name}*,\nThank you for exploring our 1-Year Live Demo Tour!\n\nWould you like a quick 10-minute remote setup on your Busy / Tally PC to see your own data with zero cloud risks?\n\nReply *YES* to connect directly with our technical team.\n\n_BusySync Support Team_\n📞 +91 9423789445`;
+          await whatsappService.sendMessage(record.phone, followUpMsg);
+          console.log(`[DEMO AUTO FOLLOW-UP] Dispatched to ${record.phone}`);
+        }
+      } catch (err) {
+        console.warn('[DEMO AUTO FOLLOW-UP] Could not send follow-up:', err.message);
+      }
+    }, 10 * 60 * 1000);
+
     // Ensure demo account exists
     let demoUser = await prisma.user.findUnique({
       where: { username: 'demo' }
@@ -954,6 +967,25 @@ router.post('/demo/switch-industry', async (req, res) => {
   } catch (err) {
     console.error('Demo switch industry error:', err);
     return res.status(500).json({ success: false, error: 'Failed to switch demo industry' });
+  }
+});
+
+/**
+ * GET /api/auth/demo/leads
+ * Returns all prospective leads captured via demo tour verification
+ */
+router.get('/demo/leads', async (req, res) => {
+  try {
+    let leads = [];
+    if (fs.existsSync(DEMO_LEADS_FILE)) {
+      leads = JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf-8'));
+    }
+    // Sort by latest createdAt desc
+    leads.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return res.json({ success: true, count: leads.length, leads });
+  } catch (err) {
+    console.error('Fetch demo leads error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch demo leads' });
   }
 });
 

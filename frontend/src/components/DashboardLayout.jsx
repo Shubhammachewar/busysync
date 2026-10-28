@@ -29,6 +29,10 @@ import ErrorBoundary from './ErrorBoundary';
 import PageLoader from './PageLoader';
 import WhatsAppSimulatorModal from './demo/WhatsAppSimulatorModal';
 import DemoTourModal from './demo/DemoTourModal';
+import MobilePassbookDemoModal from './demo/MobilePassbookDemoModal';
+import DemoRoiCalculatorModal from './demo/DemoRoiCalculatorModal';
+import DemoExitModal from './demo/DemoExitModal';
+import DemoChecklistWidget from './demo/DemoChecklistWidget';
 import { useLicense } from '../contexts/LicenseContext';
 import { useIndustry } from '../contexts/IndustryContext';
 import { logDemoActivity } from '../utils/demoLogger';
@@ -305,6 +309,39 @@ const DashboardLayout = () => {
   const { isFeatureDisabled, license } = useLicense();
   const [showWaSimulator, setShowWaSimulator] = useState(false);
   const [showDemoTour, setShowDemoTour] = useState(false);
+  const [waSimulatorData, setWaSimulatorData] = useState(null);
+  const [showPassbookModal, setShowPassbookModal] = useState(false);
+  const [showRoiModal, setShowRoiModal] = useState(false);
+  const [showExitModal, setShowExitModal] = useState(false);
+
+  // Global event listener for dynamic voucher WhatsApp simulation
+  useEffect(() => {
+    const handleSimOpen = (e) => {
+      if (e && e.detail) {
+        setWaSimulatorData(e.detail);
+      }
+      setShowWaSimulator(true);
+    };
+    window.addEventListener('busysync_demo_open_wa_simulator', handleSimOpen);
+    return () => window.removeEventListener('busysync_demo_open_wa_simulator', handleSimOpen);
+  }, []);
+
+  const handleSimulateBdsSync = () => {
+    setLiveSyncToast({
+      voucherNo: '25-26/D-POS015',
+      partyName: 'Arvind Verma Enterprises',
+      amount: '₹34,200',
+      type: 'SALES',
+      time: 'Just now',
+      latencyMs: '6.4ms'
+    });
+    playPosChime();
+    toast.success('⚡ Live BDS Engine extracted 5 new vouchers from Busy (MDB) in 6.4ms', {
+      icon: '⚡',
+      duration: 4000
+    });
+    setTimeout(() => setLiveSyncToast(null), 4000);
+  };
 
   const handleSwitchDemoIndustry = async (newInd) => {
     try {
@@ -1664,8 +1701,70 @@ const DashboardLayout = () => {
               </button>
             </div>
 
-            {/* Right: Actions (Tour, WhatsApp Simulator, Get License, Exit) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+            {/* Right: Actions (Simulate BDS, Passbook, ROI, Simulator, Tour, License, Exit) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleSimulateBdsSync}
+                style={{
+                  background: 'rgba(16, 185, 129, 0.2)',
+                  border: '1px solid rgba(16, 185, 129, 0.5)',
+                  color: '#6ee7b7',
+                  padding: '0.22rem 0.55rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem'
+                }}
+                title="Simulate <10ms Live BDS extraction from Busy database"
+              >
+                <Zap size={12} /> Simulate BDS Sync
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPassbookModal(true)}
+                style={{
+                  background: 'rgba(2, 132, 199, 0.2)',
+                  border: '1px solid rgba(2, 132, 199, 0.5)',
+                  color: '#7dd3fc',
+                  padding: '0.22rem 0.55rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem'
+                }}
+                title="Scan QR to open 24/7 Mobile Passbook on smartphone"
+              >
+                <Smartphone size={12} /> Passbook QR
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRoiModal(true)}
+                style={{
+                  background: 'rgba(245, 158, 11, 0.2)',
+                  border: '1px solid rgba(245, 158, 11, 0.5)',
+                  color: '#fde68a',
+                  padding: '0.22rem 0.55rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem'
+                }}
+                title="Calculate Time & Outstanding Recovery Savings"
+              >
+                <TrendingUp size={12} /> ROI Calc
+              </button>
               <button
                 type="button"
                 onClick={() => setShowDemoTour(true)}
@@ -1732,20 +1831,15 @@ const DashboardLayout = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setDemoMode(false);
-                  localStorage.removeItem('busysync_demo_mode');
-                  toast.success('Exited Demo Mode');
-                  logout();
-                }}
+                onClick={() => setShowExitModal(true)}
                 style={{
                   background: 'rgba(239, 68, 68, 0.15)',
                   border: '1px solid rgba(239, 68, 68, 0.35)',
                   color: '#fca5a5',
-                  padding: '0.25rem 0.55rem',
+                  padding: '0.22rem 0.55rem',
                   borderRadius: '6px',
                   cursor: 'pointer',
-                  fontSize: '0.74rem',
+                  fontSize: '0.72rem',
                   fontWeight: 600
                 }}
                 title="Log out and return to sign in"
@@ -3323,11 +3417,11 @@ const DashboardLayout = () => {
       <WhatsAppSimulatorModal
         isOpen={showWaSimulator}
         onClose={() => setShowWaSimulator(false)}
-        initialMessage={{
-          recipient: 'Alpha Supermarket & Retail',
+        initialMessage={waSimulatorData || {
+          recipient: 'Arvind Verma Enterprises',
           phone: '+91 98200 11111',
           amount: '14,850',
-          billNo: 'INV/24-25/0101'
+          billNo: '25-26/D-POS010'
         }}
       />
 
@@ -3337,6 +3431,39 @@ const DashboardLayout = () => {
         onClose={() => setShowDemoTour(false)}
         userName={user?.name || 'Partner'}
       />
+
+      {/* 📲 Scan-to-Phone Mobile Passbook Modal 📲 */}
+      <MobilePassbookDemoModal
+        isOpen={showPassbookModal}
+        onClose={() => setShowPassbookModal(false)}
+      />
+
+      {/* 💰 Enterprise ROI Calculator Modal 💰 */}
+      <DemoRoiCalculatorModal
+        isOpen={showRoiModal}
+        onClose={() => setShowRoiModal(false)}
+      />
+
+      {/* 🚪 Demo Exit-Intent Conversion Modal 🚪 */}
+      <DemoExitModal
+        isOpen={showExitModal}
+        onClose={() => setShowExitModal(false)}
+        onConfirmExit={() => {
+          setShowExitModal(false);
+          setDemoMode(false);
+          localStorage.removeItem('busysync_demo_mode');
+          toast.success('Exited Demo Mode');
+          logout();
+        }}
+      />
+
+      {/* 🎯 Floating Interactive Demo Quest Checklist 🎯 */}
+      {(isDemoMode || user?.role === 'DEMO' || user?.isDemo) && (
+        <DemoChecklistWidget
+          onOpenWaSimulator={() => setShowWaSimulator(true)}
+          onOpenPassbookModal={() => setShowPassbookModal(true)}
+        />
+      )}
 
       <style dangerouslySetInnerHTML={{__html: `
         .spinning { animation: spin 1s linear infinite; }

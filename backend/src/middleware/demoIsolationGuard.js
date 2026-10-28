@@ -139,7 +139,10 @@ async function demoIsolationGuard(req, res, next) {
 
   if (isWhatsAppDispatch && req.method === 'POST') {
     const recipient = req.body?.phone || req.body?.mobileNo || req.body?.recipientPhone || '9820011111';
-    const content = req.body?.message || req.body?.content || req.body?.template || 'Sample automated WhatsApp reminder with dynamic UPI QR code.';
+    const partyName = req.body?.partyName || req.body?.name || req.body?.customerName || 'Arvind Verma Enterprises';
+    const billNo = req.body?.billNo || req.body?.invoiceNo || req.body?.vchNo || 'INV/25-26/0101';
+    const amount = req.body?.amount || req.body?.totalAmt || '14,850';
+    const content = req.body?.message || req.body?.content || req.body?.template || `Dear ${partyName}, your tax invoice #${billNo} for ₹${amount} has been generated with dynamic UPI QR code.`;
 
     console.log(`[DEMO SIMULATOR] Intercepted WhatsApp dispatch to ${recipient} (Zero external transmission)`);
     return res.json({
@@ -149,6 +152,9 @@ async function demoIsolationGuard(req, res, next) {
       preview: {
         id: 'SIM_WA_' + Date.now(),
         recipient,
+        partyName,
+        billNo,
+        amount,
         content,
         timestamp: new Date().toISOString(),
         status: 'DELIVERED_SIMULATED',

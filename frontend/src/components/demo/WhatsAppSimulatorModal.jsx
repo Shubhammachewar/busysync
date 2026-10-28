@@ -6,10 +6,11 @@ const WhatsAppSimulatorModal = ({ isOpen, onClose, initialMessage }) => {
 
   if (!isOpen) return null;
 
-  const recipient = initialMessage?.recipient || 'Alpha Supermarket & Retail';
+  const recipient = initialMessage?.recipient || initialMessage?.partyName || 'Arvind Verma Enterprises';
   const phone = initialMessage?.phone || '+91 98200 11111';
   const amount = initialMessage?.amount || '14,850';
-  const billNo = initialMessage?.billNo || 'INV/24-25/0101';
+  const billNo = initialMessage?.billNo || '25-26/D-POS010';
+  const customMessage = initialMessage?.content || initialMessage?.message;
 
   return (
     <div className="modal-overlay" onClick={onClose} style={{ zIndex: 100 }}>
@@ -130,11 +131,17 @@ const WhatsAppSimulatorModal = ({ isOpen, onClose, initialMessage }) => {
             </div>
 
             {/* Message Body */}
-            <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#f0f2f5' }}>
-              Dear <strong>{recipient}</strong>,<br />
-              Greetings from <strong>Apex Enterprises</strong>.<br /><br />
-              Your invoice <strong>#{billNo}</strong> has an outstanding amount of <strong>₹{amount}</strong>.<br />
-              Kindly scan the dynamic UPI QR code below for instant zero-fee settlement.
+            <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#f0f2f5', whiteSpace: 'pre-line' }}>
+              {customMessage ? (
+                customMessage
+              ) : (
+                <>
+                  Dear <strong>{recipient}</strong>,<br />
+                  Greetings from <strong>Apex Enterprises</strong>.<br /><br />
+                  Your invoice <strong>#{billNo}</strong> has an outstanding amount of <strong>₹{amount}</strong>.<br />
+                  Kindly scan the dynamic UPI QR code below for instant zero-fee settlement.
+                </>
+              )}
             </div>
 
             {/* Simulated PDF Bill Attachment */}

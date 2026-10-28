@@ -22,6 +22,7 @@ import BusySmsIntegrationPanel from '../components/BusySmsIntegrationPanel';
 import SystemLogRegisterCard from '../components/SystemLogRegisterCard';
 import TallyConnectorPanel from '../components/TallyConnectorPanel';
 import AdvConnectorPanel from '../components/AdvConnectorPanel';
+import DemoLeadsRegisterModule from '../components/demo/DemoLeadsRegisterModule';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { SoftwareBadge, SoftwareAvatar, formatCompanyOptionLabel } from '../utils/softwareBadge';
 
@@ -1919,6 +1920,7 @@ const SettingsDashboard = () => {
                 { id: 'system', label: 'System & Appearance', icon: Sliders, color: '#6366f1', desc: 'Dark/light, database cache & WAL' },
                 { id: 'ship', label: 'Installation Suite', icon: Package, color: '#f59e0b', desc: 'Offline client installer builds' },
                 { id: 'feedback', label: 'Feedback & Error Logs', icon: AlertCircle, color: '#ef4444', desc: 'Direct WhatsApp to Shubham' },
+                { id: 'demo-leads', label: 'Demo Leads Register', icon: Users, color: '#10b981', desc: 'Captured prospective leads & WhatsApp follow-ups' },
               ].map(t => {
                 const isActive = activeSettingsTab === t.id;
                 const Icon = t.icon;
@@ -1936,13 +1938,13 @@ const SettingsDashboard = () => {
                       fontWeight: isActive ? 700 : 500,
                       color: isActive ? '#ffffff' : 'var(--text-secondary)',
                       background: isActive
-                        ? (t.id === 'feedback' ? 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' : 'var(--accent-primary)')
+                        ? (t.id === 'feedback' ? 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' : t.id === 'demo-leads' ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'var(--accent-primary)')
                         : 'transparent',
                       border: 'none',
                       cursor: 'pointer',
                       textAlign: 'left',
                       transition: 'all 0.15s ease',
-                      boxShadow: isActive ? (t.id === 'feedback' ? '0 2px 8px rgba(239, 68, 68, 0.4)' : '0 2px 8px rgba(59, 130, 246, 0.35)') : 'none'
+                      boxShadow: isActive ? (t.id === 'feedback' ? '0 2px 8px rgba(239, 68, 68, 0.4)' : t.id === 'demo-leads' ? '0 2px 8px rgba(16, 185, 129, 0.4)' : '0 2px 8px rgba(59, 130, 246, 0.35)') : 'none'
                     }}
                   >
                     <div style={{
@@ -6858,6 +6860,11 @@ const SettingsDashboard = () => {
         {/* ── TAB: DEVELOPER FEEDBACK & ERROR LOGS DISPATCH ── */}
         {activeSettingsTab === 'feedback' && (
           <DeveloperFeedbackModule />
+        )}
+
+        {/* ── TAB: DEMO LEADS REGISTER & WHATSAPP FOLLOW-UP ── */}
+        {activeSettingsTab === 'demo-leads' && (
+          <DemoLeadsRegisterModule />
         )}
     </div>
   );

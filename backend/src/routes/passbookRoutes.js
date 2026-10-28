@@ -21,6 +21,38 @@ const { addPaymentSubmission } = require('../services/passbookRevocationService'
 router.get('/:token', async (req, res) => {
   try {
     const { token } = req.params;
+
+    // Public Live Interactive Demo Passbook support
+    if (token === 'demo' || token === 'demo-passbook') {
+      const demoComp = await prisma.company.findUnique({
+        where: { companyCode: 'DEMO_CORP' },
+        include: { financialYears: { orderBy: { startDate: 'desc' }, take: 1 } }
+      });
+      if (demoComp) {
+        const fyId = demoComp.financialYears[0]?.id;
+        const demoAccount = await prisma.account.findFirst({
+          where: { companyId: demoComp.id, masterCode: 'DEMO_ACC_1939' }
+        }) || await prisma.account.findFirst({
+          where: { companyId: demoComp.id, parentGrp: { in: ['Farmer', 'Retailer', 'Sundry Debtors'] } }
+        }) || await prisma.account.findFirst({ where: { companyId: demoComp.id } });
+
+        if (demoAccount) {
+          const data = await getCustomerPassbookData(demoAccount.mobileNo || '9882963567', {
+            financialYearId: fyId,
+            accountCode: demoAccount.masterCode
+          });
+          return res.json({
+            success: true,
+            data: {
+              ...data,
+              isDemo: true,
+              demoNotice: 'Live Interactive Passbook Demo • Powered by BusySync Local BDS Engine'
+            }
+          });
+        }
+      }
+    }
+
     const auth = verifyPassbookToken(token);
 
     if (!auth) {
