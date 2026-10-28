@@ -20,16 +20,25 @@ const CustomerPassbook = () => {
   const queryToken = searchParams.get('token');
   const queryPhone = searchParams.get('c') || searchParams.get('phone') || searchParams.get('m');
   const queryAcc = searchParams.get('acc') || searchParams.get('accountCode');
-  const token = paramToken || queryToken || queryPhone || queryAcc || '';
+  const initialToken = (paramToken && paramToken !== '*') ? paramToken : (queryToken || queryPhone || queryAcc || '');
 
   // 1. Language State
   const [lang, setLang] = useState('MR'); // 'MR' | 'EN'
 
   // 2. Data & Fetching States
-  const [loading, setLoading] = useState(true);
+  const [activeToken, setActiveToken] = useState(() => {
+    if (initialToken) return initialToken;
+    try {
+      return localStorage.getItem('busy_passbook_active_token') || '';
+    } catch { return ''; }
+  });
+  const [inputPhone, setInputPhone] = useState('');
+  const [loading, setLoading] = useState(() => Boolean(initialToken || (typeof window !== 'undefined' && localStorage.getItem('busy_passbook_active_token'))));
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
   const [selectedAccountCode, setSelectedAccountCode] = useState(() => searchParams.get('acc') || '');
+
+  const effectiveToken = activeToken || initialToken || data?.customer?.phone || data?.customer?.accountCode || 'demo';
 
   // 3. App Bottom Navigation ('home' | 'bills' | 'guides' | 'profile')
   const [activeNav, setActiveNav] = useState('home');
@@ -166,28 +175,34 @@ const CustomerPassbook = () => {
   };
 
   // Fetch Passbook Data
-  const fetchPassbookData = useCallback(async (targetAcc = selectedAccountCode) => {
-    if (!token) {
+  const fetchPassbookData = useCallback(async (tokenToUse = activeToken, targetAcc = selectedAccountCode) => {
+    const tok = String(tokenToUse || activeToken || '').trim();
+    if (!tok || tok === '*') {
       setLoading(false);
-      setError('कृपया व्हॉट्सअॅप मेसेजमधील वैध पासबुक लिंक वापरा.');
+      setData(null);
       return;
     }
     setLoading(true);
     setError(null);
     try {
       const accQuery = targetAcc ? `?acc=${encodeURIComponent(targetAcc)}` : '';
-      const res = await fetch(`/api/passbook/${token}${accQuery}`);
+      const res = await fetch(`/api/passbook/${encodeURIComponent(tok)}${accQuery}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'अवैध किंवा अपूर्ण पासबुक लिंक.');
+        throw new Error(json.error || (lang === 'MR' ? 'अवैध किंवा अपूर्ण पासबुक लिंक.' : 'Invalid or incomplete passbook link.'));
       }
       setData(json.data);
       setIsOffline(false);
+      setActiveToken(tok);
+
+      try {
+        localStorage.setItem('busy_passbook_active_token', tok);
+      } catch {}
 
       // Cache locally for offline field use
       try {
         const nowIso = new Date().toISOString();
-        localStorage.setItem(`busy_passbook_offline_${token}`, JSON.stringify({
+        localStorage.setItem(`busy_passbook_offline_${tok}`, JSON.stringify({
           data: json.data,
           cachedAt: nowIso
         }));
@@ -208,7 +223,7 @@ const CustomerPassbook = () => {
     } catch (err) {
       // Offline fallback
       try {
-        const cachedRaw = localStorage.getItem(`busy_passbook_offline_${token}`);
+        const cachedRaw = localStorage.getItem(`busy_passbook_offline_${tok}`);
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw);
           if (parsed?.data) {
@@ -224,11 +239,43 @@ const CustomerPassbook = () => {
     } finally {
       setLoading(false);
     }
-  }, [token, selectedAccountCode]);
+  }, [activeToken, selectedAccountCode, lang]);
 
   useEffect(() => {
-    fetchPassbookData();
-  }, [fetchPassbookData]);
+    if (activeToken && activeToken !== '*') {
+      fetchPassbookData(activeToken);
+    } else {
+      setLoading(false);
+    }
+  }, [activeToken, fetchPassbookData]);
+
+  const handlePhoneSubmit = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const clean = inputPhone.replace(/\D/g, '');
+    if (clean.length !== 10) {
+      toast.error(lang === 'MR' ? 'कृपया १०-अंकी मोबाईल नंबर प्रविष्ट करा' : 'Please enter a valid 10-digit mobile number');
+      return;
+    }
+    setError(null);
+    setActiveToken(clean);
+    fetchPassbookData(clean);
+  };
+
+  const handleOpenDemo = () => {
+    setError(null);
+    setActiveToken('demo');
+    fetchPassbookData('demo');
+  };
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem('busy_passbook_active_token');
+    } catch {}
+    setActiveToken('');
+    setData(null);
+    setError(null);
+    setInputPhone('');
+  };
 
   // Account Switching
   const handleSwitchAccount = (newAccCode) => {
@@ -479,7 +526,7 @@ const CustomerPassbook = () => {
 
     setUtrSubmitting(true);
     try {
-      const res = await fetch(`/api/passbook/${token}/submit-payment-utr`, {
+      const res = await fetch(`/api/passbook/${effectiveToken}/submit-payment-utr`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -615,42 +662,178 @@ const CustomerPassbook = () => {
         background: theme.bg,
         color: theme.text,
         padding: '1.5rem',
-        textAlign: 'center',
-        fontFamily: 'system-ui, -apple-system, sans-serif'
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        position: 'relative'
       }}>
-        <div style={{
-          width: '64px',
-          height: '64px',
-          borderRadius: '20px',
-          background: theme.dangerLight,
-          color: theme.danger,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: '1rem'
-        }}>
-          <AlertCircle size={32} />
+        {/* Minimal Header Controls */}
+        <div style={{ position: 'absolute', top: '1.2rem', right: '1.2rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <button
+            onClick={() => setLang(l => l === 'MR' ? 'EN' : 'MR')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.25rem',
+              padding: '0.35rem 0.65rem',
+              borderRadius: '10px',
+              border: `1px solid ${theme.cardBorder}`,
+              background: theme.cardBg,
+              color: theme.primary,
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Languages size={14} />
+            <span>{lang === 'MR' ? 'EN' : 'मराठी'}</span>
+          </button>
+          <button
+            onClick={toggleDarkMode}
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '10px',
+              border: `1px solid ${theme.cardBorder}`,
+              background: theme.cardBg,
+              color: theme.textMuted,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
         </div>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-          {lang === 'MR' ? 'पासबुक लिंक अवैध आहे' : 'Invalid Passbook Link'}
-        </h2>
-        <p style={{ fontSize: '0.88rem', color: theme.textMuted, maxWidth: '400px', lineHeight: 1.5, marginBottom: '1.5rem' }}>
-          {error || 'कृपया दुकानदाराने पाठवलेली अधिकृत व्हॉट्सअॅप लिंक वापरा.'}
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          style={{
-            background: theme.primary,
-            color: '#fff',
-            border: 'none',
-            padding: '0.65rem 1.4rem',
-            borderRadius: '12px',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          {lang === 'MR' ? 'पुन्हा प्रयत्न करा' : 'Retry'}
-        </button>
+
+        <div style={{
+          background: theme.cardBg,
+          border: `1px solid ${theme.cardBorder}`,
+          borderRadius: '24px',
+          padding: '2rem 1.6rem',
+          maxWidth: '430px',
+          width: '100%',
+          boxShadow: '0 8px 30px rgba(0,0,0,0.06)',
+          textAlign: 'center',
+          boxSizing: 'border-box'
+        }}>
+          <div style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '20px',
+            background: error ? theme.dangerLight : theme.primaryLight,
+            color: error ? theme.danger : theme.primary,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: '1rem'
+          }}>
+            {error ? <AlertCircle size={32} /> : <Smartphone size={32} />}
+          </div>
+
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.4rem 0' }}>
+            {lang === 'MR' ? 'डिजिटल ग्राहक पासबुक' : 'Digital Customer Passbook'}
+          </h2>
+          <p style={{ fontSize: '0.82rem', color: theme.textMuted, margin: '0 0 1.4rem 0', lineHeight: 1.5 }}>
+            {lang === 'MR'
+              ? 'आपले खाते, बाकी रक्कम, खरेदी बिले व पावत्या तपासण्यासाठी आपला १०-अंकी मोबाईल नंबर टाका.'
+              : 'Enter your 10-digit registered mobile number to access your account ledger, bills & receipts.'}
+          </p>
+
+          {error && (
+            <div style={{
+              background: theme.dangerLight,
+              color: theme.danger,
+              border: `1px solid ${theme.dangerLight}`,
+              padding: '0.65rem 0.9rem',
+              borderRadius: '12px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              marginBottom: '1.2rem',
+              textAlign: 'left'
+            }}>
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handlePhoneSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div style={{ position: 'relative' }}>
+              <Phone size={17} color={theme.textMuted} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <input
+                type="tel"
+                maxLength={10}
+                value={inputPhone}
+                onChange={e => setInputPhone(e.target.value.replace(/\D/g, ''))}
+                placeholder={lang === 'MR' ? '१०-अंकी मोबाईल नंबर (उदा. 9822XXXXXX)' : 'Enter 10-digit mobile number'}
+                style={{
+                  width: '100%',
+                  padding: '0.8rem 1rem 0.8rem 2.7rem',
+                  borderRadius: '14px',
+                  border: `1.5px solid ${theme.cardBorder}`,
+                  background: theme.bg,
+                  color: theme.text,
+                  fontSize: '0.96rem',
+                  fontWeight: 700,
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+                autoFocus
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={inputPhone.length !== 10}
+              style={{
+                padding: '0.8rem',
+                borderRadius: '14px',
+                background: inputPhone.length === 10 ? theme.primary : 'rgba(5, 150, 105, 0.4)',
+                color: '#ffffff',
+                fontWeight: 800,
+                fontSize: '0.92rem',
+                border: 'none',
+                cursor: inputPhone.length === 10 ? 'pointer' : 'not-allowed',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                transition: 'all 0.2s'
+              }}
+            >
+              <CheckCircle2 size={17} />
+              <span>{lang === 'MR' ? 'पासबुक उघडा' : 'View Passbook'}</span>
+            </button>
+          </form>
+
+          {/* Quick Demo Passbook Access */}
+          <div style={{ marginTop: '1.4rem', paddingTop: '1.2rem', borderTop: `1px dashed ${theme.cardBorder}` }}>
+            <button
+              type="button"
+              onClick={handleOpenDemo}
+              style={{
+                width: '100%',
+                padding: '0.75rem',
+                borderRadius: '14px',
+                background: dm ? 'rgba(2, 132, 199, 0.15)' : '#f0f9ff',
+                border: `1px solid ${dm ? '#0369a1' : '#bae6fd'}`,
+                color: '#0284c7',
+                fontWeight: 800,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem'
+              }}
+            >
+              <Sparkles size={16} />
+              <span>{lang === 'MR' ? '🌟 थेट लाइव्ह डेमो पासबुक पहा (Demo)' : '🌟 Explore Live Demo Passbook'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div style={{ marginTop: '1.5rem', fontSize: '0.74rem', color: theme.textMuted }}>
+          BusySync Digital Passbook Engine • 24/7 Self-Service
+        </div>
       </div>
     );
   }
@@ -780,6 +963,28 @@ const CustomerPassbook = () => {
               }}
             >
               {dm ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            {/* Switch Phone / Logout */}
+            <button
+              onClick={handleLogout}
+              title={lang === 'MR' ? 'बाहेर पडा / दुसरा नंबर वापरा' : 'Switch Mobile / Logout'}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.2rem',
+                padding: '0.35rem 0.55rem',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                borderRadius: '10px',
+                border: `1px solid ${theme.cardBorder}`,
+                background: theme.cardBg,
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={13} />
+              <span>{lang === 'MR' ? 'बाहेर' : 'Exit'}</span>
             </button>
 
             {/* Install PWA Icon (if available) */}
@@ -999,7 +1204,7 @@ const CustomerPassbook = () => {
             {/* Quick Actions (Statement PDF, Share Card) */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '1.2rem' }}>
               <a
-                href={`/api/passbook/${token}/statement-pdf?acc=${encodeURIComponent(selectedAccountCode || '')}&download=1`}
+                href={`/api/passbook/${effectiveToken}/statement-pdf?acc=${encodeURIComponent(selectedAccountCode || '')}&download=1`}
                 target="_blank"
                 rel="noreferrer"
                 style={{
@@ -1298,7 +1503,7 @@ const CustomerPassbook = () => {
               ))}
             </div>
 
-            {/* Search & Category Filter Bar */}
+            {/* Search Bar */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.9rem' }}>
               {/* Search input */}
               <div style={{
@@ -1315,8 +1520,8 @@ const CustomerPassbook = () => {
                   type="text"
                   placeholder={
                     billSubTab === 'PRODUCTS'
-                      ? (lang === 'MR' ? 'उत्पादन शोधा (उदा. युरिया, 10:26:26)...' : 'Search products...')
-                      : (lang === 'MR' ? 'बिल क्र, रक्कम किंवा साहित्य शोधा...' : 'Search by bill #, amount...')
+                      ? (lang === 'MR' ? 'उत्पादन किंवा साहित्य शोधा...' : 'Search products...')
+                      : (lang === 'MR' ? 'बिल क्र, रक्कम किंवा तपशील शोधा...' : 'Search by bill #, amount or details...')
                   }
                   value={billsSearch}
                   onChange={(e) => setBillsSearch(e.target.value)}
@@ -1337,35 +1542,6 @@ const CustomerPassbook = () => {
                     <X size={14} />
                   </button>
                 )}
-              </div>
-
-              {/* Category Pills (All, Fertilizers, Seeds, Pesticides, Other) */}
-              <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.2rem' }}>
-                {[
-                  { id: 'ALL', mr: 'सर्व', en: 'All' },
-                  { id: 'FERTILIZER', mr: '🌱 खते', en: 'Fertilizer' },
-                  { id: 'SEED', mr: '🌾 बियाणे', en: 'Seeds' },
-                  { id: 'PESTICIDE', mr: '🧪 औषधे', en: 'Pesticides' },
-                  { id: 'OTHER', mr: '📦 इतर', en: 'Other' }
-                ].map(cat => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setCategoryFilter(cat.id)}
-                    style={{
-                      padding: '0.3rem 0.65rem',
-                      borderRadius: '16px',
-                      fontSize: '0.72rem',
-                      fontWeight: categoryFilter === cat.id ? 800 : 600,
-                      border: `1px solid ${categoryFilter === cat.id ? theme.primary : theme.cardBorder}`,
-                      background: categoryFilter === cat.id ? theme.primaryLight : theme.cardBg,
-                      color: categoryFilter === cat.id ? theme.primary : theme.textMuted,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {lang === 'MR' ? cat.mr : cat.en}
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -1533,18 +1709,19 @@ const CustomerPassbook = () => {
                       )}
 
                       {/* Action Bar on Card */}
-                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.7rem' }}>
+                      <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.7rem', flexWrap: 'wrap' }}>
                         <button
                           onClick={() => setSelectedBillVoucher(v)}
                           style={{
                             flex: 1,
-                            padding: '0.45rem',
+                            minWidth: '95px',
+                            padding: '0.45rem 0.6rem',
                             borderRadius: '10px',
                             border: `1px solid ${theme.cardBorder}`,
                             background: theme.cardBg,
-                            color: theme.primary,
+                            color: theme.text,
                             fontWeight: 700,
-                            fontSize: '0.76rem',
+                            fontSize: '0.75rem',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1553,26 +1730,51 @@ const CustomerPassbook = () => {
                           }}
                         >
                           <FileText size={14} />
-                          <span>{lang === 'MR' ? 'सविस्तर बिल पहा' : 'View Bill'}</span>
+                          <span>{lang === 'MR' ? 'तपशील' : 'Details'}</span>
                         </button>
+
+                        <a
+                          href={`/api/passbook/${effectiveToken}/voucher/${v.id || v.vchNo}/file?download=1`}
+                          download
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            padding: '0.45rem 0.75rem',
+                            borderRadius: '10px',
+                            border: `1px solid ${theme.cardBorder}`,
+                            background: dm ? 'rgba(5, 150, 105, 0.18)' : '#ecfdf5',
+                            color: theme.primary,
+                            fontWeight: 800,
+                            fontSize: '0.75rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            textDecoration: 'none',
+                            cursor: 'pointer'
+                          }}
+                          title={v.type === 'RECEIPT' ? (lang === 'MR' ? 'पावती डाऊनलोड करा' : 'Download Receipt PDF') : (lang === 'MR' ? 'बिल डाऊनलोड करा' : 'Download Bill PDF')}
+                        >
+                          <Download size={14} />
+                          <span>{v.type === 'RECEIPT' ? (lang === 'MR' ? 'पावती PDF' : 'Receipt PDF') : (lang === 'MR' ? 'बिल PDF' : 'Bill PDF')}</span>
+                        </a>
 
                         <button
                           onClick={() => handleDisputeBill(v)}
                           style={{
-                            padding: '0.45rem 0.8rem',
+                            padding: '0.45rem 0.7rem',
                             borderRadius: '10px',
                             border: `1px solid ${theme.cardBorder}`,
                             background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
                             color: '#16a34a',
                             fontWeight: 700,
-                            fontSize: '0.76rem',
+                            fontSize: '0.75rem',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '0.3rem',
+                            gap: '0.25rem',
                             cursor: 'pointer'
                           }}
                         >
-                          <MessageSquare size={14} />
+                          <MessageSquare size={13} />
                           <span>WhatsApp</span>
                         </button>
                       </div>
@@ -2659,45 +2861,78 @@ const CustomerPassbook = () => {
               )}
             </div>
 
-            {/* Dispute / Inquiry Action */}
-            <div style={{ display: 'flex', gap: '0.6rem' }}>
-              <button
-                onClick={() => handleDisputeBill(selectedBillVoucher)}
+            {/* Actions Bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              <a
+                href={`/api/passbook/${effectiveToken}/voucher/${selectedBillVoucher.id || selectedBillVoucher.vchNo}/file?download=1`}
+                download
+                target="_blank"
+                rel="noreferrer"
                 style={{
-                  flex: 1,
-                  padding: '0.7rem',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '0.75rem',
                   borderRadius: '12px',
-                  background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
-                  border: `1px solid ${dm ? '#065f46' : '#a7f3d0'}`,
-                  color: '#16a34a',
+                  background: theme.primary,
+                  color: '#ffffff',
                   fontWeight: 800,
-                  fontSize: '0.82rem',
+                  fontSize: '0.84rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '0.4rem',
+                  gap: '0.45rem',
+                  textDecoration: 'none',
+                  boxShadow: '0 2px 8px rgba(5, 150, 105, 0.25)',
                   cursor: 'pointer'
                 }}
               >
-                <MessageSquare size={16} />
-                <span>{lang === 'MR' ? 'दुकानदाराला WhatsApp वर विचारा' : 'Inquire on WhatsApp'}</span>
-              </button>
+                <Download size={17} />
+                <span>
+                  {selectedBillVoucher.type === 'RECEIPT'
+                    ? (lang === 'MR' ? 'अधिकृत पावती डाऊनलोड करा (PDF)' : 'Download Official Receipt PDF')
+                    : (lang === 'MR' ? 'अधिकृत GST बिल डाऊनलोड करा (PDF)' : 'Download Official Bill PDF')}
+                </span>
+              </a>
 
-              <button
-                onClick={() => setSelectedBillVoucher(null)}
-                style={{
-                  padding: '0.7rem 1.2rem',
-                  borderRadius: '12px',
-                  border: `1px solid ${theme.cardBorder}`,
-                  background: theme.cardBg,
-                  color: theme.text,
-                  fontWeight: 700,
-                  fontSize: '0.82rem',
-                  cursor: 'pointer'
-                }}
-              >
-                {lang === 'MR' ? 'बंद करा' : 'Close'}
-              </button>
+              <div style={{ display: 'flex', gap: '0.6rem' }}>
+                <button
+                  onClick={() => handleDisputeBill(selectedBillVoucher)}
+                  style={{
+                    flex: 1,
+                    padding: '0.65rem',
+                    borderRadius: '12px',
+                    background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
+                    border: `1px solid ${dm ? '#065f46' : '#a7f3d0'}`,
+                    color: '#16a34a',
+                    fontWeight: 750,
+                    fontSize: '0.8rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <MessageSquare size={15} />
+                  <span>{lang === 'MR' ? 'दुकानदाराला WhatsApp वर विचारा' : 'Inquire on WhatsApp'}</span>
+                </button>
+
+                <button
+                  onClick={() => setSelectedBillVoucher(null)}
+                  style={{
+                    padding: '0.65rem 1.2rem',
+                    borderRadius: '12px',
+                    border: `1px solid ${theme.cardBorder}`,
+                    background: theme.cardBg,
+                    color: theme.text,
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {lang === 'MR' ? 'बंद करा' : 'Close'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

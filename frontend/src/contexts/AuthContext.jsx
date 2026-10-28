@@ -41,6 +41,11 @@ export const AuthProvider = ({ children }) => {
 
   // Fetch companies list with cold-start auto-retry
   const fetchCompanies = async (retryCount = 0) => {
+    // Fast-path bypass for customer self-service passbook views
+    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetchWithTimeout(`/api/auth/companies`, {}, 5000);
       if (res.ok) {
@@ -89,6 +94,11 @@ export const AuthProvider = ({ children }) => {
     window.addEventListener('busysync:refresh-companies', handleRefreshCompanies);
 
     const initAuth = async () => {
+      // Fast-path bypass for customer self-service passbook views
+      if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       await fetchCompanies();
       

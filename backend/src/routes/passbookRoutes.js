@@ -434,7 +434,8 @@ router.get('/:token/voucher/:voucherId/file', async (req, res) => {
       if (pdfRes && pdfRes.pdfBuffer && pdfRes.pdfBuffer.length > 0) {
         res.setHeader('Content-Type', 'application/pdf');
         const disposition = req.query.download === '1' ? 'attachment' : 'inline';
-        res.setHeader('Content-Disposition', `${disposition}; filename="GST_Invoice_${cleanVch || voucherId}.pdf"`);
+        const filePrefix = voucher.type === 'RECEIPT' ? 'Payment_Receipt' : (voucher.type === 'SALES_RETURN' ? 'Credit_Note' : 'Tax_Invoice');
+        res.setHeader('Content-Disposition', `${disposition}; filename="${filePrefix}_${cleanVch || voucherId}.pdf"`);
         return res.send(pdfRes.pdfBuffer);
       }
     } catch (gstErr) {

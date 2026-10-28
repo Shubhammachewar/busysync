@@ -26,6 +26,11 @@ export const LicenseProvider = ({ children }) => {
   const [systemFeatures, setSystemFeatures] = useState([]);
 
   const fetchLicenseStatus = useCallback(async () => {
+    // Fast-path bypass for public customer passbook views
+    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+      setLoading(false);
+      return;
+    }
     try {
       let res = await fetch('/api/license/status').catch(() => null);
       if (!res || !res.ok) {
@@ -51,6 +56,10 @@ export const LicenseProvider = ({ children }) => {
   }, []);
 
   const fetchFeaturesCatalog = useCallback(async () => {
+    // Fast-path bypass for public customer passbook views
+    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+      return;
+    }
     try {
       const host = window.location.hostname || 'localhost';
       const port = window.location.port === '5173' ? '3001' : window.location.port || '3001';
