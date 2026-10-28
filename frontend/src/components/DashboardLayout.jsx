@@ -731,11 +731,14 @@ const DashboardLayout = () => {
       if (isDemoSession) return;
       setShowBackupModal(true);
     };
+    const handleOpenPackages = () => setShowExitModal(true);
     window.addEventListener('busysync:open-diagnostics', handleOpenDiagEvent);
     window.addEventListener('busysync:open-backup', handleOpenBackupEvent);
+    window.addEventListener('busysync:open-packages', handleOpenPackages);
     return () => {
       window.removeEventListener('busysync:open-diagnostics', handleOpenDiagEvent);
       window.removeEventListener('busysync:open-backup', handleOpenBackupEvent);
+      window.removeEventListener('busysync:open-packages', handleOpenPackages);
     };
   }, [isDemoSession]);
 
@@ -3511,6 +3514,7 @@ const DashboardLayout = () => {
         <DemoChecklistWidget
           onOpenWaSimulator={() => setShowWaSimulator(true)}
           onOpenPassbookModal={() => setShowPassbookModal(true)}
+          onOpenPackagesModal={() => setShowExitModal(true)}
         />
       )}
 

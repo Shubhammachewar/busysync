@@ -11,12 +11,14 @@ import {
   Calendar, 
   TrendingUp, 
   X, 
-  ArrowRight 
+  ArrowRight,
+  Gift
 } from 'lucide-react';
 
 const DemoChecklistWidget = ({ 
   onOpenWaSimulator, 
-  onOpenPassbookModal 
+  onOpenPassbookModal,
+  onOpenPackagesModal
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -254,6 +256,51 @@ const DemoChecklistWidget = ({
             ))}
           </div>
 
+          {/* 100% Quest Complete Celebration Banner */}
+          {completedCount === tasks.length && (
+            <div 
+              onClick={() => {
+                if (typeof onOpenPackagesModal === 'function') {
+                  onOpenPackagesModal();
+                } else {
+                  window.dispatchEvent(new CustomEvent('busysync:open-packages'));
+                }
+              }}
+              style={{
+                margin: '0 0.75rem 0.5rem 0.75rem',
+                padding: '0.5rem 0.75rem',
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.15) 100%)',
+                border: '1px solid rgba(16, 185, 129, 0.4)',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                transition: 'all 0.15s ease'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = '#10b981';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+                e.currentTarget.style.transform = 'none';
+              }}
+              title="All tasks completed! Click to view 3 Months Free Trial Packages"
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Gift size={14} style={{ color: '#10b981', flexShrink: 0 }} />
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  Claim 3-Mo Free Trial
+                </span>
+              </div>
+              <span style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: 700 }}>
+                View Packages ➔
+              </span>
+            </div>
+          )}
+
           {/* CTA Footer */}
           <div style={{
             padding: '0.55rem 0.75rem',
@@ -266,23 +313,43 @@ const DemoChecklistWidget = ({
             <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
               100% Local BDS Data
             </span>
-            <a
-              href="https://wa.me/918928313708?text=Hi%20Shubham%2C%20I%20completed%20the%20live%20tour%20and%20want%20to%20claim%20the%203%20Months%20Free%20Trial."
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof onOpenPackagesModal === 'function') {
+                  onOpenPackagesModal();
+                } else {
+                  window.dispatchEvent(new CustomEvent('busysync:open-packages'));
+                }
+              }}
               style={{
                 fontSize: '0.72rem',
                 fontWeight: 800,
                 color: '#10b981',
-                textDecoration: 'none',
-                display: 'flex',
+                background: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
+                borderRadius: '6px',
+                padding: '0.22rem 0.55rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.25rem'
+                gap: '0.3rem',
+                transition: 'all 0.15s ease'
               }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#10b981';
+                e.currentTarget.style.color = '#ffffff';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)';
+                e.currentTarget.style.color = '#10b981';
+              }}
+              title="Open 3 Months Free Trial Packages & Get License"
             >
+              <Gift size={12} />
               <span>Get License</span>
               <ArrowRight size={12} />
-            </a>
+            </button>
           </div>
         </div>
       )}
