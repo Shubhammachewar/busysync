@@ -69,7 +69,7 @@ router.get('/:companyCode/order/:orderId', async (req, res) => {
  * Helper to resolve merchant company code
  */
 function getMerchantCompanyCode(req) {
-  return req.companyCode || req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
+  return req.body?.companyCode || req.companyCode || req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
 }
 
 /**

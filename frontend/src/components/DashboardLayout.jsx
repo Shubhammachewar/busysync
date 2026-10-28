@@ -66,10 +66,8 @@ const NAV_GROUPS = [
     groupId: 'operations',
     icon: <BookOpen size={16} />,
     items: [
-      { path: '/digital-store',   label: 'WhatsApp Mini-Store',    icon: <Store size={15} color="#10b981" />, badge: 'LIVE' },
       { path: '/pricelist-maker', label: 'Pricelist & Discount Maker', icon: <Tag size={15} color="#10b981" />, badge: 'NEW' },
       { path: '/busy-on-web?tab=STOCK_TRANSFER', label: 'Stock Transfer (MC-to-MC)', icon: <ArrowLeftRight size={15} color="#3b82f6" /> },
-      { path: '/online-delivery', label: 'Online Delivery & Couriers', icon: <Package size={15} color="#ef4444" /> },
       { path: '/transit-slip',   label: 'Transit Slip Generator', icon: <Truck size={15} /> },
       { path: '/day-book',       label: 'Day Book',               icon: <BookOpen size={15} /> },
       { path: '/stock-movement', label: 'Stock Movement',         icon: <History size={15} /> },
@@ -79,7 +77,20 @@ const NAV_GROUPS = [
       { path: '/overdue-interest', label: 'Overdue Interest (Vyaaj)', icon: <Percent size={15} color="#f59e0b" />, badge: 'VYAAJ' },
     ]
   },
-  // 4. Finance & Accounts
+  // 4. Online
+  {
+    label: 'Online',
+    collapsible: true,
+    groupId: 'online',
+    badge: 'LIVE',
+    icon: <Globe size={16} color="#10b981" />,
+    items: [
+      { path: '/online/passbook',   label: 'Customer Passbook Portal', icon: <Smartphone size={15} color="#0284c7" />, badge: 'PORTAL' },
+      { path: '/online/mini-store', label: 'WhatsApp Mini-Store',     icon: <Store size={15} color="#10b981" />, badge: 'STORE' },
+      { path: '/online/delivery',   label: 'Online Delivery & Orders', icon: <Package size={15} color="#ef4444" /> },
+    ]
+  },
+  // 5. Finance & Accounts
   {
     label: 'Finance & Accounts',
     collapsible: true,
@@ -96,7 +107,7 @@ const NAV_GROUPS = [
       { path: '/cash-flow',         label: 'Cash Flow',      icon: <Activity size={15} /> },
     ]
   },
-  // 5. CRM
+  // 6. CRM
   {
     label: 'CRM',
     collapsible: true,
@@ -109,7 +120,6 @@ const NAV_GROUPS = [
       { path: '/occasions',                 label: 'Birthday & Anniversary',    icon: <Gift size={15} /> },
       { path: '/feedback',                  label: 'Google Review Requests',    icon: <Star size={15} /> },
       { path: '/review-system',             label: 'Customer Review System',     icon: <Star size={15} color="#eab308" /> },
-      { path: '/whatsapp-suite/passbook',   label: 'Digital Passbook Portal',   icon: <Smartphone size={15} /> },
     ]
   },
   // 6. WhatsApp

@@ -311,6 +311,10 @@ const AppContent = () => {
             <Route path="delivery"          element={safePage(<OnlineDelivery />)} />
             <Route path="courier"           element={safePage(<OnlineDelivery />)} />
             <Route path="digital-store"     element={safePage(<OnlineDelivery initialTab="mini_store" />)} />
+            <Route path="online/passbook"    element={guardedPage('customer_passbook', <CrmDashboard initialTab="passbook" />)} />
+            <Route path="online/mini-store"  element={safePage(<OnlineDelivery initialTab="mini_store" />)} />
+            <Route path="online/delivery"    element={safePage(<OnlineDelivery initialTab="shipments" />)} />
+            <Route path="online"             element={guardedPage('customer_passbook', <CrmDashboard initialTab="passbook" />)} />
             <Route path="store"             element={safePage(<DigitalStorefront />)} />
             <Route path="catalog"           element={safePage(<DigitalStorefront />)} />
             <Route path="pricelist-maker"   element={safePage(<PricelistMaker />)} />

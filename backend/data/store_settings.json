@@ -1,1 +1,41 @@
-{}
+{
+  "COMP0001": {
+    "storeName": "SHUBHAM KRUSHI KENDRA",
+    "tagline": "Fresh Stock & Fast Home Delivery via WhatsApp",
+    "phone": "8928313708",
+    "alternatePhone": "",
+    "address": "BEHIND SAHKARI MILL",
+    "city": "Akola",
+    "pincode": "444001",
+    "upiId": "8928313708@okaxis",
+    "upiName": "SHUBHAM KRUSHI KENDRA",
+    "minOrderAmount": 100,
+    "deliveryFee": 30,
+    "freeDeliveryAbove": 500,
+    "isOpen": true,
+    "bannerText": "⚡ Fast Express Home Delivery & 1-Click WhatsApp Ordering!",
+    "deliveryAreas": [
+      "Main Market",
+      "Civil Lines",
+      "MIDC Area",
+      "Shivaji Nagar",
+      "Station Road",
+      "Ram Nagar"
+    ],
+    "allowWhatsAppCheckout": true,
+    "allowDirectWebCheckout": true,
+    "autoCreateBusySalesOrder": false,
+    "autoAlertStoreOwnerWhatsApp": true,
+    "passbookDisplay": {
+      "showItemCode": true,
+      "stockDisplay": "EXACT",
+      "priceDisplay": "FULL",
+      "showPackingSize": true,
+      "layout": "GRID"
+    },
+    "companyCode": "COMP0001",
+    "companyId": "da5c86ab-304c-4c60-8522-a8975ac32ec5",
+    "companyGstin": "27BETPM1437B1ZI",
+    "updatedAt": "2026-10-28T13:57:14.351Z"
+  }
+}

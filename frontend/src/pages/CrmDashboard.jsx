@@ -324,6 +324,55 @@ const CrmDashboard = ({ initialTab }) => {
   const [permCfToken, setPermCfToken] = useState('');
   const [permCustomUrl, setPermCustomUrl] = useState('');
   const [showPassbookSettingsModal, setShowPassbookSettingsModal] = useState(false);
+
+  // Shop Owner Passbook Store Display Customization State (Exclusive Authority)
+  const [passbookStoreConfig, setPassbookStoreConfig] = useState({
+    showItemCode: true,
+    stockDisplay: 'EXACT', // 'EXACT' | 'BADGE_ONLY' | 'HIDDEN'
+    priceDisplay: 'FULL',  // 'FULL' | 'SALE_ONLY' | 'ON_REQUEST'
+    showPackingSize: true, // boolean
+    layout: 'GRID'         // 'GRID' | 'LIST'
+  });
+  const [savingPassbookStoreConfig, setSavingPassbookStoreConfig] = useState(false);
+
+  const fetchPassbookStoreSettings = async () => {
+    try {
+      const res = await fetch('/api/store/settings?companyCode=COMP0001');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.settings?.passbookDisplay) {
+          setPassbookStoreConfig(json.settings.passbookDisplay);
+        }
+      }
+    } catch (_) {}
+  };
+
+  const handleSavePassbookStoreConfig = async (newConfig) => {
+    const configToSave = newConfig || passbookStoreConfig;
+    setSavingPassbookStoreConfig(true);
+    try {
+      const res = await fetch('/api/store/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyCode: 'COMP0001',
+          passbookDisplay: configToSave
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPassbookStoreConfig(configToSave);
+        toast.success('Passbook display preferences saved! Reflecting immediately in customer portal.');
+        setPreviewReloadKey(k => k + 1);
+      } else {
+        toast.error(data.error || 'Failed to save store settings');
+      }
+    } catch (e) {
+      toast.error('Network error saving store settings');
+    } finally {
+      setSavingPassbookStoreConfig(false);
+    }
+  };
   const [modalActiveTab, setModalActiveTab] = useState('DOMAIN'); // 'DOMAIN' | 'STORE' | 'GUIDE'
   const [showPermSetup, setShowPermSetup] = useState(false);
   const [showEnglishGuide, setShowEnglishGuide] = useState(false);
@@ -1240,6 +1289,7 @@ SALE RETURN`;
   useEffect(() => {
     if (activeTab === 'passbook') {
       fetchBusyReformatSettings();
+      fetchPassbookStoreSettings();
       // eslint-disable-next-line react-hooks/exhaustive-deps
       fetchPassbookSamples();
       fetchTunnelStatus();
@@ -2589,7 +2639,455 @@ _Sent automatically via BusySync._`;
 
             </div>
 
-            {/* ── 2. Content Card: Customer Accounts & Live Passbook Simulator ── */}
+            {/* ── 2. Passbook Store Display Customization (Shop Owner Sole Control) ── */}
+            <div className="content-card" style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)' }}>
+              <div className="content-card-header" style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.8rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div className="stat-icon green" style={{ width: '36px', height: '36px', minWidth: '36px' }}>
+                    <SlidersHorizontal size={18} />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        Passbook Mini-Store &amp; Catalog Display Customization
+                      </h3>
+                      <span className="badge badge-green" style={{ fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                        Shop Owner Control Only
+                      </span>
+                    </div>
+                    <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                      Control what your customers can see in their mobile passbook (passbook.busysync.in). Hidden fields cannot be toggled by customers.
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleSavePassbookStoreConfig()}
+                    disabled={savingPassbookStoreConfig}
+                    className="btn btn-primary btn-sm"
+                    style={{ fontWeight: 800, gap: '0.4rem', padding: '0.45rem 1rem' }}
+                  >
+                    {savingPassbookStoreConfig ? <RefreshCw size={13} className="spinning" /> : <CheckCircle2 size={14} />}
+                    <span>{savingPassbookStoreConfig ? 'Saving...' : 'Save & Publish to Portal'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="content-card-body" style={{ padding: '1.25rem 1.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
+                  {/* Left Controls */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    
+                    {/* Control 1: Item Code */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Tag size={15} style={{ color: 'var(--accent-primary)' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Item Code (#CODE)
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: passbookStoreConfig.showItemCode ? 'var(--accent-success)' : 'var(--text-tertiary)' }}>
+                          {passbookStoreConfig.showItemCode ? 'VISIBLE IN PORTAL' : 'HIDDEN FROM CUSTOMERS'}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Show or hide item master code (SKU / barcode) on product cards in passbook.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, showItemCode: true }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${passbookStoreConfig.showItemCode ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: passbookStoreConfig.showItemCode ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: passbookStoreConfig.showItemCode ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {passbookStoreConfig.showItemCode ? '✓ ' : ''}Show Item Code
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, showItemCode: false }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${!passbookStoreConfig.showItemCode ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: !passbookStoreConfig.showItemCode ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: !passbookStoreConfig.showItemCode ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {!passbookStoreConfig.showItemCode ? '✓ ' : ''}Hide Item Code
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Control 2: Stock Quantity Display */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Store size={15} style={{ color: 'var(--accent-success)' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Stock Quantity Display
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--accent-success)' }}>
+                          {passbookStoreConfig.stockDisplay === 'EXACT' ? 'EXACT QUANTITY' : passbookStoreConfig.stockDisplay === 'BADGE_ONLY' ? 'BADGE ONLY' : 'HIDDEN'}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Choose whether customers see exact numerical balance, a simple &quot;In Stock&quot; badge, or no stock indicator.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
+                        {[
+                          { key: 'EXACT', label: 'Exact Quantity' },
+                          { key: 'BADGE_ONLY', label: 'Badge Only' },
+                          { key: 'HIDDEN', label: 'Hide Stock' }
+                        ].map(opt => {
+                          const active = passbookStoreConfig.stockDisplay === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => setPassbookStoreConfig(prev => ({ ...prev, stockDisplay: opt.key }))}
+                              style={{
+                                padding: '0.45rem 0.2rem',
+                                borderRadius: 'var(--radius-sm)',
+                                border: `1.5px solid ${active ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                                background: active ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                                color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                fontWeight: 700,
+                                fontSize: '0.72rem',
+                                cursor: 'pointer',
+                                textAlign: 'center'
+                              }}
+                            >
+                              {active ? '✓ ' : ''}{opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Control 3: Price Display */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Banknote size={15} style={{ color: 'var(--accent-warning)' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Price &amp; Discounts Display
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--accent-warning)' }}>
+                          {passbookStoreConfig.priceDisplay === 'FULL' ? 'FULL (MRP + SALE + OFF)' : passbookStoreConfig.priceDisplay === 'SALE_ONLY' ? 'SALE PRICE ONLY' : 'CONTACT FOR PRICE'}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Show standard MRP strikethrough &amp; discount %, only final sale price, or hide prices for wholesale enquiry.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
+                        {[
+                          { key: 'FULL', label: 'Full Price' },
+                          { key: 'SALE_ONLY', label: 'Sale Only' },
+                          { key: 'ON_REQUEST', label: 'On Request' }
+                        ].map(opt => {
+                          const active = passbookStoreConfig.priceDisplay === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => setPassbookStoreConfig(prev => ({ ...prev, priceDisplay: opt.key }))}
+                              style={{
+                                padding: '0.45rem 0.2rem',
+                                borderRadius: 'var(--radius-sm)',
+                                border: `1.5px solid ${active ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                                background: active ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                                color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                fontWeight: 700,
+                                fontSize: '0.72rem',
+                                cursor: 'pointer',
+                                textAlign: 'center'
+                              }}
+                            >
+                              {active ? '✓ ' : ''}{opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Control 4: Packing Size / Unit */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Package size={15} style={{ color: 'var(--accent-primary)' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Packing Size &amp; Unit
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: passbookStoreConfig.showPackingSize ? 'var(--accent-success)' : 'var(--text-tertiary)' }}>
+                          {passbookStoreConfig.showPackingSize ? 'VISIBLE IN PORTAL' : 'HIDDEN FROM CUSTOMERS'}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Display unit or pack size (e.g. 50 kg, 1 Litre, Bottle, Packet) on product cards.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, showPackingSize: true }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${passbookStoreConfig.showPackingSize ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: passbookStoreConfig.showPackingSize ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: passbookStoreConfig.showPackingSize ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {passbookStoreConfig.showPackingSize ? '✓ ' : ''}Show Packing Size
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, showPackingSize: false }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${!passbookStoreConfig.showPackingSize ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: !passbookStoreConfig.showPackingSize ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: !passbookStoreConfig.showPackingSize ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {!passbookStoreConfig.showPackingSize ? '✓ ' : ''}Hide Packing Size
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Control 5: Default Card Layout */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <LayoutGrid size={15} style={{ color: 'var(--accent-primary)' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Default Portal Layout
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, layout: 'GRID' }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${passbookStoreConfig.layout === 'GRID' ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: passbookStoreConfig.layout === 'GRID' ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: passbookStoreConfig.layout === 'GRID' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {passbookStoreConfig.layout === 'GRID' ? '✓ ' : ''}2-Column Grid View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPassbookStoreConfig(prev => ({ ...prev, layout: 'LIST' }))}
+                          style={{
+                            padding: '0.45rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${passbookStoreConfig.layout === 'LIST' ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                            background: passbookStoreConfig.layout === 'LIST' ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-primary)',
+                            color: passbookStoreConfig.layout === 'LIST' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {passbookStoreConfig.layout === 'LIST' ? '✓ ' : ''}Compact List View
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Live Interactive Customer Preview */}
+                  <div style={{
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-lg)',
+                    padding: '1.25rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '1rem',
+                    position: 'sticky',
+                    top: '1rem'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <Smartphone size={16} color="var(--accent-primary)" />
+                        <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                          Live Customer Portal Reflection
+                        </span>
+                      </div>
+                      <span className="badge badge-sky" style={{ fontSize: '0.62rem' }}>
+                        Real-time Preview
+                      </span>
+                    </div>
+                    <p style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)', margin: 0 }}>
+                      This preview demonstrates exactly how products are rendered on customer phones at <strong>passbook.busysync.in</strong> based on your current settings.
+                    </p>
+
+                    {/* Sample Product Card Mockup */}
+                    <div style={{
+                      background: 'var(--bg-primary)',
+                      border: '1.5px solid var(--border-subtle)',
+                      borderRadius: '16px',
+                      padding: '1rem',
+                      boxShadow: '0 4px 15px rgba(0,0,0,0.08)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.6rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: '20px' }}>
+                        {passbookStoreConfig.stockDisplay !== 'HIDDEN' ? (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            background: 'rgba(16, 185, 129, 0.15)',
+                            color: '#10b981',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '100px',
+                            fontSize: '0.7rem',
+                            fontWeight: 800
+                          }}>
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }}></span>
+                            {passbookStoreConfig.stockDisplay === 'EXACT' ? 'स्टॉक: 48 बॅग (Stock: 48)' : 'स्टॉकमध्ये उपलब्ध (In Stock)'}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>
+                            [Stock Hidden by Owner]
+                          </span>
+                        )}
+
+                        {passbookStoreConfig.showPackingSize && (
+                          <span style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            color: 'var(--text-secondary)',
+                            background: 'var(--bg-tertiary)',
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '4px'
+                          }}>
+                            50 KG Bag
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                        DAP 18:46:00 Premium Fertilizer
+                      </div>
+
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        {passbookStoreConfig.showItemCode && (
+                          <span style={{ fontFamily: 'monospace', fontWeight: 700, background: 'var(--bg-tertiary)', padding: '0.08rem 0.35rem', borderRadius: '4px', color: 'var(--text-secondary)' }}>
+                            #FERT_102
+                          </span>
+                        )}
+                        <span>Fertilizers • Crop Nutrition</span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', marginTop: '0.2rem' }}>
+                        {passbookStoreConfig.priceDisplay === 'ON_REQUEST' ? (
+                          <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#10b981', background: 'rgba(16, 185, 129, 0.12)', padding: '0.2rem 0.6rem', borderRadius: '6px' }}>
+                            📞 दर संपर्कावर (Contact for Price)
+                          </span>
+                        ) : (
+                          <>
+                            <span style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--accent-success)' }}>
+                              ₹1,350
+                            </span>
+                            {passbookStoreConfig.priceDisplay === 'FULL' && (
+                              <>
+                                <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', textDecoration: 'line-through' }}>
+                                  ₹1,450
+                                </span>
+                                <span style={{ fontSize: '0.68rem', fontWeight: 800, background: 'rgba(234, 88, 12, 0.15)', color: '#ea580c', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>
+                                  7% OFF
+                                </span>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        style={{
+                          width: '100%',
+                          marginTop: '0.4rem',
+                          padding: '0.55rem',
+                          background: '#059669',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '8px',
+                          fontWeight: 700,
+                          fontSize: '0.82rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.35rem',
+                          cursor: 'default'
+                        }}
+                      >
+                        <Plus size={14} />
+                        <span>कार्टमध्ये जोडा (Add to Cart)</span>
+                      </button>
+                    </div>
+
+                    <div style={{
+                      padding: '0.65rem 0.85rem',
+                      background: 'rgba(59, 130, 246, 0.08)',
+                      border: '1px solid rgba(59, 130, 246, 0.2)',
+                      borderRadius: 'var(--radius-md)',
+                      fontSize: '0.72rem',
+                      color: 'var(--text-secondary)',
+                      lineHeight: 1.5
+                    }}>
+                      🔒 <strong>Shop Owner Enforcement:</strong> What you configure here is saved to the store backend and served directly to customers at <code>passbook.busysync.in</code>. Customers cannot override or unhide these fields.
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSavePassbookStoreConfig()}
+                      disabled={savingPassbookStoreConfig}
+                      className="btn btn-primary"
+                      style={{ width: '100%', fontWeight: 800, padding: '0.65rem' }}
+                    >
+                      {savingPassbookStoreConfig ? <RefreshCw size={14} className="spinning" /> : <CheckCircle2 size={16} />}
+                      <span>{savingPassbookStoreConfig ? 'Saving Changes...' : 'Save & Enforce on Portal'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ── 3. Content Card: Customer Accounts & Live Passbook Simulator ── */}
             <div className="content-card">
               <div className="content-card-header">
                 <div>
