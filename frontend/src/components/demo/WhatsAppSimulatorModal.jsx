@@ -139,7 +139,16 @@ const WhatsAppSimulatorModal = ({ isOpen, onClose, initialMessage }) => {
                   Dear <strong>{recipient}</strong>,<br />
                   Greetings from <strong>Apex Enterprises</strong>.<br /><br />
                   Your invoice <strong>#{billNo}</strong> has an outstanding amount of <strong>₹{amount}</strong>.<br />
-                  Kindly scan the dynamic UPI QR code below for instant zero-fee settlement.
+                  Kindly scan the dynamic UPI QR code below for instant zero-fee settlement.<br /><br />
+                  📲 <strong>24/7 Self-Service Customer Passbook:</strong><br />
+                  <a 
+                    href="https://passbook.busysync.in/p/demo" 
+                    target="_blank" 
+                    rel="noreferrer" 
+                    style={{ color: '#53bdeb', textDecoration: 'underline', wordBreak: 'break-all' }}
+                  >
+                    https://passbook.busysync.in/p/demo
+                  </a>
                 </>
               )}
             </div>

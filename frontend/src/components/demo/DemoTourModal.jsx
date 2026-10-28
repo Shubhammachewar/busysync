@@ -45,10 +45,10 @@ const TOUR_STEPS = [
     badge: 'NO APP DOWNLOAD NEEDED',
     color: '#0284c7',
     icon: Smartphone,
-    description: 'Clients and dealers receive their own secure mobile magic link (/p/:token). They can inspect live account statements, outstanding invoices, and download signed bills 24 hours a day without calling your accounts staff.',
+    description: 'Clients and dealers receive their own secure mobile magic link (passbook.busysync.in/p/:token). They can inspect live account statements, outstanding invoices, and download signed bills 24 hours a day on 4G/5G mobile data without calling your accounts staff.',
     metrics: [
       { label: 'Staff Calling Workload', val: '-80%' },
-      { label: 'Device Support', val: 'Any Phone/PC' },
+      { label: 'Global Edge Access', val: 'Outside Wi-Fi' },
       { label: 'Passbook Portal', val: '24/7 Live' }
     ]
   },

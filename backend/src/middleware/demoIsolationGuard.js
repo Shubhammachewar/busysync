@@ -142,7 +142,7 @@ async function demoIsolationGuard(req, res, next) {
     const partyName = req.body?.partyName || req.body?.name || req.body?.customerName || 'Arvind Verma Enterprises';
     const billNo = req.body?.billNo || req.body?.invoiceNo || req.body?.vchNo || 'INV/25-26/0101';
     const amount = req.body?.amount || req.body?.totalAmt || '14,850';
-    const content = req.body?.message || req.body?.content || req.body?.template || `Dear ${partyName}, your tax invoice #${billNo} for ₹${amount} has been generated with dynamic UPI QR code.`;
+    const content = req.body?.message || req.body?.content || req.body?.template || `Dear ${partyName}, your tax invoice #${billNo} for ₹${amount} has been generated with dynamic UPI QR code.\n\n📲 24/7 Live Customer Passbook:\nhttps://passbook.busysync.in/p/demo`;
 
     console.log(`[DEMO SIMULATOR] Intercepted WhatsApp dispatch to ${recipient} (Zero external transmission)`);
     return res.json({

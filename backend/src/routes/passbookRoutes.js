@@ -86,11 +86,12 @@ router.get('/:token', async (req, res) => {
 router.get('/:token/manifest.json', async (req, res) => {
   try {
     const { token } = req.params;
-    const auth = verifyPassbookToken(token);
-    let appTitle = 'डिजिटल पासबुक';
-    let shortTitle = 'पासबुक';
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    const auth = isDemo ? { phone: '9882963567', accountCode: 'DEMO_ACC_1939' } : verifyPassbookToken(token);
+    let appTitle = isDemo ? 'Sachin Verma | डिजिटल पासबुक (Demo)' : 'डिजिटल पासबुक';
+    let shortTitle = isDemo ? 'सचिन वर्मा' : 'पासबुक';
 
-    if (auth) {
+    if (auth && !isDemo) {
       const phone = auth.phone;
       const accountCode = auth.accountCode;
       const whereList = [];
@@ -149,7 +150,8 @@ router.get('/:token/manifest.json', async (req, res) => {
 router.get('/:token/qr', async (req, res) => {
   try {
     const { token } = req.params;
-    const auth = verifyPassbookToken(token);
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    const auth = isDemo ? { phone: '9882963567', accountCode: 'DEMO_ACC_1939' } : verifyPassbookToken(token);
     if (!auth) {
       return res.status(401).json({ success: false, error: 'Unauthorized token' });
     }
@@ -186,7 +188,19 @@ router.get('/:token/qr', async (req, res) => {
 router.get('/:token/statement-pdf', async (req, res) => {
   try {
     const { token } = req.params;
-    const auth = verifyPassbookToken(token);
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    let auth = verifyPassbookToken(token);
+    let demoFyId = null;
+
+    if (isDemo) {
+      const demoComp = await prisma.company.findUnique({
+        where: { companyCode: 'DEMO_CORP' },
+        include: { financialYears: { orderBy: { startDate: 'desc' }, take: 1 } }
+      });
+      demoFyId = demoComp?.financialYears[0]?.id;
+      auth = { phone: '9882963567', accountCode: 'DEMO_ACC_1939' };
+    }
+
     if (!auth) {
       return res.status(401).send('Unauthorized or invalid Passbook link');
     }
@@ -195,7 +209,7 @@ router.get('/:token/statement-pdf', async (req, res) => {
     const targetAcc = req.query.acc || auth.accountCode;
 
     const passbookData = await getCustomerPassbookData(phone, {
-      financialYearId: req.query.fy,
+      financialYearId: req.query.fy || demoFyId,
       accountCode: targetAcc
     });
     const partyName = passbookData.customer.name;
@@ -260,6 +274,19 @@ const whatsappService = require('../services/whatsappService');
 router.post('/:token/submit-payment-utr', async (req, res) => {
   try {
     const { token } = req.params;
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    if (isDemo) {
+      return res.json({
+        success: true,
+        message: 'Payment reference received! Merchant verified settlement simulated.',
+        data: {
+          utrNumber: req.body.utrNumber,
+          amount: req.body.amount,
+          partyName: 'Sachin Verma',
+          isDemo: true
+        }
+      });
+    }
     const auth = verifyPassbookToken(token);
     if (!auth) {
       return res.status(401).json({
@@ -356,7 +383,8 @@ router.post('/:token/submit-payment-utr', async (req, res) => {
 router.get('/:token/voucher/:voucherId/file', async (req, res) => {
   try {
     const { token, voucherId } = req.params;
-    const auth = verifyPassbookToken(token);
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    const auth = isDemo ? { phone: '9882963567', accountCode: 'DEMO_ACC_1939' } : verifyPassbookToken(token);
     if (!auth) {
       return res.status(401).send('Unauthorized or invalid Passbook link');
     }

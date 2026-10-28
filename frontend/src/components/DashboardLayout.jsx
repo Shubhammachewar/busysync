@@ -1766,7 +1766,7 @@ const DashboardLayout = () => {
                   alignItems: 'center',
                   gap: '0.25rem'
                 }}
-                title="Scan QR to open 24/7 Mobile Passbook on smartphone"
+                title="Scan QR to open 24/7 Mobile Passbook outside Wi-Fi (passbook.busysync.in)"
               >
                 <Smartphone size={12} /> Passbook QR
               </button>

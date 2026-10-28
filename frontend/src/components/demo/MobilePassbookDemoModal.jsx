@@ -1,29 +1,50 @@
 import React, { useState } from 'react';
 import QRCode from 'react-qr-code';
-import { Smartphone, X, ExternalLink, Copy, Check, ShieldCheck, Zap, CreditCard, FileText } from 'lucide-react';
+import { 
+  Smartphone, 
+  X, 
+  ExternalLink, 
+  Copy, 
+  Check, 
+  ShieldCheck, 
+  Zap, 
+  CreditCard, 
+  FileText, 
+  Globe, 
+  MessageSquare, 
+  Wifi, 
+  CheckCircle2 
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
   const [copied, setCopied] = useState(false);
+  const [useGlobalDomain, setUseGlobalDomain] = useState(true);
 
   if (!isOpen) return null;
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
-  const passbookUrl = `${origin}/p/demo`;
+  const localOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+  const globalPassbookUrl = 'https://passbook.busysync.in/p/demo';
+  const localPassbookUrl = `${localOrigin}/p/demo`;
+  const passbookUrl = useGlobalDomain ? globalPassbookUrl : localPassbookUrl;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(passbookUrl);
+  const handleCopy = (urlToCopy = passbookUrl) => {
+    navigator.clipboard.writeText(urlToCopy);
     setCopied(true);
-    toast.success('Passbook link copied to clipboard!');
+    toast.success('Live Passbook link copied to clipboard!');
     setTimeout(() => setCopied(false), 2000);
   };
+
+  const shareText = encodeURIComponent(
+    `*BusySync 24/7 Live Customer Passbook Demo*\n\nExplore live dealer ledger, invoices & UPI payment on your smartphone:\n${globalPassbookUrl}`
+  );
 
   return (
     <div className="modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
       <div 
         className="ent-demo-system-modal"
         onClick={e => e.stopPropagation()}
-        style={{ maxWidth: '540px' }}
+        style={{ maxWidth: '560px' }}
         role="dialog"
         aria-modal="true"
       >
@@ -38,10 +59,13 @@ const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
                 <span className="ent-demo-header-badge" style={{ color: '#0284c7', borderColor: 'rgba(2, 132, 199, 0.35)', background: 'rgba(2, 132, 199, 0.1)' }}>
                   <span className="ent-pulse-dot" style={{ background: '#0284c7' }} /> SELF-SERVICE PASSBOOK PORTAL
                 </span>
+                <span className="ent-demo-header-badge" style={{ color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.35)', background: 'rgba(16, 185, 129, 0.12)' }}>
+                  <Globe size={11} /> OUTSIDE WIFI READY
+                </span>
               </div>
               <h3 className="ent-demo-modal-title">Live Customer Mobile Passbook</h3>
               <p className="ent-demo-modal-subtitle">
-                Scan with your smartphone camera to experience the 24/7 client portal
+                Accessible globally on any smartphone or tablet outside local shop Wi-Fi
               </p>
             </div>
           </div>
@@ -51,26 +75,141 @@ const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Body */}
-        <div className="ent-demo-modal-body" style={{ alignItems: 'center', textAlign: 'center' }}>
-          {/* QR Code Container */}
+        <div className="ent-demo-modal-body" style={{ alignItems: 'center', textAlign: 'center', gap: '0.9rem' }}>
+          
+          {/* Domain Access Switcher Pills */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            background: 'var(--bg-primary)',
+            padding: '0.2rem',
+            borderRadius: '999px',
+            border: '1px solid var(--border-subtle)',
+            gap: '0.3rem'
+          }}>
+            <button
+              type="button"
+              onClick={() => setUseGlobalDomain(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.3rem 0.85rem',
+                borderRadius: '999px',
+                fontSize: '0.74rem',
+                fontWeight: useGlobalDomain ? 750 : 500,
+                color: useGlobalDomain ? '#ffffff' : 'var(--text-secondary)',
+                background: useGlobalDomain ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                boxShadow: useGlobalDomain ? '0 2px 6px rgba(2, 132, 199, 0.35)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Globe size={13} />
+              <span>Global Domain (passbook.busysync.in)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUseGlobalDomain(false)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.3rem 0.85rem',
+                borderRadius: '999px',
+                fontSize: '0.74rem',
+                fontWeight: !useGlobalDomain ? 750 : 500,
+                color: !useGlobalDomain ? '#ffffff' : 'var(--text-secondary)',
+                background: !useGlobalDomain ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                boxShadow: !useGlobalDomain ? '0 2px 6px rgba(16, 185, 129, 0.35)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Wifi size={13} />
+              <span>Local LAN Wi-Fi</span>
+            </button>
+          </div>
+
+          {/* QR Code Card */}
           <div style={{
             background: '#ffffff',
-            padding: '1.1rem',
-            borderRadius: '16px',
+            padding: '1.15rem',
+            borderRadius: '18px',
             boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0,0,0,0.08)',
             display: 'inline-flex',
             flexDirection: 'column',
             alignItems: 'center',
             gap: '0.65rem'
           }}>
-            <QRCode value={passbookUrl} size={168} level="M" />
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-              Scan With Phone Camera
-            </span>
+            <QRCode value={passbookUrl} size={175} level="M" />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0f172a', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                Scan With Phone Camera
+              </span>
+              <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 600 }}>
+                {useGlobalDomain ? 'Works outside Wi-Fi on 4G / 5G / Any network' : 'Works for devices on same Wi-Fi'}
+              </span>
+            </div>
           </div>
 
-          {/* Quick link button row */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', justifyContent: 'center' }}>
+          {/* URL Display Bar */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.65rem',
+            background: 'var(--bg-primary)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '10px',
+            padding: '0.45rem 0.85rem',
+            width: '100%',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+              <Globe size={15} style={{ color: '#0284c7', flexShrink: 0 }} />
+              <span style={{
+                fontFamily: 'monospace',
+                fontSize: '0.8rem',
+                color: 'var(--text-primary)',
+                fontWeight: 650,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
+              }}>
+                {passbookUrl}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleCopy(passbookUrl)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: 'var(--glass-bg-subtle)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                padding: '0.3rem 0.7rem',
+                borderRadius: '6px',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+              title="Copy link"
+            >
+              {copied ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+
+          {/* Quick Action Buttons */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
               href={passbookUrl}
               target="_blank"
@@ -79,40 +218,42 @@ const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                background: 'var(--accent-primary)',
+                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
                 color: '#ffffff',
-                padding: '0.55rem 1rem',
+                padding: '0.55rem 1.1rem',
                 borderRadius: '8px',
                 fontSize: '0.8rem',
-                fontWeight: 650,
+                fontWeight: 700,
                 textDecoration: 'none',
-                boxShadow: '0 2px 8px rgba(37, 99, 235, 0.35)'
+                boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)'
               }}
             >
-              <span>Open in New Tab</span>
               <ExternalLink size={14} />
+              <span>Open Passbook in New Tab</span>
             </a>
 
-            <button
-              type="button"
-              onClick={handleCopy}
+            <a
+              href={`https://wa.me/?text=${shareText}`}
+              target="_blank"
+              rel="noreferrer"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                background: 'var(--bg-primary)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-primary)',
-                padding: '0.55rem 1rem',
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                color: '#ffffff',
+                padding: '0.55rem 1.1rem',
                 borderRadius: '8px',
                 fontSize: '0.8rem',
-                fontWeight: 650,
-                cursor: 'pointer'
+                fontWeight: 700,
+                textDecoration: 'none',
+                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
               }}
+              title="Share passbook link to your phone via WhatsApp"
             >
-              {copied ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
-              <span>{copied ? 'Link Copied!' : 'Copy Link'}</span>
-            </button>
+              <MessageSquare size={14} />
+              <span>Share to My WhatsApp</span>
+            </a>
           </div>
 
           {/* Value Props Grid */}
@@ -122,37 +263,37 @@ const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
             gap: '0.65rem',
             width: '100%',
             textAlign: 'left',
-            marginTop: '0.25rem'
+            marginTop: '0.2rem'
           }}>
             <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', borderRadius: '10px', padding: '0.65rem 0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
               <ShieldCheck size={16} style={{ color: '#10b981', flexShrink: 0, marginTop: 2 }} />
               <div>
                 <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>Zero App Download</strong>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Works seamlessly on any Chrome/Safari browser.</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Instant mobile PWA web portal on Chrome or Safari.</span>
               </div>
             </div>
 
             <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', borderRadius: '10px', padding: '0.65rem 0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
               <CreditCard size={16} style={{ color: '#f59e0b', flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>Dynamic UPI Pay</strong>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Instant settlement via GPay, PhonePe, Paytm.</span>
+                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>Live Dynamic UPI Pay</strong>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>1-tap payment via PhonePe, GPay, Paytm &amp; BHIM.</span>
               </div>
             </div>
 
             <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', borderRadius: '10px', padding: '0.65rem 0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
               <FileText size={16} style={{ color: '#3b82f6', flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>Signed PDF Invoices</strong>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Dealers can download original tax bills 24/7.</span>
+                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>849 Real Transactions</strong>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Full 1-year ledger with PDF statements &amp; tax bills.</span>
               </div>
             </div>
 
             <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', borderRadius: '10px', padding: '0.65rem 0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
               <Zap size={16} style={{ color: '#8b5cf6', flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>80% Less Calling</strong>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>No more accounts staff emailing ledgers manually.</span>
+                <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)', display: 'block' }}>Outside Wi-Fi Access</strong>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Secured by Cloudflare Edge on passbook.busysync.in</span>
               </div>
             </div>
           </div>
@@ -161,7 +302,7 @@ const MobilePassbookDemoModal = ({ isOpen, onClose }) => {
         {/* Footer */}
         <div className="ent-demo-modal-footer">
           <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-            💡 Dealers receive their own private magic link via WhatsApp automatically.
+            💡 Live Cloudflare Named Tunnel active on <strong>passbook.busysync.in</strong>
           </span>
           <button type="button" className="ent-demo-cancel-btn" onClick={onClose}>
             Close
