@@ -8,7 +8,6 @@ import {
   EyeOff, 
   AlertCircle, 
   Loader2, 
-  FolderOpen, 
   Calendar, 
   Sparkles, 
   Zap, 
@@ -28,7 +27,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import DataPathModal from '../components/DataPathModal';
 import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta } from '../utils/softwareBadge';
 import '../styles/Login.css';
 
@@ -154,10 +152,29 @@ const Login = () => {
   const [companyId, setCompanyId] = useState(selectedCompany?.id || (companies[0]?.id || ''));
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showDataPathModal, setShowDataPathModal] = useState(false);
   const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [selectedUspModal, setSelectedUspModal] = useState(null);
+
+  // Demo WhatsApp OTP Verification State
+  const [showDemoModal, setShowDemoModal] = useState(false);
+  const [demoStep, setDemoStep] = useState('INPUT'); // 'INPUT' | 'VERIFY'
+  const [demoName, setDemoName] = useState('');
+  const [demoPhone, setDemoPhone] = useState('');
+  const [demoOtp, setDemoOtp] = useState('');
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState('');
+  const [demoCountdown, setDemoCountdown] = useState(0);
+
+  useEffect(() => {
+    let timer = null;
+    if (demoCountdown > 0) {
+      timer = setTimeout(() => setDemoCountdown(prev => prev - 1), 1000);
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [demoCountdown]);
 
   // Filter companies to prioritize those with data, or show all discovered companies
   const availableCompanies = useMemo(() => {
@@ -261,35 +278,88 @@ const Login = () => {
     setError('');
   };
 
-  const handleLaunchDemoTour = async () => {
-    setError('');
-    setLoading(true);
+  const handleLaunchDemoTour = () => {
+    setDemoError('');
+    setDemoOtp('');
+    setDemoStep('INPUT');
+    setShowDemoModal(true);
+  };
+
+  const handleSendDemoOtp = async (e) => {
+    if (e) e.preventDefault();
+    setDemoError('');
+
+    if (!demoName.trim()) {
+      setDemoError('Please enter your full name.');
+      return;
+    }
+
+    const clean = demoPhone.replace(/\D/g, '').slice(-10);
+    if (clean.length !== 10) {
+      setDemoError('Please enter a valid 10-digit Indian WhatsApp mobile number.');
+      return;
+    }
+
+    setDemoLoading(true);
     try {
-      localStorage.setItem('busysync_demo_mode', 'true');
-      const res = await authenticate('demo', 'demo');
-      if (res.success) {
-        setPendingAuth(res);
-        const comps = res.companies || companies || [];
-        const defaultComp = res.company || comps[0];
-        if (defaultComp) {
-          setCompanyId(defaultComp.id || defaultComp.companyCode);
-        }
-        setStep('SELECT_COMPANY');
-      } else {
-        // Direct fallback to demo-login endpoint
-        const directRes = await fetch('/api/auth/demo-login', { method: 'POST' });
-        const dData = await directRes.json();
-        if (dData.success && dData.token) {
-          localStorage.setItem('busysync_token', dData.token);
-          window.location.href = '/';
-          return;
-        }
-        setError(res.error || 'Failed to start demo presentation mode.');
+      const res = await fetch('/api/auth/demo/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: demoName.trim(), phone: clean })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDemoError(data.error || 'Failed to send WhatsApp verification code.');
+        setDemoLoading(false);
+        return;
       }
+
+      setDemoStep('VERIFY');
+      setDemoCountdown(30);
     } catch {
-      setError('Connection error starting demo mode.');
+      setDemoError('Connection error. Please check backend server.');
     } finally {
-      setLoading(false);
+      setDemoLoading(false);
+    }
+  };
+
+  const handleVerifyDemoOtp = async (e) => {
+    if (e) e.preventDefault();
+    setDemoError('');
+
+    if (!demoOtp.trim() || demoOtp.trim().length < 4) {
+      setDemoError('Please enter the 6-digit verification code sent to your WhatsApp.');
+      return;
+    }
+
+    setDemoLoading(true);
+    try {
+      const clean = demoPhone.replace(/\D/g, '').slice(-10);
+      const res = await fetch('/api/auth/demo/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: clean, otp: demoOtp.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDemoError(data.error || 'Invalid or expired verification code.');
+        setDemoLoading(false);
+        return;
+      }
+
+      // Verified! Launch demo session
+      localStorage.setItem('busysync_demo_mode', 'true');
+      setShowDemoModal(false);
+
+      const targetComp = data.company || (data.companies && data.companies[0]);
+      if (targetComp) {
+        await changeCompany(targetComp);
+      }
+      await completeLogin(data, targetComp);
+    } catch {
+      setDemoError('Verification failed. Please check connection and try again.');
+    } finally {
+      setDemoLoading(false);
     }
   };
 
@@ -321,17 +391,6 @@ const Login = () => {
         </div>
 
         <div className="ent-nav-right">
-          <button
-            type="button"
-            className="ent-nav-btn"
-            onClick={() => setShowDataPathModal(true)}
-            title="Configure Software Data Path &amp; Scan Companies"
-            id="login-btn-data-path"
-          >
-            <FolderOpen size={15} className="ent-btn-icon-accent" />
-            <span>Scan Data Path</span>
-          </button>
-
           <button
             type="button"
             className="ent-nav-btn ent-theme-toggle"
@@ -835,8 +894,176 @@ const Login = () => {
         </div>
       </footer>
 
-      {/* Data Path Configuration Modal */}
-      <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />
+      {/* Live Demo WhatsApp Verification Modal */}
+      {showDemoModal && (
+        <div className="modal-overlay" onClick={() => !demoLoading && setShowDemoModal(false)}>
+          <div
+            className="ent-demo-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="ent-demo-modal-header">
+              <div className="ent-demo-modal-header-left">
+                <div className="ent-demo-modal-icon">
+                  <MessageSquare size={22} />
+                </div>
+                <div className="ent-demo-modal-titles">
+                  <h3 className="ent-demo-modal-title">
+                    {demoStep === 'INPUT' ? 'Access Live Product Tour' : 'Verify WhatsApp Code'}
+                  </h3>
+                  <p className="ent-demo-modal-subtitle">
+                    {demoStep === 'INPUT'
+                      ? 'Enter your name & WhatsApp number to receive an instant verification OTP.'
+                      : `Enter the 6-digit verification code sent to +91 ${demoPhone}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ent-modal-close-btn"
+                onClick={() => !demoLoading && setShowDemoModal(false)}
+                title="Close"
+              >
+                &times;
+              </button>
+            </div>
+
+            {demoError && (
+              <div className="ent-error-box" role="alert">
+                <AlertCircle size={16} className="ent-error-icon" />
+                <span className="ent-error-text">{demoError}</span>
+              </div>
+            )}
+
+            {demoStep === 'INPUT' ? (
+              <form onSubmit={handleSendDemoOtp} className="ent-demo-modal-form">
+                <div className="ent-field-group">
+                  <label htmlFor="demo-name" className="ent-field-label">
+                    Your Full Name
+                  </label>
+                  <div className="ent-input-container">
+                    <User className="ent-field-icon" size={17} />
+                    <input
+                      id="demo-name"
+                      type="text"
+                      className="ent-text-input"
+                      placeholder="e.g. Ramesh Patel"
+                      value={demoName}
+                      onChange={(e) => setDemoName(e.target.value)}
+                      required
+                      autoFocus
+                    />
+                  </div>
+                </div>
+
+                <div className="ent-field-group">
+                  <label htmlFor="demo-phone" className="ent-field-label">
+                    WhatsApp Mobile Number
+                  </label>
+                  <div className="ent-phone-input-row">
+                    <span className="ent-country-prefix">🇮🇳 +91</span>
+                    <input
+                      id="demo-phone"
+                      type="tel"
+                      className="ent-text-input"
+                      placeholder="10-digit mobile number"
+                      value={demoPhone}
+                      onChange={(e) => setDemoPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      maxLength={10}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="ent-primary-btn"
+                  disabled={demoLoading}
+                  style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)' }}
+                >
+                  {demoLoading ? (
+                    <>
+                      <Loader2 size={18} className="ent-spinning-icon" />
+                      <span>Sending OTP via WhatsApp…</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare size={18} />
+                      <span>Send WhatsApp OTP ➔</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="ent-demo-privacy-note">
+                  <ShieldCheck size={13} style={{ color: '#10b981', flexShrink: 0 }} />
+                  <span>Your number is used exclusively for one-time tour authorization. Zero spam.</span>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyDemoOtp} className="ent-demo-modal-form">
+                <div className="ent-field-group">
+                  <label htmlFor="demo-otp" className="ent-field-label" style={{ textAlign: 'center' }}>
+                    Enter 6-Digit WhatsApp OTP
+                  </label>
+                  <input
+                    id="demo-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    className="ent-text-input ent-otp-input"
+                    placeholder="• • • • • •"
+                    value={demoOtp}
+                    onChange={(e) => setDemoOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    maxLength={6}
+                    required
+                    autoFocus
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="ent-primary-btn"
+                  disabled={demoLoading || demoOtp.trim().length < 4}
+                  style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)' }}
+                >
+                  {demoLoading ? (
+                    <>
+                      <Loader2 size={18} className="ent-spinning-icon" />
+                      <span>Verifying Code…</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={18} />
+                      <span>Verify &amp; Launch Tour 🚀</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="ent-demo-verify-actions">
+                  <button
+                    type="button"
+                    className="ent-demo-link-btn"
+                    onClick={() => { setDemoStep('INPUT'); setDemoError(''); }}
+                    disabled={demoLoading}
+                  >
+                    ← Change Mobile Number
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ent-demo-link-btn"
+                    onClick={handleSendDemoOtp}
+                    disabled={demoLoading || demoCountdown > 0}
+                  >
+                    {demoCountdown > 0 ? `Resend Code in ${demoCountdown}s` : 'Resend WhatsApp OTP'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

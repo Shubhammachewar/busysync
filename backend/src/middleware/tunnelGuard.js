@@ -134,7 +134,7 @@ function tunnelGuard(req, res, next) {
     }
   }
 
-  if (path.includes('/api/auth/supplier/send-otp')) {
+  if (path.includes('/api/auth/supplier/send-otp') || path.includes('/api/auth/demo/send-otp')) {
     const otpLimit = checkRateLimit(otpAttemptBuckets, clientIp, 5, 10 * 60 * 1000); // 5 OTPs / 10 min
     if (!otpLimit.allowed) {
       return res.status(429).json({

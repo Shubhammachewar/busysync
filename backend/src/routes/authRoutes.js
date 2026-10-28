@@ -33,6 +33,29 @@ if (!fs.existsSync(SUPPLIER_SETTINGS_FILE)) {
 // In-memory OTP store for supplier login (phone -> { otp, expiresAt })
 const supplierOtps = new Map();
 
+// In-memory OTP store for demo presentation verification (phone -> { name, phone, otp, expiresAt })
+const demoOtps = new Map();
+const DEMO_LEADS_FILE = path.join(__dirname, '../../data/demo_leads.json');
+
+function saveDemoLead(lead) {
+  try {
+    let leads = [];
+    if (fs.existsSync(DEMO_LEADS_FILE)) {
+      leads = JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf-8'));
+    }
+    const cleanTen = String(lead.phone || '').slice(-10);
+    const existingIdx = leads.findIndex(l => String(l.phone || '').slice(-10) === cleanTen);
+    if (existingIdx >= 0) {
+      leads[existingIdx] = { ...leads[existingIdx], ...lead, updatedAt: new Date().toISOString() };
+    } else {
+      leads.unshift({ ...lead, createdAt: new Date().toISOString() });
+    }
+    fs.writeFileSync(DEMO_LEADS_FILE, JSON.stringify(leads, null, 2));
+  } catch (err) {
+    console.warn('[DemoLead] Could not save demo lead:', err.message);
+  }
+}
+
 // Ensure at least one default admin account exists
 async function ensureDefaultUser() {
   try {
@@ -694,6 +717,184 @@ router.post('/supplier/verify-otp', async (req, res) => {
   } catch (err) {
     console.error('Verify OTP error:', err);
     return res.status(500).json({ error: 'Failed to verify OTP.' });
+  }
+});
+
+/**
+ * POST /api/auth/demo/send-otp
+ * Body: { name, phone }
+ */
+router.post('/demo/send-otp', async (req, res) => {
+  try {
+    const { name, phone } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'Please enter your full name.' });
+    }
+    if (!phone) {
+      return res.status(400).json({ success: false, error: 'WhatsApp mobile number is required.' });
+    }
+
+    const cleanDigits = String(phone).replace(/\D/g, '');
+    const tenDigits = cleanDigits.slice(-10);
+    if (tenDigits.length !== 10) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid 10-digit Indian WhatsApp mobile number.' });
+    }
+
+    const fullPhone = `91${tenDigits}`;
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Store in-memory with 5 min expiration
+    demoOtps.set(tenDigits, {
+      name: name.trim(),
+      phone: fullPhone,
+      otp,
+      expiresAt: Date.now() + 5 * 60 * 1000
+    });
+
+    // Save lead in backend/data/demo_leads.json
+    saveDemoLead({
+      name: name.trim(),
+      phone: fullPhone,
+      tenDigits,
+      verified: false,
+      lastOtpSentAt: new Date().toISOString()
+    });
+
+    const message = `*BusySync Live Product Tour*\n\nHello *${name.trim()}*,\nYour verification code to access the interactive demo is: *${otp}*\n\nValid for 5 minutes. Do not share this OTP with anyone.\n\n_BusySync Enterprise Suite_`;
+
+    console.log(`[DEMO VERIFICATION OTP] Code for ${name.trim()} (+91 ${tenDigits}) is: ${otp}`);
+
+    try {
+      await whatsappService.sendMessage(fullPhone, message);
+    } catch (waErr) {
+      console.warn('[Demo OTP] WhatsApp send failed:', waErr.message);
+      if (whatsappService.status !== 'CONNECTED') {
+        return res.status(503).json({
+          success: false,
+          error: 'WhatsApp service is currently offline or pairing. Please ensure WhatsApp is linked or try again shortly.'
+        });
+      }
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to deliver OTP to WhatsApp: ' + waErr.message
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `OTP sent successfully to +91 ${tenDigits} via WhatsApp`,
+      phone: tenDigits
+    });
+  } catch (err) {
+    console.error('Demo send-otp error:', err);
+    return res.status(500).json({ success: false, error: 'Internal server error sending demo OTP.' });
+  }
+});
+
+/**
+ * POST /api/auth/demo/verify-otp
+ * Body: { phone, otp }
+ */
+router.post('/demo/verify-otp', async (req, res) => {
+  try {
+    const { phone, otp } = req.body;
+    if (!phone || !otp) {
+      return res.status(400).json({ success: false, error: 'Mobile number and verification OTP are required.' });
+    }
+
+    const cleanDigits = String(phone).replace(/\D/g, '');
+    const tenDigits = cleanDigits.slice(-10);
+
+    const record = demoOtps.get(tenDigits);
+    if (!record) {
+      return res.status(400).json({ success: false, error: 'No verification code requested for this number or it has expired.' });
+    }
+
+    if (Date.now() > record.expiresAt) {
+      demoOtps.delete(tenDigits);
+      return res.status(400).json({ success: false, error: 'Verification code has expired. Please request a new code.' });
+    }
+
+    if (record.otp !== String(otp).trim()) {
+      return res.status(400).json({ success: false, error: 'Invalid verification code. Please check and try again.' });
+    }
+
+    // OTP Verified! Remove from active store
+    demoOtps.delete(tenDigits);
+
+    // Update lead record
+    saveDemoLead({
+      name: record.name,
+      phone: record.phone,
+      tenDigits,
+      verified: true,
+      verifiedAt: new Date().toISOString()
+    });
+
+    // Ensure demo account exists
+    let demoUser = await prisma.user.findUnique({
+      where: { username: 'demo' }
+    });
+
+    if (!demoUser) {
+      demoUser = await prisma.user.create({
+        data: {
+          username: 'demo',
+          password: hashPasswordSecure('demo'),
+          name: record.name || 'Product Demo Guest',
+          role: 'DEMO'
+        }
+      });
+    } else if (record.name && demoUser.name !== record.name) {
+      await prisma.user.update({
+        where: { id: demoUser.id },
+        data: { name: record.name }
+      }).catch(() => {});
+      demoUser.name = record.name;
+    }
+
+    // Fetch all companies
+    const companies = await prisma.company.findMany({
+      include: {
+        financialYears: {
+          orderBy: { startDate: 'desc' },
+          take: 1
+        }
+      },
+      orderBy: { name: 'asc' }
+    });
+
+    const selectedCompany = companies[0] || null;
+
+    // Issue signed JWT token
+    const token = signToken({
+      userId: demoUser.id,
+      username: demoUser.username,
+      name: record.name || demoUser.name,
+      role: 'DEMO',
+      selectedCompanyId: selectedCompany ? selectedCompany.id : null,
+      isDemo: true
+    });
+
+    return res.json({
+      success: true,
+      token,
+      user: {
+        id: demoUser.id,
+        username: demoUser.username,
+        name: record.name || demoUser.name,
+        role: 'DEMO',
+        isDemo: true
+      },
+      company: selectedCompany ? enrichCompanySoftware(selectedCompany) : null,
+      companies: companies.map(enrichCompanySoftware),
+      message: 'Demo verification successful'
+    });
+  } catch (err) {
+    console.error('Demo verify-otp error:', err);
+    return res.status(500).json({ success: false, error: 'Internal server error verifying demo OTP.' });
   }
 });
 
