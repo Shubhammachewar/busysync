@@ -8,7 +8,7 @@ import {
   Award, RefreshCw, Calendar, Landmark, Menu, X, LogOut, Factory, Clock, Star, Gift, Send, Smartphone,
   Megaphone, Percent, Moon, Sun, Target, Leaf, BookOpen, Bot, User, Lock, ShieldCheck, Building2, Sparkles,
   Keyboard, Zap, Volume2, VolumeX, Banknote, Globe, FolderOpen, Scale, Receipt as ReceiptIcon, Truck,
-  Eye, EyeOff, Shield, Tag, ArrowLeftRight, Check
+  Eye, EyeOff, Shield, Tag, ArrowLeftRight, Check, Store
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -60,6 +60,7 @@ const NAV_GROUPS = [
     groupId: 'operations',
     icon: <BookOpen size={16} />,
     items: [
+      { path: '/digital-store',   label: 'WhatsApp Mini-Store',    icon: <Store size={15} color="#10b981" />, badge: 'LIVE' },
       { path: '/pricelist-maker', label: 'Pricelist & Discount Maker', icon: <Tag size={15} color="#10b981" />, badge: 'NEW' },
       { path: '/busy-on-web?tab=STOCK_TRANSFER', label: 'Stock Transfer (MC-to-MC)', icon: <ArrowLeftRight size={15} color="#3b82f6" /> },
       { path: '/online-delivery', label: 'Online Delivery & Couriers', icon: <Package size={15} color="#ef4444" /> },

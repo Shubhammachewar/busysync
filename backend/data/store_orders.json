@@ -1,0 +1,96 @@
+[
+  {
+    "orderId": "ORD-20261028-5485",
+    "companyCode": "COMP0001",
+    "createdAt": "2026-10-28T06:00:33.434Z",
+    "source": "WEB_CATALOG",
+    "orderType": "DELIVERY",
+    "status": "DISPATCHED",
+    "customer": {
+      "name": "Ganesh Shinde",
+      "phone": "9822114455",
+      "address": "Plot 42, Ramdaspeth",
+      "area": "Ramdaspeth",
+      "pincode": "444001",
+      "instructions": ""
+    },
+    "items": [
+      {
+        "itemCode": "1676",
+        "name": "0.0.50 25KG",
+        "unit": "Unit",
+        "qty": 3,
+        "salePrice": 90,
+        "mrp": 100,
+        "totalAmt": 270
+      }
+    ],
+    "subtotal": 270,
+    "deliveryFee": 30,
+    "discountAmt": 0,
+    "grandTotal": 300,
+    "paymentMode": "COD",
+    "paymentStatus": "PENDING",
+    "deliveryId": "LOC_1793167249267_a8xk",
+    "driverName": "Sachin Patil",
+    "driverPhone": "",
+    "notes": "",
+    "statusHistory": [
+      {
+        "status": "PENDING",
+        "at": "2026-10-28T06:00:33.434Z",
+        "note": "Order placed by customer"
+      },
+      {
+        "status": "DISPATCHED",
+        "at": "2026-10-28T06:00:49.270Z",
+        "note": "Assigned to driver Sachin Patil (—)"
+      }
+    ],
+    "updatedAt": "2026-10-28T06:00:49.270Z"
+  },
+  {
+    "orderId": "ORD-20261028-4758",
+    "companyCode": "COMP0001",
+    "createdAt": "2026-10-28T05:52:36.666Z",
+    "source": "WEB_CATALOG",
+    "orderType": "DELIVERY",
+    "status": "PENDING",
+    "customer": {
+      "name": "Sunil Patil",
+      "phone": "9876543210",
+      "address": "Plot 15, Near Shivaji Putla",
+      "area": "Shivaji Nagar",
+      "pincode": "444001",
+      "instructions": ""
+    },
+    "items": [
+      {
+        "itemCode": "1676",
+        "name": "0.0.50 25KG",
+        "unit": "Unit",
+        "qty": 2,
+        "salePrice": 90,
+        "mrp": 100,
+        "totalAmt": 180
+      }
+    ],
+    "subtotal": 180,
+    "deliveryFee": 30,
+    "discountAmt": 0,
+    "grandTotal": 210,
+    "paymentMode": "COD",
+    "paymentStatus": "PENDING",
+    "deliveryId": null,
+    "driverName": null,
+    "driverPhone": null,
+    "notes": "",
+    "statusHistory": [
+      {
+        "status": "PENDING",
+        "at": "2026-10-28T05:52:36.666Z",
+        "note": "Order placed by customer"
+      }
+    ]
+  }
+]

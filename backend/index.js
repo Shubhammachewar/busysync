@@ -140,6 +140,7 @@ app.use(tunnelGuard);
 app.use('/api/auth', authRoutes);
 app.use('/api/passbook', require('./src/routes/passbookRoutes'));
 app.use('/api/supplier', supplierRoutes);
+app.use('/api/store', require('./src/routes/storeRoutes'));
 
 // Hardware Machine Lock & Licensing Gateway
 const { licenseGuard } = require('./src/middleware/licenseGuard');

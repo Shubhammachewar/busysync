@@ -6,10 +6,11 @@ import {
   Printer, Share2, ExternalLink, ArrowRight, ShieldCheck, Clock,
   MapPin, Phone, User, Calendar, IndianRupee, Layers, Navigation,
   Send, Eye, X, Check, Copy, Settings, Scale, Zap, Info, Filter,
-  Building2, Hash, FileText, ArrowUpRight, Trash2
+  Building2, Hash, FileText, ArrowUpRight, Trash2, Store
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import LocalDeliveryManager from '../components/delivery/LocalDeliveryManager';
+import StoreManagementHub from '../components/store/StoreManagementHub';
 
 const fmtCurr = (v) => {
   if (typeof window !== 'undefined' && (
@@ -51,11 +52,11 @@ const STATUS_CONFIG = {
   RTO:              { label: 'Returned (RTO)', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.12)' }
 };
 
-export default function OnlineDelivery() {
+export default function OnlineDelivery({ initialTab = 'mini_store' }) {
   const { token, user } = useAuth();
 
-  // Navigation Tabs: 'local_dispatch', 'shipments', 'dispatch_wizard', 'rate_calc', 'settings'
-  const [activeTab, setActiveTab] = useState('local_dispatch');
+  // Navigation Tabs: 'mini_store', 'local_dispatch', 'shipments', 'dispatch_wizard', 'rate_calc', 'settings'
+  const [activeTab, setActiveTab] = useState(initialTab || 'mini_store');
 
   // Core Data
   const [stats, setStats] = useState(null);
@@ -662,6 +663,7 @@ export default function OnlineDelivery() {
       {/* ── Main Navigation Tabs ────────────────────────────────────────────── */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-subtle)', gap: '1.5rem', marginBottom: '1.5rem', overflowX: 'auto' }}>
         {[
+          { id: 'mini_store', label: '📱 WhatsApp Mini-Store', icon: <Store size={16} /> },
           { id: 'local_dispatch', label: '🛵 Delivery Boys & Dispatch', icon: <Truck size={16} /> },
           { id: 'shipments', label: '📦 All Couriers & Tracking', icon: <Package size={16} /> },
           { id: 'dispatch_wizard', label: '⚡ 1-Click Courier Dispatch', icon: <Zap size={16} /> },
@@ -687,7 +689,12 @@ export default function OnlineDelivery() {
         ))}
       </div>
 
-      {/* ── TAB 0: LOCAL IN-HOUSE DELIVERY BOYS & DISPATCH ────────────────── */}
+      {/* ── TAB 0: WHATSAPP MINI-STORE & DIGITAL CATALOG ──────────────────── */}
+      {activeTab === 'mini_store' && (
+        <StoreManagementHub />
+      )}
+
+      {/* ── TAB 1: LOCAL IN-HOUSE DELIVERY BOYS & DISPATCH ────────────────── */}
       {activeTab === 'local_dispatch' && (
         <LocalDeliveryManager
           readyVouchers={readyVouchers}

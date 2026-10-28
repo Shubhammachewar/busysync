@@ -78,6 +78,7 @@ const TransitSlipGenerator        = lazy(() => import('./pages/TransitSlipGenera
 const OnlineDelivery                = lazy(() => import('./pages/OnlineDelivery'));
 const PosCustomerDisplay          = lazy(() => import('./pages/PosCustomerDisplay'));
 const LiquorPosSale               = lazy(() => import('./industries/liquor/components/LiquorPosSale'));
+const DigitalStorefront           = lazy(() => import('./pages/DigitalStorefront'));
 const ExcisePurchaseImport        = lazy(() => import('./industries/liquor/components/ExcisePurchaseImport'));
 const PricelistMaker              = lazy(() => import('./pages/PricelistMaker'));
 
@@ -130,6 +131,30 @@ const AppContent = () => {
             <Route path="/p" element={<CustomerPassbook />} />
             <Route path="/passbook/:token" element={<CustomerPassbook />} />
             <Route path="/passbook" element={<CustomerPassbook />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    );
+  }
+
+  const isStoreRoute = 
+    pathname.startsWith('/store') || 
+    pathname === '/store' || 
+    pathname.startsWith('/catalog') || 
+    pathname === '/catalog' ||
+    hash.includes('store') ||
+    hash.includes('catalog');
+
+  if (isStoreRoute) {
+    return (
+      <BrowserRouter>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/store/:companyCode" element={<DigitalStorefront />} />
+            <Route path="/store" element={<DigitalStorefront />} />
+            <Route path="/catalog/:companyCode" element={<DigitalStorefront />} />
+            <Route path="/catalog" element={<DigitalStorefront />} />
+            <Route path="*" element={<DigitalStorefront />} />
           </Routes>
         </Suspense>
       </BrowserRouter>
@@ -276,6 +301,9 @@ const AppContent = () => {
             <Route path="online-delivery"   element={safePage(<OnlineDelivery />)} />
             <Route path="delivery"          element={safePage(<OnlineDelivery />)} />
             <Route path="courier"           element={safePage(<OnlineDelivery />)} />
+            <Route path="digital-store"     element={safePage(<OnlineDelivery initialTab="mini_store" />)} />
+            <Route path="store"             element={safePage(<DigitalStorefront />)} />
+            <Route path="catalog"           element={safePage(<DigitalStorefront />)} />
             <Route path="pricelist-maker"   element={safePage(<PricelistMaker />)} />
             <Route path="pricelist"         element={safePage(<PricelistMaker />)} />
             {/* 404 catch-all for unknown sub-routes */}
