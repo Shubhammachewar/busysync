@@ -108,7 +108,7 @@ export function formatPhoneForGoogle(phoneStr) {
  * Converts a customer record into a Google Contacts CSV compatible row object
  */
 export function mapContactToGoogleRow(contact, options = {}) {
-  const shopName = options.shopName || 'Shubham Krushi Kendra';
+  const shopName = options.shopName || 'BusySync';
   const groupLabel = options.groupLabel || 'BusySync Customers';
   const includeTownInName = options.includeTownInName !== false;
 

@@ -141,6 +141,13 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  // Ensure title bar strictly displays BusySync across the application
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'BusySync';
+    }
+  }, [selectedCompany]);
+
   const login = async (username, password, companyId) => {
     try {
       const res = await fetch(`/api/auth/login`, {
@@ -251,10 +258,9 @@ export const AuthProvider = ({ children }) => {
     sessionStorage.removeItem('selectedFyId');
     localStorage.removeItem('selectedFyId');
 
-    // Dynamically update document title with active company branding
+    // Maintain consistent document title
     if (typeof document !== 'undefined') {
-      const compName = company.name || company.companyCode || 'Company';
-      document.title = `[${compName}] BusySync Enterprise`;
+      document.title = 'BusySync';
     }
 
     // Broadcast instant company change event for reactive views and cache invalidation
