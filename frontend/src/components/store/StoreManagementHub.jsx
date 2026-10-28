@@ -32,6 +32,7 @@ const STATUS_COLORS = {
   DELIVERED:  { label: 'Delivered', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.3)' },
   CANCELLED:  { label: 'Cancelled', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.12)', border: 'rgba(239, 68, 68, 0.3)' }
 };
+const STATUS_CONFIG = STATUS_COLORS;
 
 export default function StoreManagementHub() {
   const { token, user } = useAuth();
@@ -866,7 +867,7 @@ export default function StoreManagementHub() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {filteredOrders.map(order => {
-                const st = STATUS_CONFIG[order.status] || STATUS_COLORS[order.status] || { label: order.status, color: '#94a3b8', bg: '#1e293b', border: '#334155' };
+                const st = STATUS_CONFIG[order.status] || { label: order.status, color: '#94a3b8', bg: '#1e293b', border: '#334155' };
                 return (
                   <div
                     key={order.orderId}
@@ -1465,3 +1466,4 @@ export default function StoreManagementHub() {
     </div>
   );
 }
+
