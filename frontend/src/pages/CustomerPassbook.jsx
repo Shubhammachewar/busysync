@@ -468,30 +468,6 @@ const CustomerPassbook = () => {
     return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName)}&am=${amt}&cu=INR&tn=${encodeURIComponent(`Passbook-${data?.customer?.name || 'Customer'}`)}`;
   }, [upiId, shopName, currentPayAmount, data?.customer?.name]);
 
-  // Dispute / Inquiry on WhatsApp
-  const handleDisputeBill = (v) => {
-    if (!v) return;
-    const shopPhone = data?.shop?.phone || '8928313708';
-    const cleanPhone = String(shopPhone).replace(/\D/g, '').slice(-10);
-    const partyName = data?.customer?.name || 'ग्राहक';
-    const sName = data?.shop?.name || 'दुकानदार';
-    const vchTitle = v.type === 'RECEIPT' ? (lang === 'MR' ? 'जमा पावती' : 'Payment Receipt') : (lang === 'MR' ? 'खरेदी बिल' : 'Tax Invoice');
-
-    const disputeText = lang === 'MR'
-      ? `नमस्कार *${sName}* 🙏\n\nमी *${partyName}* बोलत आहे. माझ्या डिजिटल पासबुकमधील खालील व्यवहाराबाबत मला माहिती हवी आहे:\n\n` +
-        `🧾 *प्रकार:* ${vchTitle}\n` +
-        `🔢 *बिल क्र:* *${v.vchNo || v.id}*\n` +
-        `📅 *तारीख:* ${v.formattedDate || v.date}\n` +
-        `💵 *रक्कम:* ₹${Number(v.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
-        `👉 कृपया खात्री करून सांगावे.`
-      : `Hello *${sName}* 🙏\n\nI am *${partyName}*. I have a query regarding this entry in my Passbook:\n\n` +
-        `🧾 *Type:* ${vchTitle}\n` +
-        `🔢 *Bill No:* *${v.vchNo || v.id}*\n` +
-        `📅 *Date:* ${v.formattedDate || v.date}\n` +
-        `💵 *Amount:* ₹${Number(v.totalAmount || 0).toLocaleString('en-IN')}`;
-
-    window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(disputeText)}`, '_blank');
-  };
 
   // Connect to Shopkeeper on WhatsApp
   const handleConnectWhatsApp = () => {
@@ -1709,12 +1685,11 @@ const CustomerPassbook = () => {
                       )}
 
                       {/* Action Bar on Card */}
-                      <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.7rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.7rem' }}>
                         <button
                           onClick={() => setSelectedBillVoucher(v)}
                           style={{
                             flex: 1,
-                            minWidth: '95px',
                             padding: '0.45rem 0.6rem',
                             borderRadius: '10px',
                             border: `1px solid ${theme.cardBorder}`,
@@ -1739,6 +1714,7 @@ const CustomerPassbook = () => {
                           target="_blank"
                           rel="noreferrer"
                           style={{
+                            flex: 1,
                             padding: '0.45rem 0.75rem',
                             borderRadius: '10px',
                             border: `1px solid ${theme.cardBorder}`,
@@ -1748,6 +1724,7 @@ const CustomerPassbook = () => {
                             fontSize: '0.75rem',
                             display: 'flex',
                             alignItems: 'center',
+                            justifyContent: 'center',
                             gap: '0.3rem',
                             textDecoration: 'none',
                             cursor: 'pointer'
@@ -1757,26 +1734,6 @@ const CustomerPassbook = () => {
                           <Download size={14} />
                           <span>{v.type === 'RECEIPT' ? (lang === 'MR' ? 'पावती PDF' : 'Receipt PDF') : (lang === 'MR' ? 'बिल PDF' : 'Bill PDF')}</span>
                         </a>
-
-                        <button
-                          onClick={() => handleDisputeBill(v)}
-                          style={{
-                            padding: '0.45rem 0.7rem',
-                            borderRadius: '10px',
-                            border: `1px solid ${theme.cardBorder}`,
-                            background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
-                            color: '#16a34a',
-                            fontWeight: 700,
-                            fontSize: '0.75rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.25rem',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <MessageSquare size={13} />
-                          <span>WhatsApp</span>
-                        </button>
                       </div>
                     </div>
                   ))
@@ -1903,13 +1860,13 @@ const CustomerPassbook = () => {
                 titleEn: '5. Frequently Asked Questions (FAQ)',
                 contentMr: (
                   <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
-                    <p><strong>प्र: बिलामध्ये काही फरक वाटल्यास काय करावे?</strong><br />उ: प्रत्येक बिलाखाली दिलेल्या 'WhatsApp' बटनावर क्लिक करून थेट दुकानदाराला मेसेज पाठवू शकता.</p>
+                    <p><strong>प्र: बिलामध्ये काही फरक वाटल्यास काय करावे?</strong><br />उ: बिलाची सविस्तर माहिती तपासून थेट दुकानदाराशी संपर्क साधू शकता.</p>
                     <p><strong>प्र: पासबुक इंटरनेटशिवाय चालू शकते का?</strong><br />उ: होय! हे अ‍ॅप PWA तंत्रज्ञानावर चालते. शेतात इंटरनेट नसतानाही शेवटचा सेव्ह केलेला उतारा पाहता येतो.</p>
                   </div>
                 ),
                 contentEn: (
                   <div style={{ fontSize: '0.8rem', lineHeight: 1.6 }}>
-                    <p><strong>Q: What if I notice a discrepancy in a bill?</strong><br />A: Tap the WhatsApp button on any voucher to question or verify with the shopkeeper.</p>
+                    <p><strong>Q: What if I notice a discrepancy in a bill?</strong><br />A: Check bill details and contact the merchant directly.</p>
                     <p><strong>Q: Does passbook work without internet?</strong><br />A: Yes! It caches your statement for offline field viewing.</p>
                   </div>
                 )
@@ -2894,45 +2851,22 @@ const CustomerPassbook = () => {
                 </span>
               </a>
 
-              <div style={{ display: 'flex', gap: '0.6rem' }}>
-                <button
-                  onClick={() => handleDisputeBill(selectedBillVoucher)}
-                  style={{
-                    flex: 1,
-                    padding: '0.65rem',
-                    borderRadius: '12px',
-                    background: dm ? 'rgba(37, 211, 102, 0.15)' : '#ecfdf5',
-                    border: `1px solid ${dm ? '#065f46' : '#a7f3d0'}`,
-                    color: '#16a34a',
-                    fontWeight: 750,
-                    fontSize: '0.8rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.4rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <MessageSquare size={15} />
-                  <span>{lang === 'MR' ? 'दुकानदाराला WhatsApp वर विचारा' : 'Inquire on WhatsApp'}</span>
-                </button>
-
-                <button
-                  onClick={() => setSelectedBillVoucher(null)}
-                  style={{
-                    padding: '0.65rem 1.2rem',
-                    borderRadius: '12px',
-                    border: `1px solid ${theme.cardBorder}`,
-                    background: theme.cardBg,
-                    color: theme.text,
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {lang === 'MR' ? 'बंद करा' : 'Close'}
-                </button>
-              </div>
+              <button
+                onClick={() => setSelectedBillVoucher(null)}
+                style={{
+                  width: '100%',
+                  padding: '0.7rem',
+                  borderRadius: '12px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer'
+                }}
+              >
+                {lang === 'MR' ? 'बंद करा' : 'Close'}
+              </button>
             </div>
           </div>
         </div>
