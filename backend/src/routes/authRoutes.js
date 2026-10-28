@@ -170,18 +170,32 @@ router.post('/login', async (req, res) => {
       orderBy: { name: 'asc' }
     });
 
+    const isDemoUser = user.role === 'DEMO' || user.username === 'demo';
+    let filteredCompanies = companies;
     let selectedCompany = null;
-    if (companyId) {
-      selectedCompany = companies.find(c => c.id === companyId || c.companyCode === companyId);
-    }
-    if (!selectedCompany) {
-      const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
-      if (syncSettings?.targetCompanyCode) {
-        selectedCompany = companies.find(c => c.companyCode === syncSettings.targetCompanyCode);
+
+    if (isDemoUser) {
+      let demoComp = companies.find(c => c.companyCode === 'DEMO_CORP');
+      if (!demoComp) {
+        const { ensureDemoSandboxData } = require('../utils/demoSandboxSeed');
+        demoComp = await ensureDemoSandboxData();
       }
-    }
-    if (!selectedCompany && companies.length > 0) {
-      selectedCompany = companies[0];
+      selectedCompany = demoComp;
+      filteredCompanies = [demoComp];
+    } else {
+      filteredCompanies = companies.filter(c => c.companyCode !== 'DEMO_CORP');
+      if (companyId) {
+        selectedCompany = filteredCompanies.find(c => c.id === companyId || c.companyCode === companyId);
+      }
+      if (!selectedCompany) {
+        const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
+        if (syncSettings?.targetCompanyCode) {
+          selectedCompany = filteredCompanies.find(c => c.companyCode === syncSettings.targetCompanyCode);
+        }
+      }
+      if (!selectedCompany && filteredCompanies.length > 0) {
+        selectedCompany = filteredCompanies[0];
+      }
     }
 
     // Issue signed stateless JWT
@@ -190,7 +204,8 @@ router.post('/login', async (req, res) => {
       username: user.username,
       name: user.name,
       role: user.role,
-      selectedCompanyId: selectedCompany ? selectedCompany.id : null
+      selectedCompanyId: selectedCompany ? selectedCompany.id : null,
+      isDemo: isDemoUser
     };
     const token = signToken(tokenPayload);
 
@@ -201,10 +216,11 @@ router.post('/login', async (req, res) => {
         id: user.id,
         username: user.username,
         name: user.name,
-        role: user.role
+        role: user.role,
+        isDemo: isDemoUser
       },
       company: selectedCompany ? enrichCompanySoftware(selectedCompany) : null,
-      companies: companies.map(enrichCompanySoftware)
+      companies: filteredCompanies.map(enrichCompanySoftware)
     });
   } catch (err) {
     console.error('Login error:', err);
@@ -437,7 +453,10 @@ router.get('/companies', async (req, res) => {
       return (b.totalVouchers || 0) - (a.totalVouchers || 0);
     });
 
-    return res.json({ success: true, companies: formatted });
+    // Exclude synthetic DEMO_CORP sandbox from normal production company discovery
+    const productionCompanies = formatted.filter(c => c.companyCode !== 'DEMO_CORP');
+
+    return res.json({ success: true, companies: productionCompanies });
   } catch (err) {
     console.error('Fetch companies error:', err);
     return res.status(500).json({ success: false, error: 'Failed to fetch companies list.' });
@@ -758,6 +777,7 @@ router.post('/demo/send-otp', async (req, res) => {
       name: name.trim(),
       phone: fullPhone,
       tenDigits,
+      otp,
       verified: false,
       lastOtpSentAt: new Date().toISOString()
     });
@@ -855,26 +875,31 @@ router.post('/demo/verify-otp', async (req, res) => {
       demoUser.name = record.name;
     }
 
-    // Fetch all companies
-    const companies = await prisma.company.findMany({
+    // Fetch or create DEMO_CORP sandbox company exclusively
+    const { ensureDemoSandboxData } = require('../utils/demoSandboxSeed');
+    let demoComp = await prisma.company.findUnique({
+      where: { companyCode: 'DEMO_CORP' },
       include: {
         financialYears: {
           orderBy: { startDate: 'desc' },
           take: 1
         }
-      },
-      orderBy: { name: 'asc' }
+      }
     });
 
-    const selectedCompany = companies[0] || null;
+    if (!demoComp) {
+      demoComp = await ensureDemoSandboxData();
+    }
 
-    // Issue signed JWT token
+    const enrichedDemo = enrichCompanySoftware(demoComp);
+
+    // Issue signed JWT token strictly bound to DEMO_CORP
     const token = signToken({
       userId: demoUser.id,
       username: demoUser.username,
       name: record.name || demoUser.name,
       role: 'DEMO',
-      selectedCompanyId: selectedCompany ? selectedCompany.id : null,
+      selectedCompanyId: demoComp.id,
       isDemo: true
     });
 
@@ -888,13 +913,47 @@ router.post('/demo/verify-otp', async (req, res) => {
         role: 'DEMO',
         isDemo: true
       },
-      company: selectedCompany ? enrichCompanySoftware(selectedCompany) : null,
-      companies: companies.map(enrichCompanySoftware),
+      company: enrichedDemo,
+      companies: [enrichedDemo],
       message: 'Demo verification successful'
     });
   } catch (err) {
     console.error('Demo verify-otp error:', err);
     return res.status(500).json({ success: false, error: 'Internal server error verifying demo OTP.' });
+  }
+});
+
+/**
+ * POST /api/auth/demo/switch-industry
+ * Body: { industryType: 'AGRI' | 'LIQUOR' | 'GENERAL' }
+ */
+router.post('/demo/switch-industry', async (req, res) => {
+  try {
+    const { industryType } = req.body;
+    const allowed = ['AGRI', 'LIQUOR', 'GENERAL'];
+    const chosen = allowed.includes(String(industryType).toUpperCase()) ? String(industryType).toUpperCase() : 'GENERAL';
+
+    await prisma.$executeRawUnsafe(
+      'UPDATE Company SET industryType = ? WHERE companyCode = "DEMO_CORP"',
+      chosen
+    );
+
+    const demoComp = await prisma.company.findUnique({
+      where: { companyCode: 'DEMO_CORP' },
+      include: { financialYears: true }
+    });
+
+    return res.json({
+      success: true,
+      message: `Demo industry switched to ${chosen}`,
+      company: enrichCompanySoftware({
+        ...demoComp,
+        industryType: chosen
+      })
+    });
+  } catch (err) {
+    console.error('Demo switch industry error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to switch demo industry' });
   }
 });
 

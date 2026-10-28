@@ -51,6 +51,7 @@ const busyWebRoutes = require('./src/routes/busyWebRoutes');
 const { tunnelGuard } = require('./src/middleware/tunnelGuard');
 const { sanitizeInput } = require('./src/middleware/sanitizeInput');
 const { requireAuth } = require('./src/middleware/authMiddleware');
+const { demoIsolationGuard } = require('./src/middleware/demoIsolationGuard');
 
 const compression = require('compression');
 
@@ -135,6 +136,7 @@ app.get('/health', (req, res) => {
 // Global Security & Input Sanitization Middlewares
 app.use(sanitizeInput);
 app.use(tunnelGuard);
+app.use(demoIsolationGuard);
 
 // Public API Routes (Authentication, Passbook Magic Links, Supplier Portal Login)
 app.use('/api/auth', authRoutes);

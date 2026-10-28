@@ -1,5 +1,15 @@
 [
   {
+    "name": "SHUBHAM",
+    "phone": "918928313708",
+    "tenDigits": "8928313708",
+    "verified": true,
+    "lastOtpSentAt": "2026-10-28T08:57:48.630Z",
+    "createdAt": "2026-10-28T08:57:48.631Z",
+    "verifiedAt": "2026-10-28T08:58:04.484Z",
+    "updatedAt": "2026-10-28T08:58:04.485Z"
+  },
+  {
     "name": "Shubham Demo",
     "phone": "919822334455",
     "tenDigits": "9822334455",
@@ -8,11 +18,14 @@
     "createdAt": "2026-10-28T08:52:46.041Z"
   },
   {
-    "name": "Test User",
+    "name": "Verification Test Lead",
     "phone": "919876543210",
     "tenDigits": "9876543210",
-    "verified": false,
-    "lastOtpSentAt": "2026-10-28T08:52:29.807Z",
-    "createdAt": "2026-10-28T08:52:29.807Z"
+    "verified": true,
+    "lastOtpSentAt": "2026-10-28T09:21:02.625Z",
+    "createdAt": "2026-10-28T08:52:29.807Z",
+    "updatedAt": "2026-10-28T09:21:02.639Z",
+    "otp": "645514",
+    "verifiedAt": "2026-10-28T09:21:02.639Z"
   }
 ]

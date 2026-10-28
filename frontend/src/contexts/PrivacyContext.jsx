@@ -237,14 +237,16 @@ export const PrivacyProvider = ({ children }) => {
   }, [isAllHidden, isSaleHidden, isDemoMode]);
 
   const maskName = useCallback((name, fallback = 'Party ****') => {
-    if (!isDemoMode || !name) return name;
-    return fallback;
-  }, [isDemoMode]);
+    if (!name) return name;
+    if (isAllHidden) return fallback;
+    return name;
+  }, [isAllHidden]);
 
   const maskPhone = useCallback((phone, fallback = '****') => {
-    if (!isDemoMode || !phone) return phone;
-    return fallback;
-  }, [isDemoMode]);
+    if (!phone) return phone;
+    if (isAllHidden) return fallback;
+    return phone;
+  }, [isAllHidden]);
 
   return (
     <PrivacyContext.Provider value={{

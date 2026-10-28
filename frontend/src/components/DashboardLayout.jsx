@@ -27,6 +27,8 @@ import { playPosChime, isAudioEnabled, setAudioEnabled } from '../utils/audioChi
 import StatusIndicators from './StatusIndicators';
 import ErrorBoundary from './ErrorBoundary';
 import PageLoader from './PageLoader';
+import WhatsAppSimulatorModal from './demo/WhatsAppSimulatorModal';
+import DemoTourModal from './demo/DemoTourModal';
 import { useLicense } from '../contexts/LicenseContext';
 import { useIndustry } from '../contexts/IndustryContext';
 import { logDemoActivity } from '../utils/demoLogger';
@@ -301,6 +303,39 @@ const DashboardLayout = () => {
     isDemoMode, setDemoMode
   } = usePrivacy();
   const { isFeatureDisabled, license } = useLicense();
+  const [showWaSimulator, setShowWaSimulator] = useState(false);
+  const [showDemoTour, setShowDemoTour] = useState(false);
+
+  const handleSwitchDemoIndustry = async (newInd) => {
+    try {
+      const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
+      const host = window.location.hostname || 'localhost';
+      const port = window.location.port === '5173' ? '3001' : (window.location.port || '3001');
+      const baseUrl = `${window.location.protocol}//${host}:${port}`;
+      const res = await fetch(`${baseUrl}/api/auth/demo/switch-industry`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': token ? `Bearer ${token}` : ''
+        },
+        body: JSON.stringify({ industryType: newInd })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        if (changeActiveIndustry) {
+          await changeActiveIndustry(newInd);
+        }
+        toast.success(`Demo switched to ${newInd === 'AGRI' ? '🌾 Agri & Seeds' : newInd === 'LIQUOR' ? '🍷 Wine & Liquor' : '🛒 FMCG & Retail'} profile`);
+        setTimeout(() => {
+          window.location.reload();
+        }, 400);
+      }
+    } catch (e) {
+      if (changeActiveIndustry) {
+        changeActiveIndustry(newInd);
+      }
+    }
+  };
 
   // Automatic System Activity Logging for Demo Product Tour
   const prevDemoPathRef = useRef(location.pathname);
@@ -1524,63 +1559,177 @@ const DashboardLayout = () => {
       {/* 📱 Main Content 📱 */}
       <main className="main-content">
         {/* 🔒 Live Demo Presentation Mode Persistent Banner 🔒 */}
-        {isDemoMode && (
+        {(isDemoMode || user?.role === 'DEMO' || user?.isDemo) && (
           <div className="demo-top-banner" style={{
-            background: 'linear-gradient(90deg, #1e1b4b 0%, #0f172a 50%, #1e1b4b 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.45)',
-            padding: '0.45rem 1.25rem',
+            background: 'linear-gradient(90deg, #0c1222 0%, #0f172a 40%, #1e1b4b 100%)',
+            borderBottom: '1px solid rgba(99, 102, 241, 0.35)',
+            padding: '0.45rem 1rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '1rem',
-            color: '#fef3c7',
+            gap: '0.75rem',
+            color: '#f8fafc',
             fontSize: '0.8rem',
             zIndex: 40,
-            boxShadow: '0 2px 10px rgba(0,0,0,0.3)',
-            flexShrink: 0
+            boxShadow: '0 4px 15px rgba(0,0,0,0.4)',
+            flexShrink: 0,
+            flexWrap: 'wrap'
           }}>
+            {/* Left: Live Demo Badge & User Info */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
               <span style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.3rem',
-                padding: '0.15rem 0.55rem',
-                background: 'rgba(245, 158, 11, 0.25)',
-                border: '1px solid #f59e0b',
+                gap: '0.35rem',
+                padding: '0.2rem 0.65rem',
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(59, 130, 246, 0.25) 100%)',
+                border: '1px solid rgba(16, 185, 129, 0.6)',
                 borderRadius: '999px',
-                color: '#fbbf24',
+                color: '#34d399',
                 fontSize: '0.68rem',
                 fontWeight: 800,
-                letterSpacing: '0.04em'
+                letterSpacing: '0.04em',
+                boxShadow: '0 0 10px rgba(16, 185, 129, 0.25)'
               }}>
-                <Sparkles size={11} /> DEMO PRESENTATION MODE
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', animation: 'pulseGlow 2s infinite' }} />
+                ✨ LIVE DEMO SANDBOX
               </span>
-              <span style={{ color: '#e2e8f0', fontSize: '0.78rem' }}>
-                All financial figures, balances, quantities &amp; customer party names are masked with <code style={{ background: 'rgba(0,0,0,0.4)', padding: '0.1rem 0.4rem', borderRadius: '4px', color: '#f59e0b', fontWeight: 700 }}>****</code> &bull; All session activities are logged in System Log Register.
+              <span style={{ color: '#cbd5e1', fontSize: '0.78rem' }}>
+                Logged in as <strong style={{ color: '#f8fafc' }}>{user?.name || user?.username || 'Guest Lead'}</strong> &bull; <span style={{ color: '#94a3b8' }}>Zero production data exposed &bull; Isolated SQLite sandbox</span>
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+            {/* Middle: Industry Switcher Chips */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(0,0,0,0.3)', padding: '0.15rem 0.3rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, padding: '0 0.25rem' }}>Industry:</span>
               <button
                 type="button"
-                onClick={() => navigate('/settings?tab=system')}
+                onClick={() => handleSwitchDemoIndustry('AGRI')}
                 style={{
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  border: '1px solid rgba(245, 158, 11, 0.4)',
-                  color: '#fde68a',
-                  padding: '0.25rem 0.65rem',
+                  background: (industryCode === 'AGRI') ? 'rgba(16, 185, 129, 0.3)' : 'transparent',
+                  border: (industryCode === 'AGRI') ? '1px solid #10b981' : '1px solid transparent',
+                  color: (industryCode === 'AGRI') ? '#6ee7b7' : '#94a3b8',
+                  padding: '0.18rem 0.5rem',
                   borderRadius: '5px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: (industryCode === 'AGRI') ? 700 : 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.2rem'
+                }}
+                title="Switch to Agriculture, Seeds & Fertilizers template"
+              >
+                🌾 Agri
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchDemoIndustry('LIQUOR')}
+                style={{
+                  background: (industryCode === 'LIQUOR') ? 'rgba(236, 72, 153, 0.3)' : 'transparent',
+                  border: (industryCode === 'LIQUOR') ? '1px solid #ec4899' : '1px solid transparent',
+                  color: (industryCode === 'LIQUOR') ? '#f472b6' : '#94a3b8',
+                  padding: '0.18rem 0.5rem',
+                  borderRadius: '5px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: (industryCode === 'LIQUOR') ? 700 : 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.2rem'
+                }}
+                title="Switch to Wine, Spirits & Liquor Shop template"
+              >
+                🍷 Liquor
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchDemoIndustry('GENERAL')}
+                style={{
+                  background: (industryCode === 'GENERAL') ? 'rgba(59, 130, 246, 0.3)' : 'transparent',
+                  border: (industryCode === 'GENERAL') ? '1px solid #3b82f6' : '1px solid transparent',
+                  color: (industryCode === 'GENERAL') ? '#93c5fd' : '#94a3b8',
+                  padding: '0.18rem 0.5rem',
+                  borderRadius: '5px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: (industryCode === 'GENERAL') ? 700 : 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.2rem'
+                }}
+                title="Switch to FMCG, Supermarket & General Retail template"
+              >
+                🛒 FMCG / Retail
+              </button>
+            </div>
+
+            {/* Right: Actions (Tour, WhatsApp Simulator, Get License, Exit) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setShowDemoTour(true)}
+                style={{
+                  background: 'rgba(99, 102, 241, 0.25)',
+                  border: '1px solid rgba(99, 102, 241, 0.5)',
+                  color: '#c7d2fe',
+                  padding: '0.25rem 0.65rem',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.35rem'
+                  gap: '0.3rem'
                 }}
-                title="Open System Log Register in Settings"
+                title="Take 4-Step Interactive Tour"
               >
-                <Activity size={12} /> System Log Register
+                <Sparkles size={12} /> Product Tour
               </button>
+
+              <button
+                type="button"
+                onClick={() => setShowWaSimulator(true)}
+                style={{
+                  background: 'rgba(37, 211, 102, 0.2)',
+                  border: '1px solid rgba(37, 211, 102, 0.5)',
+                  color: '#86efac',
+                  padding: '0.25rem 0.65rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem'
+                }}
+                title="Open WhatsApp Communication Simulator"
+              >
+                <Smartphone size={12} /> WhatsApp Simulator
+              </button>
+
+              <a
+                href="https://wa.me/919423789445?text=Hi%20BusySync%20Team%2C%20I%20tested%20the%20live%20demo%20and%20want%20to%20get%20a%20license."
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '0.25rem 0.75rem',
+                  borderRadius: '6px',
+                  textDecoration: 'none',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
+                }}
+              >
+                <Zap size={12} /> Get License ➔
+              </a>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1590,17 +1739,18 @@ const DashboardLayout = () => {
                   logout();
                 }}
                 style={{
-                  background: 'rgba(239, 68, 68, 0.2)',
-                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
                   color: '#fca5a5',
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '5px',
+                  padding: '0.25rem 0.55rem',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontSize: '0.74rem',
-                  fontWeight: 700
+                  fontWeight: 600
                 }}
+                title="Log out and return to sign in"
               >
-                Exit Demo
+                Exit
               </button>
             </div>
           </div>
@@ -3168,6 +3318,25 @@ const DashboardLayout = () => {
           </div>
         </div>
       )}
+
+      {/* 📱 WhatsApp Communication Simulator Modal 📱 */}
+      <WhatsAppSimulatorModal
+        isOpen={showWaSimulator}
+        onClose={() => setShowWaSimulator(false)}
+        initialMessage={{
+          recipient: 'Alpha Supermarket & Retail',
+          phone: '+91 98200 11111',
+          amount: '14,850',
+          billNo: 'INV/24-25/0101'
+        }}
+      />
+
+      {/* 📍 4-Step Interactive Guided Tour Modal 📍 */}
+      <DemoTourModal
+        isOpen={showDemoTour}
+        onClose={() => setShowDemoTour(false)}
+        userName={user?.name || 'Partner'}
+      />
 
       <style dangerouslySetInnerHTML={{__html: `
         .spinning { animation: spin 1s linear infinite; }
