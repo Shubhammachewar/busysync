@@ -55,8 +55,16 @@ export const PrivacyProvider = ({ children }) => {
     }
   });
 
-  const isSaleHidden = Boolean(hideSaleNumbers || hideAllNumbers || isDemoMode);
-  const isAllHidden = Boolean(hideAllNumbers || isDemoMode);
+  const isSaleHidden = Boolean(hideSaleNumbers || hideAllNumbers);
+  const isAllHidden = Boolean(hideAllNumbers);
+
+  // In demo mode with 1-year synthetic data, ensure numbers default to visible
+  useEffect(() => {
+    if (isDemoMode) {
+      setHideSaleNumbersState(false);
+      setHideAllNumbersState(false);
+    }
+  }, [isDemoMode]);
 
   // Apply data-hide and data-demo-mode attributes to HTML document for CSS styling
   useEffect(() => {
@@ -170,6 +178,13 @@ export const PrivacyProvider = ({ children }) => {
     const boolVal = Boolean(val);
     setIsDemoModeState(boolVal);
     localStorage.setItem('busysync_demo_mode', boolVal ? 'true' : 'false');
+    if (boolVal) {
+      setHideSaleNumbersState(false);
+      setHideAllNumbersState(false);
+      localStorage.setItem('busysync_hide_sale_numbers', 'false');
+      localStorage.setItem('busysync_hide_all_numbers', 'false');
+      localStorage.setItem('busysync_hide_numbers', 'false');
+    }
     window.dispatchEvent(new CustomEvent('busysync_demo_mode_changed', { detail: { isDemoMode: boolVal } }));
   }, []);
 
@@ -216,25 +231,25 @@ export const PrivacyProvider = ({ children }) => {
 
   const maskSale = useCallback((val, mask) => {
     if (!isSaleHidden) return val;
-    return mask !== undefined ? mask : (isDemoMode ? '₹ ****' : '₹ ••••••');
-  }, [isSaleHidden, isDemoMode]);
+    return mask !== undefined ? mask : '₹ ••••••';
+  }, [isSaleHidden]);
 
   const maskAll = useCallback((val, mask) => {
     if (!isAllHidden) return val;
-    return mask !== undefined ? mask : (isDemoMode ? '****' : '₹ ••••••');
-  }, [isAllHidden, isDemoMode]);
+    return mask !== undefined ? mask : '₹ ••••••';
+  }, [isAllHidden]);
 
   const maskNumber = useCallback((val, mask) => {
     if (!isAllHidden) return val;
-    return mask !== undefined ? mask : (isDemoMode ? '****' : '••••');
-  }, [isAllHidden, isDemoMode]);
+    return mask !== undefined ? mask : '••••';
+  }, [isAllHidden]);
 
   const maskValue = useCallback((val, isSale = false, mask) => {
     if (isAllHidden || (isSale && isSaleHidden)) {
-      return mask !== undefined ? mask : (isDemoMode ? (isSale ? '₹ ****' : '****') : '₹ ••••••');
+      return mask !== undefined ? mask : (isSale ? '₹ ••••••' : '••••');
     }
     return val;
-  }, [isAllHidden, isSaleHidden, isDemoMode]);
+  }, [isAllHidden, isSaleHidden]);
 
   const maskName = useCallback((name, fallback = 'Party ****') => {
     if (!name) return name;
@@ -286,28 +301,11 @@ export const PrivacyNumberValue = ({
   style = {},
   isSale = false
 }) => {
-  const { isSaleHidden, isAllHidden, isDemoMode } = usePrivacy();
+  const { isSaleHidden, isAllHidden } = usePrivacy();
   const [revealed, setRevealed] = useState(false);
   const shouldHide = isAllHidden || (isSale && isSaleHidden);
 
-  const displayMask = mask !== undefined ? mask : (isDemoMode ? (isSale ? '₹ ****' : '****') : (isSale ? '₹ ••••••' : '••••'));
-
-  if (isDemoMode) {
-    return (
-      <span
-        className={`privacy-masked ${className}`}
-        style={{
-          ...style,
-          letterSpacing: '2px',
-          opacity: 0.9,
-          userSelect: 'none'
-        }}
-        title="Demo Mode: Sensitive value masked for presentation"
-      >
-        {displayMask}
-      </span>
-    );
-  }
+  const displayMask = mask !== undefined ? mask : (isSale ? '₹ ••••••' : '••••');
 
   if (!shouldHide || revealed) {
     return (

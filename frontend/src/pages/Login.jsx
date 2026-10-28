@@ -349,8 +349,14 @@ const Login = () => {
         return;
       }
 
-      // Verified! Launch demo session
+      // Verified! Launch demo session with numbers visible
       localStorage.setItem('busysync_demo_mode', 'true');
+      localStorage.setItem('busysync_hide_all_numbers', 'false');
+      localStorage.setItem('busysync_hide_numbers', 'false');
+      localStorage.setItem('busysync_hide_sale_numbers', 'false');
+      document.documentElement.setAttribute('data-hide-sales', 'false');
+      document.documentElement.setAttribute('data-hide-numbers', 'false');
+      document.documentElement.setAttribute('data-hide-all', 'false');
       setShowDemoModal(false);
 
       const targetComp = data.company || (data.companies && data.companies[0]);
@@ -641,7 +647,7 @@ const Login = () => {
                   <div className="ent-divider-line" />
                 </div>
 
-                {/* Redesigned 1-Click Live Masked Demo Presentation Card */}
+                {/* Redesigned 1-Click Live Demo Presentation Card with Full Numbers */}
                 <div className="ent-demo-card">
                   <div className="ent-demo-card-top">
                     <div className="ent-demo-brand-block">
@@ -650,17 +656,17 @@ const Login = () => {
                       </div>
                       <div className="ent-demo-titles">
                         <span className="ent-demo-title">Live Product Tour</span>
-                        <span className="ent-demo-subtitle">Explore with sample ERP data</span>
+                        <span className="ent-demo-subtitle">Explore with 1-year sample ERP data</span>
                       </div>
                     </div>
-                    <span className="ent-demo-privacy-badge">
-                      <ShieldCheck size={12} />
-                      <span>MASKED (****)</span>
+                    <span className="ent-demo-privacy-badge" style={{ color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.4)', background: 'rgba(16, 185, 129, 0.12)' }}>
+                      <CheckCircle2 size={12} />
+                      <span>FULL NUMBERS VISIBLE</span>
                     </span>
                   </div>
 
                   <p className="ent-demo-desc">
-                    Explore full system capabilities — AI CFO forecasts, DayBook &amp; WhatsApp billing with customer names &amp; financial figures safely masked.
+                    Explore full system capabilities with complete 1-year data — AI CFO forecasts, DayBook transactions, real financial metrics &amp; WhatsApp billing.
                   </p>
 
                   <button
@@ -669,7 +675,7 @@ const Login = () => {
                     onClick={handleLaunchDemoTour}
                     disabled={loading}
                     id="login-launch-demo-btn"
-                    title="Launch 1-Click Interactive Demo Tour with masked data"
+                    title="Launch 1-Click Interactive Demo Tour with complete sandbox data"
                   >
                     <div className="ent-demo-btn-left">
                       <span className="ent-demo-pulse-dot" />

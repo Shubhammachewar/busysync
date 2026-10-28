@@ -303,10 +303,10 @@ const SystemLogRegisterCard = () => {
               Demo Presentation
             </span>
             <div style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-              {isDemoMode ? 'Active (Masked)' : 'Disabled'}
+              {isDemoMode ? 'Active (Full Numbers Visible)' : 'Disabled'}
             </div>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-              {isDemoMode ? 'All numbers & names are ****' : 'Full real figures visible'}
+              {isDemoMode ? 'Realistic 1-year synthetic figures & transactions visible' : 'Full real figures visible'}
             </span>
           </div>
 

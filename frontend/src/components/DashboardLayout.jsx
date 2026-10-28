@@ -1632,7 +1632,7 @@ const DashboardLayout = () => {
                 ✨ LIVE DEMO SANDBOX
               </span>
               <span style={{ color: '#cbd5e1', fontSize: '0.78rem' }}>
-                Logged in as <strong style={{ color: '#f8fafc' }}>{user?.name || user?.username || 'Guest Lead'}</strong> &bull; <span style={{ color: '#94a3b8' }}>Zero production data exposed &bull; Isolated SQLite sandbox</span>
+                Logged in as <strong style={{ color: '#f8fafc' }}>{user?.name || user?.username || 'Guest Lead'}</strong> &bull; <span style={{ color: '#94a3b8' }}>Zero production data exposed &bull; Isolated SQLite sandbox &bull; Full Numbers Visible</span>
               </span>
             </div>
 
@@ -1701,8 +1701,34 @@ const DashboardLayout = () => {
               </button>
             </div>
 
-            {/* Right: Actions (Simulate BDS, Passbook, ROI, Simulator, Tour, License, Exit) */}
+            {/* Right: Actions (Numbers Toggle, Simulate BDS, Passbook, ROI, Simulator, Tour, License, Exit) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !(hideAllNumbers || hideSaleNumbers);
+                  toggleHideAllNumbers();
+                  toast.success(next ? 'Privacy Mode: Numbers Masked' : 'Numbers Revealed: Full figures visible', { icon: next ? '🔒' : '👁️' });
+                }}
+                style={{
+                  background: (hideAllNumbers || hideSaleNumbers) ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
+                  border: (hideAllNumbers || hideSaleNumbers) ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid rgba(16, 185, 129, 0.5)',
+                  color: (hideAllNumbers || hideSaleNumbers) ? '#fca5a5' : '#6ee7b7',
+                  padding: '0.22rem 0.55rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem'
+                }}
+                title="Toggle visible / masked numbers in demo mode"
+              >
+                {(hideAllNumbers || hideSaleNumbers) ? <EyeOff size={12} /> : <Eye size={12} />}
+                {(hideAllNumbers || hideSaleNumbers) ? 'Masked' : 'Numbers Visible'}
+              </button>
+
               <button
                 type="button"
                 onClick={handleSimulateBdsSync}

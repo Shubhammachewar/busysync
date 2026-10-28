@@ -479,10 +479,10 @@
   opacity: 1;
 }
 
-/* ─── DEMO PRESENTATION MODE ──────────────────────────────────────────────── */
-[data-demo-mode="true"] .privacy-sale-blur:hover,
-[data-demo-mode="true"] .privacy-number-blur:hover {
-  filter: blur(7px) !important;
+/* ─── DEMO PRESENTATION MODE (Full Numbers Visible) ──────────────────────── */
+[data-demo-mode="true"] .privacy-sale-blur,
+[data-demo-mode="true"] .privacy-number-blur {
+  filter: none !important;
   cursor: default !important;
 }
 
