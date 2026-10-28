@@ -148,6 +148,18 @@ function tunnelGuard(req, res, next) {
 
   // 3. Endpoint Access Policy for External / Tunnel Traffic
   if (isExternal && path.startsWith('/api/')) {
+    const host = (req.headers.host || '').toLowerCase();
+    const isPassbookHost = host.startsWith('passbook.');
+
+    // If accessing via passbook domain, strictly block non-public ERP administrative endpoints
+    if (isPassbookHost && !path.startsWith('/api/passbook') && !path.startsWith('/api/supplier') && !path.startsWith('/api/store') && path !== '/health') {
+      return res.status(403).json({
+        success: false,
+        error: 'PassbookDomainRestricted',
+        message: 'This domain (passbook.busysync.in) is dedicated for customer passbooks only. For administrative ERP access, please use app.busysync.in.'
+      });
+    }
+
     // Whitelisted Public API endpoints on tunnel:
     const isPublicEndpoint =
       path.startsWith('/api/passbook') ||
@@ -166,11 +178,11 @@ function tunnelGuard(req, res, next) {
       const token = authHeader ? (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader) : (req.query?.token || null);
       const decoded = token ? verifyToken(token) : null;
 
-      if (!decoded || (decoded.role !== 'ADMIN' && decoded.role !== 'SUPERADMIN')) {
+      if (!decoded) {
         return res.status(401).json({
           success: false,
           error: 'ExternalAccessUnauthorized',
-          message: 'Access to administrative ERP endpoints via public tunnel requires active authentication.'
+          message: 'Access to administrative ERP endpoints requires active authentication.'
         });
       }
     }
