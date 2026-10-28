@@ -24,7 +24,6 @@ import {
   FileSpreadsheet, 
   Check, 
   ChevronRight, 
-  HelpCircle,
   ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -617,12 +616,6 @@ const Login = () => {
                     </div>
                     <ArrowRight size={15} className="ent-demo-btn-arrow" />
                   </button>
-                </div>
-
-                {/* Helper Hint */}
-                <div className="ent-auth-footer-hint">
-                  <HelpCircle size={13} className="ent-hint-icon" />
-                  <span>Default credentials: <strong>admin</strong> / <strong>admin123</strong> or launch live demo tour.</span>
                 </div>
               </>
             ) : (
