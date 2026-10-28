@@ -213,4 +213,111 @@ router.post('/delete-all', async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// LOCAL IN-HOUSE DELIVERY BOYS, DISPATCH & ROUTE RUN-SHEET ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// GET /api/delivery/drivers
+router.get('/drivers', (req, res) => {
+  try {
+    const drivers = deliveryService.getDrivers(req.companyId);
+    res.json({ success: true, drivers });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/delivery/drivers
+router.post('/drivers', (req, res) => {
+  try {
+    const driver = deliveryService.saveDriver(req.body);
+    res.json({ success: true, message: 'Driver saved successfully', driver });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// DELETE /api/delivery/drivers/:id
+router.delete('/drivers/:id', (req, res) => {
+  try {
+    const result = deliveryService.deleteDriver(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/delivery/local-orders
+router.get('/local-orders', (req, res) => {
+  try {
+    const { stage, driverId, search } = req.query;
+    const orders = deliveryService.getLocalDeliveries({ stage, driverId, search });
+    res.json({ success: true, orders });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/delivery/local-orders/assign
+router.post('/local-orders/assign', (req, res) => {
+  try {
+    const order = deliveryService.assignLocalDelivery(req.body);
+    res.json({ success: true, message: `Order #${order.vchNo} assigned to ${order.driverName}`, order });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/delivery/local-orders/:id/status
+router.post('/local-orders/:id/status', (req, res) => {
+  try {
+    const { stage, collectedAmt, collectedMode, failureReason, sendWhatsApp } = req.body;
+    const order = deliveryService.updateLocalDeliveryStage(req.params.id, {
+      stage,
+      collectedAmt,
+      collectedMode,
+      failureReason,
+      sendWhatsApp
+    });
+    res.json({ success: true, message: `Order status updated to ${stage}`, order });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/delivery/local-orders/:id/whatsapp
+router.post('/local-orders/:id/whatsapp', async (req, res) => {
+  try {
+    const { type } = req.body; // 'dispatch' | 'delivered'
+    const result = type === 'delivered'
+      ? await deliveryService.sendLocalDeliveredWhatsApp(req.params.id)
+      : await deliveryService.sendLocalDispatchWhatsApp(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/delivery/run-sheet
+router.get('/run-sheet', (req, res) => {
+  try {
+    const { driverId, area, date } = req.query;
+    const runSheet = deliveryService.getRouteRunSheet({ driverId, area, date });
+    res.json({ success: true, runSheet });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/delivery/settle-driver
+router.post('/settle-driver', (req, res) => {
+  try {
+    const { driverId, settledAmt, orderIds } = req.body;
+    const result = deliveryService.settleDriverCash(driverId, { settledAmt, orderIds });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;

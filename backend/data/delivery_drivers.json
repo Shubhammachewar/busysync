@@ -1,0 +1,20 @@
+[
+  {
+    "id": "DRV_1",
+    "name": "Sachin Sharma",
+    "phone": "9876543210",
+    "vehicleNo": "MH-36-AB-1234",
+    "status": "ACTIVE",
+    "zone": "City Center & Market",
+    "createdAt": "2026-10-28T04:45:21.718Z"
+  },
+  {
+    "id": "DRV_2",
+    "name": "Ganesh Raut",
+    "phone": "9823012345",
+    "vehicleNo": "MH-36-XY-5678",
+    "status": "ACTIVE",
+    "zone": "Station Road & MIDC",
+    "createdAt": "2026-10-28T04:45:21.718Z"
+  }
+]

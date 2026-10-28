@@ -6,6 +6,8 @@ const fs = require('fs');
 const DATA_DIR = path.join(__dirname, '../../data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'delivery_settings.json');
 const SHIPMENTS_FILE = path.join(DATA_DIR, 'delivery_shipments.json');
+const DRIVERS_FILE = path.join(DATA_DIR, 'delivery_drivers.json');
+const LOCAL_DELIVERIES_FILE = path.join(DATA_DIR, 'local_deliveries.json');
 
 function ensureDataFiles() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -30,6 +32,32 @@ function ensureDataFiles() {
   }
   if (!fs.existsSync(SHIPMENTS_FILE)) {
     fs.writeFileSync(SHIPMENTS_FILE, JSON.stringify([]), 'utf8');
+  }
+  if (!fs.existsSync(DRIVERS_FILE)) {
+    const defaultDrivers = [
+      {
+        id: 'DRV_1',
+        name: 'Sachin Sharma',
+        phone: '9876543210',
+        vehicleNo: 'MH-36-AB-1234',
+        status: 'ACTIVE',
+        zone: 'City Center & Market',
+        createdAt: new Date().toISOString()
+      },
+      {
+        id: 'DRV_2',
+        name: 'Ganesh Raut',
+        phone: '9823012345',
+        vehicleNo: 'MH-36-XY-5678',
+        status: 'ACTIVE',
+        zone: 'Station Road & MIDC',
+        createdAt: new Date().toISOString()
+      }
+    ];
+    fs.writeFileSync(DRIVERS_FILE, JSON.stringify(defaultDrivers, null, 2), 'utf8');
+  }
+  if (!fs.existsSync(LOCAL_DELIVERIES_FILE)) {
+    fs.writeFileSync(LOCAL_DELIVERIES_FILE, JSON.stringify([]), 'utf8');
   }
 }
 
@@ -859,6 +887,346 @@ async function deleteAllShipments({ companyId = null, scope = 'all' } = {}) {
   return { success: true, message: 'All shipments deleted successfully.' };
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// LOCAL DELIVERY BOYS, DISPATCH & ROUTE RUN-SHEET ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function readDriversFromJson() {
+  ensureDataFiles();
+  try {
+    return JSON.parse(fs.readFileSync(DRIVERS_FILE, 'utf8') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveDriversToJson(drivers) {
+  ensureDataFiles();
+  fs.writeFileSync(DRIVERS_FILE, JSON.stringify(drivers, null, 2), 'utf8');
+  return drivers;
+}
+
+function readLocalDeliveriesFromJson() {
+  ensureDataFiles();
+  try {
+    return JSON.parse(fs.readFileSync(LOCAL_DELIVERIES_FILE, 'utf8') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalDeliveriesToJson(deliveries) {
+  ensureDataFiles();
+  fs.writeFileSync(LOCAL_DELIVERIES_FILE, JSON.stringify(deliveries, null, 2), 'utf8');
+  return deliveries;
+}
+
+/**
+ * 1. Driver Management
+ */
+function getDrivers(companyId) {
+  const drivers = readDriversFromJson();
+  const deliveries = readLocalDeliveriesFromJson();
+
+  // Enrich with active delivery metrics
+  return drivers.map(d => {
+    const driverOrders = deliveries.filter(o => o.driverId === d.id);
+    const activeOrders = driverOrders.filter(o => ['OUT_FOR_DELIVERY', 'PACKED'].includes(o.stage));
+    const deliveredToday = driverOrders.filter(o => o.stage === 'DELIVERED');
+    const cashToSettle = driverOrders
+      .filter(o => o.stage === 'DELIVERED' && o.collectedMode === 'CASH' && !o.isSettled)
+      .reduce((sum, o) => sum + (parseFloat(o.collectedAmt || o.totalAmt) || 0), 0);
+
+    return {
+      ...d,
+      totalAssigned: driverOrders.length,
+      activeCount: activeOrders.length,
+      deliveredCount: deliveredToday.length,
+      cashInHand: cashToSettle
+    };
+  });
+}
+
+function saveDriver(driverData) {
+  const drivers = readDriversFromJson();
+  if (!driverData.name) throw new Error('Driver name is required');
+
+  if (driverData.id) {
+    const idx = drivers.findIndex(d => d.id === driverData.id);
+    if (idx >= 0) {
+      drivers[idx] = { ...drivers[idx], ...driverData, updatedAt: new Date().toISOString() };
+      saveDriversToJson(drivers);
+      return drivers[idx];
+    }
+  }
+
+  const newDriver = {
+    id: `DRV_${Date.now()}`,
+    name: driverData.name.trim(),
+    phone: (driverData.phone || '').trim(),
+    vehicleNo: (driverData.vehicleNo || '').trim(),
+    status: driverData.status || 'ACTIVE',
+    zone: (driverData.zone || 'General City').trim(),
+    createdAt: new Date().toISOString()
+  };
+
+  drivers.push(newDriver);
+  saveDriversToJson(drivers);
+  return newDriver;
+}
+
+function deleteDriver(id) {
+  const drivers = readDriversFromJson();
+  const filtered = drivers.filter(d => d.id !== id);
+  saveDriversToJson(filtered);
+  return { success: true, message: 'Driver deleted successfully' };
+}
+
+/**
+ * 2. Local Dispatch Orders Management
+ */
+function getLocalDeliveries({ stage = 'ALL', driverId = 'ALL', search = '' }) {
+  let list = readLocalDeliveriesFromJson();
+
+  if (stage && stage !== 'ALL') {
+    list = list.filter(d => d.stage === stage);
+  }
+
+  if (driverId && driverId !== 'ALL') {
+    list = list.filter(d => d.driverId === driverId);
+  }
+
+  if (search.trim()) {
+    const q = search.trim().toLowerCase();
+    list = list.filter(d => 
+      (d.partyName || '').toLowerCase().includes(q) ||
+      (d.vchNo || '').toLowerCase().includes(q) ||
+      (d.driverName || '').toLowerCase().includes(q) ||
+      (d.deliveryAddress || '').toLowerCase().includes(q) ||
+      (d.area || '').toLowerCase().includes(q)
+    );
+  }
+
+  return list.sort((a, b) => new Date(b.assignedAt || 0) - new Date(a.assignedAt || 0));
+}
+
+function assignLocalDelivery(orderData) {
+  if (!orderData.partyName) throw new Error('Party / Customer name is required');
+
+  const deliveries = readLocalDeliveriesFromJson();
+  const drivers = readDriversFromJson();
+  const driver = drivers.find(d => d.id === orderData.driverId) || { name: orderData.driverName || 'Unassigned', phone: '', vehicleNo: '' };
+
+  const newDelivery = {
+    id: `LOC_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+    vchCode: orderData.vchCode || '',
+    vchNo: orderData.vchNo || `VCH-${Date.now().toString().slice(-4)}`,
+    partyName: orderData.partyName.trim(),
+    partyPhone: (orderData.partyPhone || '').trim(),
+    deliveryAddress: (orderData.deliveryAddress || 'Local Address').trim(),
+    area: (orderData.area || 'City Area').trim(),
+    pincode: (orderData.pincode || '444001').trim(),
+    totalAmt: parseFloat(orderData.totalAmt) || 0,
+    paymentMode: orderData.paymentMode || 'COD', // 'COD' | 'PREPAID'
+    stage: orderData.stage || 'OUT_FOR_DELIVERY', // 'PACKED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED'
+    driverId: driver.id || orderData.driverId || null,
+    driverName: driver.name,
+    driverPhone: driver.phone,
+    vehicleNo: driver.vehicleNo,
+    assignedAt: new Date().toISOString(),
+    deliveredAt: null,
+    collectedAmt: 0,
+    collectedMode: null,
+    isSettled: false,
+    whatsappSent: false,
+    notes: (orderData.notes || '').trim()
+  };
+
+  deliveries.unshift(newDelivery);
+  saveLocalDeliveriesToJson(deliveries);
+
+  // Auto-send WhatsApp if requested
+  if (orderData.sendWhatsApp && newDelivery.partyPhone) {
+    sendLocalDispatchWhatsApp(newDelivery.id).catch(err => {
+      console.warn('[DeliveryService] Auto WhatsApp notice:', err.message);
+    });
+  }
+
+  return newDelivery;
+}
+
+function updateLocalDeliveryStage(id, { stage, collectedAmt, collectedMode, failureReason, sendWhatsApp = true }) {
+  const deliveries = readLocalDeliveriesFromJson();
+  const idx = deliveries.findIndex(d => d.id === id);
+  if (idx < 0) throw new Error('Local delivery order not found');
+
+  const order = deliveries[idx];
+  order.stage = stage;
+  order.updatedAt = new Date().toISOString();
+
+  if (stage === 'DELIVERED') {
+    order.deliveredAt = new Date().toISOString();
+    order.collectedAmt = parseFloat(collectedAmt) || order.totalAmt;
+    order.collectedMode = collectedMode || (order.paymentMode === 'COD' ? 'CASH' : 'PREPAID');
+    if (sendWhatsApp && order.partyPhone) {
+      sendLocalDeliveredWhatsApp(order.id).catch(() => {});
+    }
+  } else if (stage === 'OUT_FOR_DELIVERY') {
+    if (sendWhatsApp && order.partyPhone) {
+      sendLocalDispatchWhatsApp(order.id).catch(() => {});
+    }
+  } else if (stage === 'FAILED') {
+    order.failureReason = failureReason || 'Customer unavailable / Rescheduled';
+  }
+
+  deliveries[idx] = order;
+  saveLocalDeliveriesToJson(deliveries);
+  return order;
+}
+
+/**
+ * 3. Live WhatsApp Dispatch & Delivered Notifications
+ */
+async function sendLocalDispatchWhatsApp(deliveryId) {
+  const whatsappService = require('./whatsappService');
+  const settings = readSettings();
+  const deliveries = readLocalDeliveriesFromJson();
+  const delivery = deliveries.find(d => d.id === deliveryId);
+  if (!delivery || !delivery.partyPhone) {
+    return { success: false, message: 'Customer phone number not available' };
+  }
+
+  const phone = delivery.partyPhone.replace(/[^0-9]/g, '');
+  const targetNumber = phone.length === 10 ? `91${phone}` : phone;
+  const storeName = settings.warehouseName || 'BusySync Enterprise';
+
+  const message = 
+`🛵 *Order Out for Delivery!*
+Dear *${delivery.partyName}*,
+
+Your order ${delivery.vchNo ? `(Bill *#${delivery.vchNo}*)` : ''} is out for delivery.
+
+👤 *Delivery Partner:* *${delivery.driverName || 'Sachin'}* (📞 ${delivery.driverPhone || '—'})
+🏍️ *Vehicle Number:* ${delivery.vehicleNo || 'Delivery Bike'}
+💰 *Amount to Collect:* ${delivery.paymentMode === 'COD' ? `*₹${delivery.totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}* (Cash or UPI)` : '✓ Already Paid'}
+📍 *Delivery Address:* ${delivery.deliveryAddress}
+
+Our delivery partner will reach you shortly.
+_Thank you for ordering with ${storeName}!_`;
+
+  try {
+    const result = await whatsappService.sendMessage(targetNumber, message);
+    delivery.whatsappSent = true;
+    saveLocalDeliveriesToJson(deliveries);
+    return { success: true, result };
+  } catch (err) {
+    console.error('[DeliveryService] Local WhatsApp dispatch error:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+async function sendLocalDeliveredWhatsApp(deliveryId) {
+  const whatsappService = require('./whatsappService');
+  const settings = readSettings();
+  const deliveries = readLocalDeliveriesFromJson();
+  const delivery = deliveries.find(d => d.id === deliveryId);
+  if (!delivery || !delivery.partyPhone) {
+    return { success: false, message: 'Customer phone number not available' };
+  }
+
+  const phone = delivery.partyPhone.replace(/[^0-9]/g, '');
+  const targetNumber = phone.length === 10 ? `91${phone}` : phone;
+  const storeName = settings.warehouseName || 'BusySync Enterprise';
+
+  const message = 
+`✅ *Order Delivered Successfully!*
+Dear *${delivery.partyName}*,
+
+Your order ${delivery.vchNo ? `(Bill *#${delivery.vchNo}*)` : ''} has been safely delivered by *${delivery.driverName || 'our delivery partner'}*.
+${delivery.paymentMode === 'COD' ? `💵 *Payment Received:* ₹${(delivery.collectedAmt || delivery.totalAmt).toFixed(2)} (${delivery.collectedMode || 'Cash'})\n` : ''}
+_Thank you for your business! Have a great day._
+*${storeName}*`;
+
+  try {
+    const result = await whatsappService.sendMessage(targetNumber, message);
+    return { success: true, result };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * 4. Route Run-Sheet & Clustered Stops
+ */
+function getRouteRunSheet({ driverId, area, date }) {
+  const deliveries = readLocalDeliveriesFromJson();
+  const drivers = readDriversFromJson();
+  const driver = drivers.find(d => d.id === driverId) || { name: 'All Assigned Drivers', phone: '', vehicleNo: 'Multiple' };
+
+  let filtered = deliveries.filter(d => ['OUT_FOR_DELIVERY', 'PACKED', 'DELIVERED'].includes(d.stage));
+  if (driverId && driverId !== 'ALL') {
+    filtered = filtered.filter(d => d.driverId === driverId);
+  }
+  if (area && area !== 'ALL') {
+    const aLower = area.toLowerCase();
+    filtered = filtered.filter(d => (d.area || '').toLowerCase().includes(aLower) || (d.pincode || '').includes(aLower));
+  }
+
+  const totalStops = filtered.length;
+  const totalAmountToCollect = filtered.reduce((sum, d) => sum + (d.paymentMode === 'COD' ? (parseFloat(d.totalAmt) || 0) : 0), 0);
+  const totalCashCollected = filtered.reduce((sum, d) => sum + (d.collectedMode === 'CASH' ? (parseFloat(d.collectedAmt) || 0) : 0), 0);
+  const totalUpiCollected = filtered.reduce((sum, d) => sum + (d.collectedMode === 'UPI' ? (parseFloat(d.collectedAmt) || 0) : 0), 0);
+
+  return {
+    driver,
+    date: date || new Date().toLocaleDateString('en-IN'),
+    totalStops,
+    totalAmountToCollect,
+    totalCashCollected,
+    totalUpiCollected,
+    stops: filtered.map((d, idx) => ({
+      stopNumber: idx + 1,
+      id: d.id,
+      vchNo: d.vchNo,
+      partyName: d.partyName,
+      partyPhone: d.partyPhone,
+      deliveryAddress: d.deliveryAddress,
+      area: d.area,
+      pincode: d.pincode,
+      paymentMode: d.paymentMode,
+      totalAmt: d.totalAmt,
+      stage: d.stage,
+      collectedAmt: d.collectedAmt,
+      collectedMode: d.collectedMode
+    }))
+  };
+}
+
+/**
+ * 5. Driver Cash Settlement & Handover
+ */
+function settleDriverCash(driverId, { settledAmt, orderIds = [] }) {
+  const deliveries = readLocalDeliveriesFromJson();
+  let settledCount = 0;
+
+  deliveries.forEach(d => {
+    if (d.driverId === driverId && d.stage === 'DELIVERED' && !d.isSettled) {
+      if (orderIds.length === 0 || orderIds.includes(d.id)) {
+        d.isSettled = true;
+        d.settledAt = new Date().toISOString();
+        settledCount++;
+      }
+    }
+  });
+
+  saveLocalDeliveriesToJson(deliveries);
+  return {
+    success: true,
+    message: `Successfully settled cash handover for ${settledCount} orders`,
+    settledCount
+  };
+}
+
 module.exports = {
   readSettings,
   saveSettings,
@@ -873,5 +1241,16 @@ module.exports = {
   getDeliveryStats,
   deleteShipment,
   deleteMultipleShipments,
-  deleteAllShipments
+  deleteAllShipments,
+  // Local In-House Delivery Functions:
+  getDrivers,
+  saveDriver,
+  deleteDriver,
+  getLocalDeliveries,
+  assignLocalDelivery,
+  updateLocalDeliveryStage,
+  sendLocalDispatchWhatsApp,
+  sendLocalDeliveredWhatsApp,
+  getRouteRunSheet,
+  settleDriverCash
 };

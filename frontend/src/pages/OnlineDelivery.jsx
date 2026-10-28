@@ -9,6 +9,7 @@ import {
   Building2, Hash, FileText, ArrowUpRight, Trash2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import LocalDeliveryManager from '../components/delivery/LocalDeliveryManager';
 
 const fmtCurr = (v) => {
   if (typeof window !== 'undefined' && (
@@ -53,8 +54,8 @@ const STATUS_CONFIG = {
 export default function OnlineDelivery() {
   const { token, user } = useAuth();
 
-  // Navigation Tabs: 'shipments', 'dispatch_wizard', 'rate_calc', 'settings'
-  const [activeTab, setActiveTab] = useState('shipments');
+  // Navigation Tabs: 'local_dispatch', 'shipments', 'dispatch_wizard', 'rate_calc', 'settings'
+  const [activeTab, setActiveTab] = useState('local_dispatch');
 
   // Core Data
   const [stats, setStats] = useState(null);
@@ -659,12 +660,13 @@ export default function OnlineDelivery() {
       )}
 
       {/* ── Main Navigation Tabs ────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--border-subtle)', gap: '1.5rem', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', borderBottom: '1px solid var(--border-subtle)', gap: '1.5rem', marginBottom: '1.5rem', overflowX: 'auto' }}>
         {[
-          { id: 'shipments', label: 'All Shipments & Tracking', icon: <Package size={16} /> },
-          { id: 'dispatch_wizard', label: '1-Click Dispatch from BUSY', icon: <Zap size={16} /> },
-          { id: 'rate_calc', label: 'Rate & Freight Calculator', icon: <Scale size={16} /> },
-          { id: 'settings', label: 'Courier API & Warehouse Config', icon: <Settings size={16} /> }
+          { id: 'local_dispatch', label: '🛵 Delivery Boys & Dispatch', icon: <Truck size={16} /> },
+          { id: 'shipments', label: '📦 All Couriers & Tracking', icon: <Package size={16} /> },
+          { id: 'dispatch_wizard', label: '⚡ 1-Click Courier Dispatch', icon: <Zap size={16} /> },
+          { id: 'rate_calc', label: '⚖️ Rate & Freight Calculator', icon: <Scale size={16} /> },
+          { id: 'settings', label: '⚙️ Courier API & Warehouse Config', icon: <Settings size={16} /> }
         ].map(tab => (
           <button
             key={tab.id}
@@ -676,13 +678,22 @@ export default function OnlineDelivery() {
               borderBottom: activeTab === tab.id ? '2px solid #ef4444' : '2px solid transparent',
               color: activeTab === tab.id ? '#ef4444' : 'var(--text-secondary)',
               fontWeight: activeTab === tab.id ? 700 : 500,
-              fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.15s'
+              fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.15s',
+              whiteSpace: 'nowrap'
             }}
           >
             {tab.icon} {tab.label}
           </button>
         ))}
       </div>
+
+      {/* ── TAB 0: LOCAL IN-HOUSE DELIVERY BOYS & DISPATCH ────────────────── */}
+      {activeTab === 'local_dispatch' && (
+        <LocalDeliveryManager
+          readyVouchers={readyVouchers}
+          onRefreshVouchers={fetchAllData}
+        />
+      )}
 
       {/* ── TAB 1: SHIPMENTS & TRACKING ─────────────────────────────────────── */}
       {activeTab === 'shipments' && (
