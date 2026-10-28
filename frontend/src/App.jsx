@@ -99,7 +99,14 @@ const AppContent = () => {
   // Public bypass for customer self-service passbook magic links and dual-screen customer display
   const pathname = typeof window !== 'undefined' ? (window.location.pathname || '') : '';
   const hash = typeof window !== 'undefined' ? (window.location.hash || '') : '';
+  const hostname = typeof window !== 'undefined' ? (window.location.hostname || '') : '';
+
+  // Multi-subdomain detection: passbook.busysync.in, store.busysync.in, app.busysync.in
+  const isPassbookDomain = hostname.startsWith('passbook.');
+  const isStoreDomain = hostname.startsWith('store.') || hostname.startsWith('catalog.');
+
   const isPassbookRoute = 
+    isPassbookDomain ||
     pathname.startsWith('/p/') || 
     pathname === '/p' || 
     pathname.startsWith('/passbook/') || 
@@ -131,6 +138,7 @@ const AppContent = () => {
             <Route path="/p" element={<CustomerPassbook />} />
             <Route path="/passbook/:token" element={<CustomerPassbook />} />
             <Route path="/passbook" element={<CustomerPassbook />} />
+            <Route path="*" element={<CustomerPassbook />} />
           </Routes>
         </Suspense>
       </BrowserRouter>
@@ -138,6 +146,7 @@ const AppContent = () => {
   }
 
   const isStoreRoute = 
+    isStoreDomain ||
     pathname.startsWith('/store') || 
     pathname === '/store' || 
     pathname.startsWith('/catalog') || 

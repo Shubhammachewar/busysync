@@ -151,6 +151,7 @@ function tunnelGuard(req, res, next) {
     // Whitelisted Public API endpoints on tunnel:
     const isPublicEndpoint =
       path.startsWith('/api/passbook') ||
+      path.startsWith('/api/store') ||
       path.startsWith('/api/backup') ||
       path.startsWith('/api/auth/login') ||
       path.startsWith('/api/auth/companies') ||
