@@ -267,114 +267,18 @@ async function ensureDemoSandboxData() {
       });
     }
 
-    // Seed Demo Vouchers (Sales, Receipts, Purchases)
+    // Seed Demo Vouchers (Sales, Receipts, Purchases) - Populate full 1-year data
     const existingVouchersCount = await prisma.voucher.count({
       where: { financialYearId: fy.id }
     });
 
-    if (existingVouchersCount < 10) {
-      console.log('[DemoSandbox] Seeding demo vouchers...');
-      const sampleVouchers = [
-        {
-          vchCode: 'DEMO_VCH_001',
-          type: 'Sales',
-          vchNo: 'INV/24-25/0101',
-          date: new Date('2024-10-15T11:30:00Z'),
-          accountCode: 'DEMO_ACC_01',
-          partyName: 'Alpha Supermarket & Retail',
-          mobileNo: '9820011111',
-          totalAmt: 14850,
-          settledAmt: 0,
-          shortNarration: 'Billed to Alpha Supermarket',
-          items: [
-            { itemCode: 'DEMO_ITM_01', qty: 10, amount: 1350 },
-            { itemCode: 'DEMO_ITM_02', qty: 8, amount: 2600 },
-            { itemCode: 'DEMO_ITM_03', qty: 25, amount: 625 }
-          ]
-        },
-        {
-          vchCode: 'DEMO_VCH_002',
-          type: 'Sales',
-          vchNo: 'INV/24-25/0102',
-          date: new Date('2024-10-18T14:15:00Z'),
-          accountCode: 'DEMO_ACC_02',
-          partyName: 'Omkar Agro & Pesticide Center',
-          mobileNo: '9820022222',
-          totalAmt: 42600,
-          settledAmt: 10000,
-          shortNarration: 'Agri seed & crop nutrition supplies',
-          items: [
-            { itemCode: 'DEMO_ITM_04', qty: 20, amount: 29000 },
-            { itemCode: 'DEMO_ITM_05', qty: 15, amount: 13600 }
-          ]
-        },
-        {
-          vchCode: 'DEMO_VCH_003',
-          type: 'Sales',
-          vchNo: 'INV/24-25/0103',
-          date: new Date('2024-10-22T17:45:00Z'),
-          accountCode: 'DEMO_ACC_03',
-          partyName: 'Metro Wines & Spirits Lounge',
-          mobileNo: '9820033333',
-          totalAmt: 58200,
-          settledAmt: 0,
-          shortNarration: 'Commercial beverage dispatch',
-          items: [
-            { itemCode: 'DEMO_ITM_07', qty: 24, amount: 24000 },
-            { itemCode: 'DEMO_ITM_08', qty: 36, amount: 7200 },
-            { itemCode: 'DEMO_ITM_09', qty: 96, amount: 16800 }
-          ]
-        },
-        {
-          vchCode: 'DEMO_VCH_004',
-          type: 'Receipt',
-          vchNo: 'RCT/24-25/0045',
-          date: new Date('2024-10-24T10:00:00Z'),
-          accountCode: 'DEMO_ACC_20',
-          accountCode2: 'DEMO_ACC_01',
-          partyName: 'Alpha Supermarket & Retail',
-          totalAmt: 10000,
-          settledAmt: 10000,
-          shortNarration: 'NEFT Payment Received via HDFC'
-        },
-        {
-          vchCode: 'DEMO_VCH_005',
-          type: 'Purchase',
-          vchNo: 'PUR/24-25/0089',
-          date: new Date('2024-10-10T16:00:00Z'),
-          accountCode: 'DEMO_ACC_10',
-          partyName: 'National Crop Nutrition Corp Ltd',
-          totalAmt: 85000,
-          settledAmt: 85000,
-          shortNarration: 'Stock Inward Fertilizer NPK',
-          items: [
-            { itemCode: 'DEMO_ITM_04', qty: 60, amount: 85000 }
-          ]
-        }
-      ];
-
-      for (const v of sampleVouchers) {
-        const { items: vItems, ...vData } = v;
-        const createdVoucher = await prisma.voucher.create({
-          data: {
-            ...vData,
-            financialYearId: fy.id
-          }
-        });
-
-        if (vItems && vItems.length > 0) {
-          for (const itm of vItems) {
-            await prisma.voucherItem.create({
-              data: {
-                voucherId: createdVoucher.id,
-                itemCode: itm.itemCode,
-                qty: itm.qty,
-                amount: itm.amount,
-                financialYearId: fy.id
-              }
-            });
-          }
-        }
+    if (existingVouchersCount < 100) {
+      console.log('[DemoSandbox] Seeding full 1-year accounting data for demo company...');
+      try {
+        const { copyOneYearDataToDemo } = require('./demoCopyYearData');
+        await copyOneYearDataToDemo();
+      } catch (copyErr) {
+        console.warn('[DemoSandbox] Full 1-year copy fallback warning:', copyErr.message);
       }
     }
 

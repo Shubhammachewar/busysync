@@ -4,9 +4,14 @@ const { verifyToken } = require('../utils/tokenManager');
 const { DEMO_COMPANY_CODE, ensureDemoSandboxData } = require('../utils/demoSandboxSeed');
 
 let cachedDemoCompany = null;
+let lastCacheTime = 0;
+const CACHE_TTL = 30000; // 30 seconds
 
-async function getDemoCompany() {
-  if (cachedDemoCompany) return cachedDemoCompany;
+async function getDemoCompany(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedDemoCompany && (now - lastCacheTime < CACHE_TTL)) {
+    return cachedDemoCompany;
+  }
   cachedDemoCompany = await prisma.company.findUnique({
     where: { companyCode: DEMO_COMPANY_CODE },
     include: {
@@ -21,6 +26,7 @@ async function getDemoCompany() {
     }
   }).catch(() => null);
 
+  lastCacheTime = now;
   if (!cachedDemoCompany) {
     cachedDemoCompany = await ensureDemoSandboxData().catch(() => null);
   }
