@@ -289,3 +289,4 @@ const WhatsAppSimulatorModal = ({ isOpen, onClose, initialMessage }) => {
 };
 
 export default WhatsAppSimulatorModal;
+

@@ -276,3 +276,4 @@ const DemoTourModal = ({ isOpen, onClose, userName }) => {
 };
 
 export default DemoTourModal;
+
