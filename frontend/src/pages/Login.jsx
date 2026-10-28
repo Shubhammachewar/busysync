@@ -24,7 +24,8 @@ import {
   FileSpreadsheet, 
   Check, 
   ChevronRight, 
-  HelpCircle 
+  HelpCircle,
+  ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -576,26 +577,31 @@ const Login = () => {
                 {/* Separator / Divider */}
                 <div className="ent-divider-row">
                   <div className="ent-divider-line" />
-                  <span className="ent-divider-text">OR PRESENTATION MODE</span>
+                  <span className="ent-divider-text">OR EXPLORE DEMO</span>
                   <div className="ent-divider-line" />
                 </div>
 
-                {/* 1-Click Live Masked Demo Presentation Card */}
-                <div className="ent-demo-banner">
-                  <div className="ent-demo-left">
-                    <div className="ent-demo-icon-wrap">
-                      <Sparkles size={16} />
-                    </div>
-                    <div className="ent-demo-texts">
-                      <div className="ent-demo-title-row">
-                        <span className="ent-demo-title">Live Product Tour</span>
-                        <span className="ent-demo-badge">MASKED (****)</span>
+                {/* Redesigned 1-Click Live Masked Demo Presentation Card */}
+                <div className="ent-demo-card">
+                  <div className="ent-demo-card-top">
+                    <div className="ent-demo-brand-block">
+                      <div className="ent-demo-icon-wrap">
+                        <Sparkles size={16} />
                       </div>
-                      <p className="ent-demo-sub">
-                        Explore full system with party names &amp; financial figures safely masked
-                      </p>
+                      <div className="ent-demo-titles">
+                        <span className="ent-demo-title">Live Product Tour</span>
+                        <span className="ent-demo-subtitle">Explore with sample ERP data</span>
+                      </div>
                     </div>
+                    <span className="ent-demo-privacy-badge">
+                      <ShieldCheck size={12} />
+                      <span>MASKED (****)</span>
+                    </span>
                   </div>
+
+                  <p className="ent-demo-desc">
+                    Explore full system capabilities — AI CFO forecasts, DayBook &amp; WhatsApp billing with customer names &amp; financial figures safely masked.
+                  </p>
 
                   <button
                     type="button"
@@ -603,9 +609,13 @@ const Login = () => {
                     onClick={handleLaunchDemoTour}
                     disabled={loading}
                     id="login-launch-demo-btn"
-                    title="Launch 1-Click Demo Mode with masked numbers &amp; names"
+                    title="Launch 1-Click Interactive Demo Tour with masked data"
                   >
-                    Launch Demo 🚀
+                    <div className="ent-demo-btn-left">
+                      <span className="ent-demo-pulse-dot" />
+                      <span>Launch Interactive Tour</span>
+                    </div>
+                    <ArrowRight size={15} className="ent-demo-btn-arrow" />
                   </button>
                 </div>
 
