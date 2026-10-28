@@ -1,129 +1,131 @@
 import React, { useState } from 'react';
 import { 
-  Zap, X, MessageSquare, Phone, ArrowRight, LogOut, CheckCircle2, 
-  Gift, Sparkles, Crown, ShieldCheck, UserCheck, Star, ChevronRight
+  X, ShieldCheck, Zap, MessageSquare, ArrowRight, LogOut, CheckCircle2, 
+  Gift, Sparkles, Crown, Phone, UserCheck, Star, Building2, Briefcase, 
+  Sprout, Layers, Check, ExternalLink, Award
 } from 'lucide-react';
 
 const SALES_CONTACT = {
   name: 'Shubham Machewar',
   phone: '8928313708',
   displayPhone: '+91 8928313708',
-  role: 'Enterprise Sales & Solution Architect',
+  role: 'BusySync Enterprise Solutions Lead',
   trialPeriod: '3 Months 100% Free Trial'
 };
 
 const PACKAGES = [
   {
     id: 'starter',
-    icon: '🥉',
     tierName: 'Starter Tier',
     moduleCount: '10 Modules',
     badge: 'Core Essentials',
     badgeColor: '#f59e0b',
-    borderColor: 'rgba(245, 158, 11, 0.35)',
-    bgGradient: 'linear-gradient(145deg, rgba(245, 158, 11, 0.08) 0%, rgba(15, 23, 42, 0.5) 100%)',
-    description: 'Core Billing, Stock Aging, Day Book & GST statutory reports.',
+    iconComp: Award,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+    category: 'standard',
+    summary: 'Core Billing, Stock Aging, Day Book & GST statutory reports.',
     features: [
       'Core Fast Billing & Counter Sales',
-      'Stock Aging & Expiry Manager',
-      'Daily Day Book & Cash Registers',
+      'Stock Aging & Shelf-Life Expiry Tracker',
+      'Daily Day Book & Cash Register',
       'GST Statutory Reconciliation Reports'
     ],
-    recommended: false
+    highlight: false
   },
   {
     id: 'growth',
-    icon: '🥈',
     tierName: 'Growth Tier',
     moduleCount: '22 Modules',
     badge: '⭐ Most Popular',
     badgeColor: '#3b82f6',
+    iconComp: Zap,
     borderColor: 'rgba(59, 130, 246, 0.45)',
-    bgGradient: 'linear-gradient(145deg, rgba(59, 130, 246, 0.12) 0%, rgba(15, 23, 42, 0.5) 100%)',
-    description: 'Core + WhatsApp Invoices + Contact Studio + Passbooks + Loyalty + Churn AI.',
+    category: 'popular',
+    summary: 'Core + WhatsApp Invoices + Contact Studio + Passbooks + Loyalty + Churn AI.',
     features: [
       'Automated WhatsApp PDF Invoices with UPI QR',
       'Customer Contact Studio & Google Sync',
-      'Live Self-Service Customer Passbooks',
-      'Loyalty Points, Cashback & Churn AI'
+      'Live Self-Service Customer Passbook Portal',
+      'Customer Loyalty Points, Rewards & Churn AI'
     ],
-    recommended: true
+    highlight: true
   },
   {
     id: 'agri',
-    icon: '🌾',
     tierName: 'Agri-Dealer Pro',
     moduleCount: '23 Modules',
-    badge: 'Fertilizer & Pesticide',
+    badge: '🌱 Fertilizer & Pesticide',
     badgeColor: '#10b981',
+    iconComp: Sprout,
     borderColor: 'rgba(16, 185, 129, 0.45)',
-    bgGradient: 'linear-gradient(145deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.5) 100%)',
-    description: 'Sathi Government Bridge + Crop Sprays + Pesticide Registers + Passbooks.',
+    category: 'specialist',
+    summary: 'Sathi Government Bridge + Crop Sprays + Pesticide Registers + Passbooks.',
     features: [
-      'Sathi Portal Auto-Sync & Verification',
-      'Crop Advisory & Spraying Calendars',
-      'Pesticide / Fertilizer Statutory Form 20/21',
+      'Sathi Government Portal Bridge & Sync',
+      'Crop Advisory & Pest Spraying Calendars',
+      'Fertilizer & Pesticide Statutory Form 20/21',
       'Farmer Payment Passbook & Subsidy Tracking'
     ],
-    recommended: false
+    highlight: false
   },
   {
     id: 'ca_auditor',
-    icon: '💼',
     tierName: 'CA Auditor Read-Only',
     moduleCount: '14 Modules',
-    badge: 'Read-Only Compliance',
+    badge: '📊 Read-Only Compliance',
     badgeColor: '#8b5cf6',
+    iconComp: Briefcase,
     borderColor: 'rgba(139, 92, 246, 0.35)',
-    bgGradient: 'linear-gradient(145deg, rgba(139, 92, 246, 0.08) 0%, rgba(15, 23, 42, 0.5) 100%)',
-    description: 'Exclusively GST, P&L, Balance Sheet, Cash Flow, Day Book & Reports.',
+    category: 'specialist',
+    summary: 'Exclusively GST, P&L, Balance Sheet, Cash Flow, Day Book & Reports.',
     features: [
       'Multi-Year Balance Sheet & P&L Statement',
       'Cash Flow Forecasting & Bank Reconciliation',
       'Day Book & Ledger Audit Doctor',
       'CA Audit-Trail & GSTR-1/2B/3B Export Schedules'
     ],
-    recommended: false
+    highlight: false
   },
   {
     id: 'multi_branch',
-    icon: '🏢',
     tierName: 'Multi-Branch & Chain',
     moduleCount: '30 Modules',
     badge: 'Multi-Workstation Mesh',
     badgeColor: '#ec4899',
+    iconComp: Building2,
     borderColor: 'rgba(236, 72, 153, 0.35)',
-    bgGradient: 'linear-gradient(145deg, rgba(236, 72, 153, 0.08) 0%, rgba(15, 23, 42, 0.5) 100%)',
-    description: 'Multi-counter LAN mesh, multi-workstation seats, and cloud backups.',
+    category: 'popular',
+    summary: 'Multi-counter LAN mesh, multi-workstation seats, and cloud backups.',
     features: [
       'High-Speed Multi-Counter LAN Mesh Architecture',
       'Multi-User Workstation Concurrent Seats',
       'Consolidated Multi-Branch Group Overview',
       'Disaster Recovery Cloud & Auto-Vault Backups'
     ],
-    recommended: false
+    highlight: false
   },
   {
     id: 'enterprise',
-    icon: '🥇',
     tierName: 'Enterprise Full Suite',
     moduleCount: 'All 30 Modules',
-    badge: 'Zero Restrictions',
+    badge: '👑 Zero Restrictions',
     badgeColor: '#eab308',
+    iconComp: Crown,
     borderColor: 'rgba(234, 179, 8, 0.45)',
-    bgGradient: 'linear-gradient(145deg, rgba(234, 179, 8, 0.12) 0%, rgba(15, 23, 42, 0.6) 100%)',
-    description: 'Zero restrictions: AI CFO, 2-Way Bot, Sathi, Passbooks & Vendor Portal.',
+    category: 'popular',
+    summary: 'Zero restrictions: AI CFO, 2-Way Bot, Sathi, Passbooks & Vendor Portal.',
     features: [
       'Zero Restrictions: Complete Enterprise System',
       'AI CFO Predictive Analytics & Financial Health',
       'Interactive 2-Way WhatsApp Conversational Bot',
       'Dedicated Supplier / Vendor Inward Portal'
     ],
-    recommended: false
+    highlight: false
   }
 ];
 
-const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
+export default function DemoExitModal({ isOpen, onClose, onConfirmExit }) {
+  const [selectedCategory, setSelectedCategory] = useState('all'); // 'all' | 'popular' | 'specialist'
   const [selectedTier, setSelectedTier] = useState('growth');
 
   if (!isOpen) return null;
@@ -135,73 +137,167 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
     return `https://wa.me/91${SALES_CONTACT.phone}?text=${encodeURIComponent(text)}`;
   };
 
+  const filteredPackages = selectedCategory === 'all' 
+    ? PACKAGES 
+    : PACKAGES.filter(p => p.category === selectedCategory || (selectedCategory === 'popular' && (p.id === 'growth' || p.id === 'enterprise' || p.id === 'multi_branch')));
+
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
+    <div 
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.78)',
+        backdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10002,
+        padding: '1rem',
+        animation: 'fadeIn 0.15s ease-out'
+      }} 
+      onClick={onClose}
+    >
       <div 
-        className="ent-demo-system-modal"
-        onClick={e => e.stopPropagation()}
-        style={{ 
-          maxWidth: '960px', 
-          width: '94vw', 
+        style={{
+          background: 'var(--bg-secondary)',
+          border: '1px solid var(--border-strong)',
+          borderRadius: '1.25rem',
+          width: '100%',
+          maxWidth: '960px',
           maxHeight: '92vh',
+          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.8)',
+          overflow: 'hidden',
+          color: 'var(--text-primary)',
           display: 'flex',
-          flexDirection: 'column'
+          flexDirection: 'column',
+          position: 'relative'
         }}
+        onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
-        {/* Modal Header */}
-        <div className="ent-demo-modal-header" style={{ padding: '1rem 1.4rem' }}>
-          <div className="ent-demo-modal-header-left">
-            <div className="ent-demo-modal-icon-box" style={{ background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.2) 0%, rgba(16, 185, 129, 0.2) 100%)', borderColor: 'rgba(234, 179, 8, 0.4)', color: '#eab308' }}>
-              <Crown size={22} />
+        {/* System Modal Header */}
+        <div style={{
+          padding: '1.25rem 1.75rem',
+          borderBottom: '1px solid var(--border-subtle)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'var(--bg-elevated)',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <div style={{
+              width: '42px',
+              height: '42px',
+              borderRadius: '0.75rem',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
+              flexShrink: 0
+            }}>
+              <Gift size={24} />
             </div>
-            <div className="ent-demo-modal-titles">
-              <div className="ent-demo-badge-row" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <span className="ent-demo-header-badge" style={{ color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.35)', background: 'rgba(16, 185, 129, 0.12)', fontWeight: 800 }}>
-                  <Gift size={12} style={{ display: 'inline', marginRight: '3px' }} /> 3 MONTHS FREE TRIAL ON ALL EDITIONS
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
+                  BusySync Production Editions
+                </h3>
+
+                <span style={{
+                  padding: '0.2rem 0.65rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                  color: '#10b981',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  boxShadow: '0 0 12px rgba(16, 185, 129, 0.2)'
+                }}>
+                  <span style={{
+                    width: '6px',
+                    height: '6px',
+                    borderRadius: '50%',
+                    backgroundColor: '#10b981',
+                    boxShadow: '0 0 8px #10b981'
+                  }} />
+                  3 MONTHS FREE TRIAL INCLUDED
                 </span>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>• Zero Setup Fee • No Credit Card</span>
               </div>
-              <h3 className="ent-demo-modal-title" style={{ fontSize: '1.2rem', margin: '0.15rem 0' }}>
-                Select Your BusySync Production Tier
-              </h3>
-              <p className="ent-demo-modal-subtitle" style={{ fontSize: '0.78rem', margin: 0 }}>
-                Deploy directly on your local PC or shop network in 10 minutes with 100% data privacy.
-              </p>
+
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                Choose your business tier &bull; 100% on-premise local data privacy &bull; Remote setup in 10 minutes
+              </div>
             </div>
           </div>
-          <button type="button" className="ent-demo-close-btn" onClick={onClose} title="Close">
+
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close"
+            style={{
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '0.5rem',
+              width: '32px',
+              height: '32px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: 'var(--text-secondary)',
+              transition: 'all 0.15s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = 'var(--text-primary)';
+              e.currentTarget.style.borderColor = 'var(--border-strong)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--text-secondary)';
+              e.currentTarget.style.borderColor = 'var(--border-subtle)';
+            }}
+          >
             <X size={18} />
           </button>
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="ent-demo-modal-body" style={{ 
-          padding: '1.1rem 1.4rem', 
-          overflowY: 'auto', 
+        <div style={{
+          padding: '1.25rem 1.75rem',
+          overflowY: 'auto',
           maxHeight: 'calc(92vh - 150px)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '1.1rem'
+          gap: '1.2rem'
         }}>
-          {/* 3 Months Free Trial Offer Banner */}
+          {/* Top Hero Banner: 3 Months Free Trial */}
           <div style={{
-            background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(59, 130, 246, 0.12) 50%, rgba(234, 179, 8, 0.15) 100%)',
-            border: '1px solid rgba(16, 185, 129, 0.35)',
-            borderRadius: '12px',
-            padding: '0.75rem 1rem',
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(59, 130, 246, 0.08) 100%)',
+            border: '1px solid rgba(16, 185, 129, 0.3)',
+            borderRadius: '0.85rem',
+            padding: '0.9rem 1.25rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '1rem',
             flexWrap: 'wrap'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
+                width: '38px',
+                height: '38px',
+                borderRadius: '0.65rem',
                 background: 'rgba(16, 185, 129, 0.2)',
                 border: '1px solid #10b981',
                 display: 'flex',
@@ -210,15 +306,17 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
                 color: '#10b981',
                 flexShrink: 0
               }}>
-                <Gift size={18} />
+                <Sparkles size={20} />
               </div>
               <div>
-                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span>3 Months Free Trial Included for Every Edition</span>
-                  <span style={{ fontSize: '0.68rem', background: '#10b981', color: '#ffffff', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 700 }}>LIMITED OFFER</span>
+                <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <span>3 Months 100% Free Trial On All Packages</span>
+                  <span style={{ fontSize: '0.68rem', background: '#10b981', color: '#ffffff', padding: '0.12rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>
+                    ZERO RISK
+                  </span>
                 </div>
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                  Evaluate with your actual Busy or Tally data. Remote setup takes 10 mins over AnyDesk.
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Evaluate with your actual Busy or Tally data directly on your shop workstation. Zero upfront cost.
                 </div>
               </div>
             </div>
@@ -230,51 +328,103 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
               style={{
                 background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: '#ffffff',
-                padding: '0.45rem 0.95rem',
-                borderRadius: '8px',
+                padding: '0.55rem 1.15rem',
+                borderRadius: '0.6rem',
                 textDecoration: 'none',
                 fontWeight: 700,
-                fontSize: '0.76rem',
+                fontSize: '0.8rem',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
-                boxShadow: '0 2px 10px rgba(16, 185, 129, 0.35)',
-                whiteSpace: 'nowrap'
+                gap: '0.45rem',
+                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease'
               }}
             >
-              <MessageSquare size={14} />
+              <MessageSquare size={15} />
               <span>Claim Free Trial on WhatsApp</span>
-              <ArrowRight size={13} />
+              <ArrowRight size={14} />
             </a>
+          </div>
+
+          {/* Category Filter Pills */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{
+              display: 'inline-flex',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '0.65rem',
+              padding: '0.25rem',
+              gap: '0.25rem'
+            }}>
+              {[
+                { id: 'all', label: 'All Editions (6)' },
+                { id: 'popular', label: 'Popular & Enterprise' },
+                { id: 'specialist', label: 'Agri & CA Specialist' }
+              ].map(cat => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  style={{
+                    padding: '0.35rem 0.85rem',
+                    borderRadius: '0.5rem',
+                    border: 'none',
+                    background: selectedCategory === cat.id ? '#10b981' : 'transparent',
+                    color: selectedCategory === cat.id ? '#ffffff' : 'var(--text-secondary)',
+                    fontSize: '0.78rem',
+                    fontWeight: selectedCategory === cat.id ? 700 : 500,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Showing {filteredPackages.length} package editions &bull; Click card to inspect
+            </div>
           </div>
 
           {/* 6 Packages Grid */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
-            gap: '0.85rem'
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: '1rem'
           }}>
-            {PACKAGES.map((pkg) => {
+            {filteredPackages.map((pkg) => {
               const isSelected = selectedTier === pkg.id;
+              const IconComp = pkg.iconComp;
+
               return (
                 <div
                   key={pkg.id}
                   onClick={() => setSelectedTier(pkg.id)}
                   style={{
-                    background: pkg.bgGradient,
-                    border: `1.5px solid ${isSelected ? '#10b981' : pkg.borderColor}`,
-                    borderRadius: '12px',
-                    padding: '0.9rem',
+                    background: 'var(--bg-elevated)',
+                    border: isSelected 
+                      ? '1.5px solid #10b981' 
+                      : `1px solid var(--border-subtle)`,
+                    borderRadius: '0.85rem',
+                    padding: '1.15rem',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: '0.75rem',
+                    gap: '0.9rem',
                     cursor: 'pointer',
                     position: 'relative',
-                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                    transition: 'all 0.18s ease',
                     boxShadow: isSelected 
-                      ? '0 0 0 2px #10b981, 0 8px 20px rgba(16, 185, 129, 0.2)' 
-                      : '0 4px 12px rgba(0, 0, 0, 0.15)'
+                      ? '0 0 0 2px #10b981, 0 10px 24px rgba(16, 185, 129, 0.2)' 
+                      : 'var(--shadow-sm)'
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
@@ -284,78 +434,97 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
                   }}
                   onMouseLeave={(e) => {
                     if (!isSelected) {
-                      e.currentTarget.style.borderColor = pkg.borderColor;
+                      e.currentTarget.style.borderColor = 'var(--border-subtle)';
                       e.currentTarget.style.transform = 'none';
                     }
                   }}
                 >
-                  {/* Card Header */}
+                  {/* Top section: Icon, Name & Badges */}
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <span style={{ fontSize: '1.25rem' }}>{pkg.icon}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                        <div style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '0.55rem',
+                          background: `${pkg.badgeColor}18`,
+                          border: `1px solid ${pkg.badgeColor}35`,
+                          color: pkg.badgeColor,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}>
+                          <IconComp size={18} />
+                        </div>
                         <div>
-                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                          <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                             {pkg.tierName}
                           </h4>
-                          <span style={{ fontSize: '0.68rem', color: pkg.badgeColor, fontWeight: 700 }}>
+                          <span style={{ fontSize: '0.72rem', color: pkg.badgeColor, fontWeight: 700 }}>
                             {pkg.moduleCount}
                           </span>
                         </div>
                       </div>
 
                       <span style={{
-                        fontSize: '0.66rem',
+                        fontSize: '0.68rem',
                         fontWeight: 700,
                         color: pkg.badgeColor,
-                        background: 'rgba(255, 255, 255, 0.06)',
-                        border: `1px solid ${pkg.borderColor}`,
-                        padding: '0.15rem 0.45rem',
-                        borderRadius: '12px',
+                        background: `${pkg.badgeColor}12`,
+                        border: `1px solid ${pkg.badgeColor}30`,
+                        padding: '0.18rem 0.55rem',
+                        borderRadius: '9999px',
                         whiteSpace: 'nowrap'
                       }}>
                         {pkg.badge}
                       </span>
                     </div>
 
-                    {/* Description */}
+                    {/* Summary Description */}
                     <p style={{
-                      margin: '0.4rem 0 0.6rem 0',
-                      fontSize: '0.74rem',
-                      lineHeight: '1.35',
+                      margin: '0.35rem 0 0.85rem 0',
+                      fontSize: '0.78rem',
+                      lineHeight: '1.4',
                       color: 'var(--text-secondary)',
-                      minHeight: '2.4rem'
+                      minHeight: '2.5rem'
                     }}>
-                      {pkg.description}
+                      {pkg.summary}
                     </p>
 
-                    {/* Features List */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.55rem' }}>
+                    {/* Feature Checklist */}
+                    <div style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                      borderTop: '1px solid var(--border-subtle)',
+                      paddingTop: '0.75rem'
+                    }}>
                       {pkg.features.map((feat, i) => (
-                        <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', fontSize: '0.71rem', color: 'var(--text-primary)' }}>
-                          <CheckCircle2 size={12} style={{ color: '#10b981', flexShrink: 0, marginTop: '2px' }} />
-                          <span style={{ lineHeight: '1.25' }}>{feat}</span>
+                        <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.76rem', color: 'var(--text-primary)' }}>
+                          <CheckCircle2 size={14} style={{ color: '#10b981', flexShrink: 0, marginTop: '2px' }} />
+                          <span style={{ lineHeight: '1.3' }}>{feat}</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
                   {/* Card Bottom: Free Trial Pill & Direct WhatsApp CTA */}
-                  <div style={{ marginTop: '0.65rem' }}>
+                  <div style={{ marginTop: '0.5rem' }}>
                     <div style={{
-                      background: 'rgba(16, 185, 129, 0.1)',
-                      border: '1px dashed rgba(16, 185, 129, 0.4)',
-                      borderRadius: '6px',
-                      padding: '0.3rem 0.5rem',
+                      background: 'rgba(16, 185, 129, 0.08)',
+                      border: '1px solid rgba(16, 185, 129, 0.25)',
+                      borderRadius: '0.55rem',
+                      padding: '0.4rem 0.65rem',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      marginBottom: '0.5rem'
+                      marginBottom: '0.65rem'
                     }}>
-                      <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#10b981' }}>
-                        🎁 3 Months Free Trial
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10b981', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <Gift size={13} /> 3 Months Free Trial
                       </span>
-                      <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                         Zero Cost
                       </span>
                     </div>
@@ -370,26 +539,41 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
                         boxSizing: 'border-box',
                         background: isSelected 
                           ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' 
-                          : 'var(--glass-bg-hover)',
+                          : 'var(--bg-secondary)',
                         border: isSelected 
                           ? 'none' 
                           : '1px solid var(--border-subtle)',
                         color: isSelected ? '#ffffff' : 'var(--text-primary)',
-                        padding: '0.45rem 0.7rem',
-                        borderRadius: '6px',
+                        padding: '0.52rem 0.85rem',
+                        borderRadius: '0.55rem',
                         textDecoration: 'none',
-                        fontWeight: 700,
-                        fontSize: '0.74rem',
+                        fontWeight: 750,
+                        fontSize: '0.78rem',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '0.4rem',
+                        gap: '0.45rem',
+                        boxShadow: isSelected ? '0 2px 8px rgba(16, 185, 129, 0.35)' : 'none',
                         transition: 'all 0.15s ease'
                       }}
+                      onMouseEnter={(e) => {
+                        if (!isSelected) {
+                          e.currentTarget.style.background = '#10b981';
+                          e.currentTarget.style.color = '#ffffff';
+                          e.currentTarget.style.borderColor = '#10b981';
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isSelected) {
+                          e.currentTarget.style.background = 'var(--bg-secondary)';
+                          e.currentTarget.style.color = 'var(--text-primary)';
+                          e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                        }
+                      }}
                     >
-                      <MessageSquare size={13} />
+                      <MessageSquare size={14} />
                       <span>Claim Free Trial on WhatsApp</span>
-                      <ArrowRight size={12} />
+                      <ArrowRight size={13} />
                     </a>
                   </div>
                 </div>
@@ -399,20 +583,20 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
 
           {/* Sales Team & Solution Consultant Contact Card */}
           <div style={{
-            background: 'var(--bg-primary)',
+            background: 'var(--bg-elevated)',
             border: '1px solid var(--border-subtle)',
-            borderRadius: '12px',
-            padding: '0.85rem 1.1rem',
+            borderRadius: '0.85rem',
+            padding: '1rem 1.35rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '1rem',
             flexWrap: 'wrap'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
               <div style={{
-                width: '42px',
-                height: '42px',
+                width: '46px',
+                height: '46px',
                 borderRadius: '50%',
                 background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
                 color: '#ffffff',
@@ -420,55 +604,62 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontWeight: 800,
-                fontSize: '1rem',
+                fontSize: '1.05rem',
                 flexShrink: 0,
-                boxShadow: '0 4px 10px rgba(59, 130, 246, 0.3)'
+                boxShadow: '0 4px 12px rgba(59, 130, 246, 0.35)'
               }}>
                 SM
               </div>
+
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                     {SALES_CONTACT.name}
                   </span>
                   <span style={{
-                    fontSize: '0.65rem',
-                    background: 'rgba(59, 130, 246, 0.15)',
-                    color: '#60a5fa',
+                    fontSize: '0.68rem',
+                    background: 'rgba(59, 130, 246, 0.12)',
+                    color: '#3b82f6',
                     border: '1px solid rgba(59, 130, 246, 0.3)',
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '10px',
+                    padding: '0.12rem 0.48rem',
+                    borderRadius: '9999px',
                     fontWeight: 700
                   }}>
-                    BusySync Solutions Lead
+                    {SALES_CONTACT.role}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Have questions about compatibility, multi-counter sync, or custom reports? Direct support available.
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                  Need custom reports, multi-LAN terminal setup, or Sathi government bridge? We provide direct remote support.
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
               {/* Direct Phone Call Button */}
               <a
                 href={`tel:+91${SALES_CONTACT.phone}`}
                 style={{
                   background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-strong)',
+                  border: '1px solid var(--border-subtle)',
                   color: 'var(--text-primary)',
-                  padding: '0.45rem 0.85rem',
-                  borderRadius: '8px',
+                  padding: '0.52rem 0.95rem',
+                  borderRadius: '0.6rem',
                   textDecoration: 'none',
-                  fontSize: '0.76rem',
+                  fontSize: '0.8rem',
                   fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
+                  gap: '0.45rem',
                   transition: 'all 0.15s ease'
                 }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border-strong)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                }}
               >
-                <Phone size={14} style={{ color: '#3b82f6' }} />
+                <Phone size={15} style={{ color: '#3b82f6' }} />
                 <span>Call {SALES_CONTACT.displayPhone}</span>
               </a>
 
@@ -481,39 +672,58 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
                   background: '#25D366',
                   border: 'none',
                   color: '#ffffff',
-                  padding: '0.45rem 0.85rem',
-                  borderRadius: '8px',
+                  padding: '0.52rem 1rem',
+                  borderRadius: '0.6rem',
                   textDecoration: 'none',
-                  fontSize: '0.76rem',
+                  fontSize: '0.8rem',
                   fontWeight: 800,
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
+                  gap: '0.45rem',
                   boxShadow: '0 2px 10px rgba(37, 211, 102, 0.3)',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <MessageSquare size={14} />
+                <MessageSquare size={15} />
                 <span>WhatsApp ({SALES_CONTACT.phone})</span>
               </a>
             </div>
           </div>
         </div>
 
-        {/* Modal Footer */}
-        <div className="ent-demo-modal-footer" style={{ 
-          padding: '0.75rem 1.4rem', 
-          background: 'var(--bg-secondary)', 
+        {/* System Modal Footer */}
+        <div style={{ 
+          padding: '1rem 1.75rem', 
+          background: 'var(--bg-elevated)', 
           borderTop: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between'
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem'
         }}>
           <button 
             type="button" 
-            className="ent-demo-cancel-btn" 
             onClick={onClose}
-            style={{ fontSize: '0.78rem', padding: '0.4rem 0.9rem' }}
+            style={{ 
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '0.55rem',
+              color: 'var(--text-secondary)',
+              fontSize: '0.82rem',
+              fontWeight: 650,
+              padding: '0.52rem 1.15rem',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = 'var(--text-primary)';
+              e.currentTarget.style.borderColor = 'var(--border-strong)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--text-secondary)';
+              e.currentTarget.style.borderColor = 'var(--border-subtle)';
+            }}
           >
             ← Stay in Live Demo
           </button>
@@ -525,25 +735,29 @@ const DemoExitModal = ({ isOpen, onClose, onConfirmExit }) => {
               background: 'rgba(239, 68, 68, 0.1)',
               border: '1px solid rgba(239, 68, 68, 0.3)',
               color: '#ef4444',
-              fontSize: '0.76rem',
+              fontSize: '0.8rem',
               fontWeight: 700,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.4rem 0.85rem',
-              borderRadius: '6px',
+              gap: '0.45rem',
+              padding: '0.52rem 1.15rem',
+              borderRadius: '0.55rem',
               transition: 'all 0.15s ease'
             }}
             title="Log out and return to software sign in screen"
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
+            }}
           >
-            <LogOut size={13} />
+            <LogOut size={15} />
             <span>Exit Demo Mode (Return to Login)</span>
           </button>
         </div>
       </div>
     </div>
   );
-};
-
-export default DemoExitModal;
+}
