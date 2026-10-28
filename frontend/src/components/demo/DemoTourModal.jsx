@@ -86,7 +86,7 @@ const DemoTourModal = ({ isOpen, onClose, userName }) => {
   };
 
   const contactWhatsappMessage = encodeURIComponent(
-    `Hello! I just finished exploring the BusySync Live Product Tour as ${userName || 'a business owner'}. I'm impressed and want to get BusySync connected for my Busy/Tally data.`
+    `Hello Shubham! I just finished exploring the BusySync Live Product Tour as ${userName || 'a business owner'}. I'm impressed and want to claim the 3 Months Free Trial for BusySync for my Busy/Tally data.`
   );
 
   return (
@@ -228,7 +228,7 @@ const DemoTourModal = ({ isOpen, onClose, userName }) => {
 
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <a
-              href={`https://wa.me/919423789445?text=${contactWhatsappMessage}`}
+              href={`https://wa.me/918928313708?text=${contactWhatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
               style={{

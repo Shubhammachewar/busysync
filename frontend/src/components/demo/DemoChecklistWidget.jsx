@@ -267,7 +267,7 @@ const DemoChecklistWidget = ({
               100% Local BDS Data
             </span>
             <a
-              href="https://wa.me/919423789445?text=Hi%20BusySync%20Team%2C%20I%20completed%20the%20live%20tour%20and%20want%20to%20get%20a%20license."
+              href="https://wa.me/918928313708?text=Hi%20Shubham%2C%20I%20completed%20the%20live%20tour%20and%20want%20to%20claim%20the%203%20Months%20Free%20Trial."
               target="_blank"
               rel="noreferrer"
               style={{

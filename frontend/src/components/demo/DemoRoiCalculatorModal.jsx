@@ -15,7 +15,7 @@ const DemoRoiCalculatorModal = ({ isOpen, onClose }) => {
   const paperPrintingSaved = Math.round(billsPerMonth * 4.2); // ~₹2,700/mo
 
   const waText = encodeURIComponent(
-    `Hi BusySync Team, I ran the ROI calculator for my business (${billsPerMonth} bills/mo, ₹${(avgOutstanding / 100000).toFixed(1)}L outstanding). I want to get a license.`
+    `Hi Shubham, I ran the ROI calculator for my business (${billsPerMonth} bills/mo, ₹${(avgOutstanding / 100000).toFixed(1)}L outstanding). I want to claim the 3 Months Free Trial for BusySync.`
   );
 
   return (
@@ -168,7 +168,7 @@ const DemoRoiCalculatorModal = ({ isOpen, onClose }) => {
           </button>
 
           <a
-            href={`https://wa.me/919423789445?text=${waText}`}
+            href={`https://wa.me/918928313708?text=${waText}`}
             target="_blank"
             rel="noreferrer"
             className="ent-demo-submit-btn"

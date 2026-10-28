@@ -1849,17 +1849,16 @@ const DashboardLayout = () => {
                 <Smartphone size={12} /> WhatsApp Simulator
               </button>
 
-              <a
-                href="https://wa.me/919423789445?text=Hi%20BusySync%20Team%2C%20I%20tested%20the%20live%20demo%20and%20want%20to%20get%20a%20license."
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => setShowExitModal(true)}
                 style={{
                   background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   border: 'none',
                   color: '#ffffff',
                   padding: '0.25rem 0.75rem',
                   borderRadius: '6px',
-                  textDecoration: 'none',
+                  cursor: 'pointer',
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   display: 'flex',
@@ -1867,9 +1866,10 @@ const DashboardLayout = () => {
                   gap: '0.3rem',
                   boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
                 }}
+                title="View All Packages & Claim 3 Months Free Trial"
               >
-                <Zap size={12} /> Get License ➔
-              </a>
+                <Gift size={12} /> 3-Mo Free Trial Packages ➔
+              </button>
 
               <button
                 type="button"
