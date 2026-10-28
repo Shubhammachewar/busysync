@@ -10,6 +10,7 @@ import {
   Repeat, ArrowDownLeft, Wallet, Building2, IndianRupee, UserPlus
 } from 'lucide-react';
 import PartyLedgerPeekModal from './PartyLedgerPeekModal';
+import InvoiceSlipModal from './InvoiceSlipModal';
 
 export default function PosTerminal({ 
   accounts = [], 
@@ -3388,173 +3389,13 @@ export default function PosTerminal({
         </div>
       )}
 
-      {/* ── 5. MODAL: 80MM THERMAL SLIP RECEIPT (PRINTABLE) ── */}
-      {showReceiptModal && receiptData && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.75)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 10002,
-          padding: '1rem'
-        }}>
-          <div style={{
-            background: '#ffffff',
-            color: '#111827',
-            borderRadius: '0.75rem',
-            width: '100%',
-            maxWidth: 360,
-            overflow: 'hidden',
-            boxShadow: '0 25px 50px rgba(0,0,0,0.5)',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
-            {/* Modal Controls */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '0.75rem 1rem',
-              background: '#f3f4f6',
-              borderBottom: '1px solid #e5e7eb'
-            }}>
-              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#374151' }}>
-                Thermal Receipt Slip (80mm)
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(false)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.2rem', color: '#6b7280' }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Printable Receipt Body */}
-            <div id="printable-pos-receipt" style={{ padding: '1.25rem 1rem', fontFamily: 'monospace', fontSize: '0.8rem', lineHeight: 1.3 }}>
-              {/* Header */}
-              <div style={{ textAlign: 'center', marginBottom: '0.75rem' }}>
-                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                  {receiptData.companyName}
-                </h3>
-                {receiptData.companyGstin && (
-                  <div style={{ fontSize: '0.72rem', marginTop: 2 }}>GSTIN: {receiptData.companyGstin}</div>
-                )}
-                <div style={{ fontSize: '0.7rem', color: '#4b5563', marginTop: 2 }}>Point of Sale Counter #1</div>
-                <div style={{ borderBottom: '1px dashed #9ca3af', margin: '0.5rem 0' }} />
-              </div>
-
-              {/* Meta */}
-              <div style={{ fontSize: '0.75rem', marginBottom: '0.5rem' }}>
-                <div><strong>Invoice #:</strong> {receiptData.vchNo}</div>
-                <div><strong>Date:</strong> {receiptData.date} {receiptData.time}</div>
-                <div><strong>Customer:</strong> {receiptData.partyName}</div>
-                {receiptData.mobile && <div><strong>Phone:</strong> {receiptData.mobile}</div>}
-                <div><strong>Mode:</strong> {receiptData.isSplitPayment ? 'Multi-Tender Split' : receiptData.paymentMode}</div>
-              </div>
-
-              <div style={{ borderBottom: '1px dashed #9ca3af', margin: '0.5rem 0' }} />
-
-              {/* Items Table */}
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem', marginBottom: '0.5rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #9ca3af' }}>
-                    <th style={{ textAlign: 'left', padding: '0.2rem 0' }}>Item</th>
-                    <th style={{ textAlign: 'center', padding: '0.2rem 0' }}>Qty</th>
-                    <th style={{ textAlign: 'right', padding: '0.2rem 0' }}>Amt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {receiptData.items.map((it, idx) => (
-                    <tr key={idx}>
-                      <td style={{ padding: '0.2rem 0' }}>
-                        {it.isReturn && <span style={{ color: '#dc2626', fontWeight: 800, marginRight: 3 }}>[RET]</span>}
-                        {it.name}
-                        {it.batchNumber && (
-                          <div style={{ fontSize: '0.65rem', color: '#6b7280' }}>
-                            B: {it.batchNumber}{it.expiryDate ? ` | Exp: ${new Date(it.expiryDate).toLocaleDateString('en-IN')}` : ''}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ textAlign: 'center', padding: '0.2rem 0' }}>{it.qty}</td>
-                      <td style={{ textAlign: 'right', padding: '0.2rem 0', color: it.isReturn ? '#dc2626' : undefined }}>
-                        {it.isReturn ? `-₹${Math.abs(it.amount).toFixed(2)}` : `₹${it.amount.toFixed(2)}`}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <div style={{ borderBottom: '1px dashed #9ca3af', margin: '0.5rem 0' }} />
-
-              {/* Totals */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
-                <span>Subtotal:</span>
-                <span>₹{receiptData.subtotal.toFixed(2)}</span>
-              </div>
-              {receiptData.discount > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#dc2626' }}>
-                  <span>Discount:</span>
-                  <span>-₹{receiptData.discount.toFixed(2)}</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', fontWeight: 800, marginTop: '0.25rem' }}>
-                <span>{receiptData.total < 0 ? 'NET REFUND ISSUED:' : 'TOTAL PAID:'}</span>
-                <span style={{ color: receiptData.total < 0 ? '#dc2626' : undefined }}>
-                  {receiptData.total < 0 ? `-₹${Math.abs(receiptData.total).toFixed(2)}` : `₹${receiptData.total.toFixed(2)}`}
-                </span>
-              </div>
-
-              {/* Split Tender Breakdown */}
-              {receiptData.isSplitPayment && receiptData.splitAmounts && (
-                <div style={{ marginTop: '0.4rem', borderTop: '1px dotted #9ca3af', paddingTop: '0.35rem', fontSize: '0.72rem' }}>
-                  <div style={{ fontWeight: 700, marginBottom: 2 }}>Payment Split Breakdown:</div>
-                  {parseFloat(receiptData.splitAmounts.cash) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Cash:</span><span>₹{parseFloat(receiptData.splitAmounts.cash).toFixed(2)}</span></div>}
-                  {parseFloat(receiptData.splitAmounts.upi) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>UPI / QR:</span><span>₹{parseFloat(receiptData.splitAmounts.upi).toFixed(2)}</span></div>}
-                  {parseFloat(receiptData.splitAmounts.card) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Card:</span><span>₹{parseFloat(receiptData.splitAmounts.card).toFixed(2)}</span></div>}
-                  {parseFloat(receiptData.splitAmounts.credit) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Credit / Khata:</span><span>₹{parseFloat(receiptData.splitAmounts.credit).toFixed(2)}</span></div>}
-                </div>
-              )}
-
-              {!receiptData.isSplitPayment && receiptData.paymentMode === 'CASH' && receiptData.changeDue > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginTop: '0.25rem', color: '#059669', fontWeight: 600 }}>
-                  <span>Change Returned:</span>
-                  <span>₹{receiptData.changeDue.toFixed(2)}</span>
-                </div>
-              )}
-
-              {/* Footer */}
-              <div style={{ textAlign: 'center', marginTop: '1rem', borderTop: '1px dashed #9ca3af', paddingTop: '0.5rem', fontSize: '0.72rem', color: '#4b5563' }}>
-                Thank you for your business!<br />
-                Voucher Synchronized to BUSY 21 ERP
-              </div>
-            </div>
-
-            {/* Print & Action Footer */}
-            <div style={{ padding: '0.75rem 1rem', background: '#f3f4f6', borderTop: '1px solid #e5e7eb', display: 'flex', gap: '0.5rem' }}>
-              <button
-                type="button"
-                onClick={handlePrintSlip}
-                className="btn btn-primary"
-                style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem' }}
-              >
-                <Printer size={15} style={{ marginRight: 6 }} />
-                Print Receipt
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(false)}
-                className="btn btn-secondary"
-                style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ── 5. MODAL: FULL STANDARD GST TAX INVOICE & POS THERMAL SLIP ── */}
+      <InvoiceSlipModal
+        isOpen={showReceiptModal}
+        onClose={() => setShowReceiptModal(false)}
+        billData={receiptData}
+        selectedCompany={selectedCompany}
+      />
 
       {/* ── LIVE CUSTOMER LEDGER PEEK MODAL ── */}
       {selectedParty && (

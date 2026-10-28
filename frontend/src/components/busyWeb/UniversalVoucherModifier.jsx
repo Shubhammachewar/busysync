@@ -7,6 +7,7 @@ import {
   Plus, Printer, RefreshCw, X, ChevronRight, Hash, Tag, Eye
 } from 'lucide-react';
 import PartyLedgerPeekModal from './PartyLedgerPeekModal';
+import InvoiceSlipModal from './InvoiceSlipModal';
 
 const VOUCHER_TYPE_MAP = [
   { id: 'ALL', label: 'All Types', icon: <FileText size={13} /> },
@@ -39,6 +40,37 @@ export default function UniversalVoucherModifier({
   const [loadingVoucher, setLoadingVoucher] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successBanner, setSuccessBanner] = useState(null);
+  const [showSlipModal, setShowSlipModal] = useState(false);
+  const [printBillData, setPrintBillData] = useState(null);
+
+  const handleOpenPrintSlip = (vch = activeVoucher) => {
+    if (!vch) return;
+    const vchTotal = vch.totalAmt || (hasItems ? computedTotal : 0);
+    const billData = {
+      vchNo: vch.vchNo || `VCH-${vch.vchCode}`,
+      date: vch.date,
+      partyName: vch.partyName || vch.accountName || 'Cash Sale',
+      totalAmt: vchTotal,
+      items: vch.items && vch.items.length > 0 ? vch.items.map(it => ({
+        name: it.itemName || it.name,
+        qty: parseFloat(it.qty) || 1,
+        price: parseFloat(it.price || it.rate) || 0,
+        amount: parseFloat(it.amount) || ((parseFloat(it.qty) || 1) * (parseFloat(it.price || it.rate) || 0)),
+        unit: it.unit || 'PCS'
+      })) : [
+        {
+          name: `Voucher #${vch.vchNo || vch.vchCode} - ${vch.partyName || 'Party Entry'}`,
+          qty: 1,
+          price: vchTotal,
+          amount: vchTotal,
+          unit: 'NOS'
+        }
+      ],
+      paymentMode: [9, 10].includes(Number(vch.vchType)) ? 'CREDIT' : 'CASH'
+    };
+    setPrintBillData(billData);
+    setShowSlipModal(true);
+  };
 
   // Bank & Cash accounts (for payments/receipts/contras)
   const [bankCashAccounts, setBankCashAccounts] = useState([]);
@@ -360,11 +392,11 @@ export default function UniversalVoucherModifier({
           </div>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => handleOpenPrintSlip(successBanner)}
             className="btn btn-secondary btn-sm"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
           >
-            <Printer size={13} /> Print Updated Voucher
+            <Printer size={13} /> Print Tax Invoice / Slip
           </button>
         </div>
       )}
@@ -529,6 +561,14 @@ export default function UniversalVoucherModifier({
               </div>
 
               <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenPrintSlip(activeVoucher)}
+                  className="btn btn-secondary btn-sm"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                >
+                  <Printer size={13} /> Print Invoice / Slip
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveVoucher(null)}
@@ -818,6 +858,14 @@ export default function UniversalVoucherModifier({
         partyCode={peekParty.code}
         partyName={peekParty.name}
         onClose={() => setPeekParty({ isOpen: false, code: null, name: null })}
+      />
+
+      {/* ── INVOICE SLIP & THERMAL PRINT MODAL ── */}
+      <InvoiceSlipModal
+        isOpen={showSlipModal}
+        onClose={() => setShowSlipModal(false)}
+        billData={printBillData}
+        selectedCompany={selectedCompany}
       />
 
     </div>

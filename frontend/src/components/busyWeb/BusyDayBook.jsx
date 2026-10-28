@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
+import InvoiceSlipModal from './InvoiceSlipModal';
 
 export default function BusyDayBook({ onEditVoucher }) {
   const { selectedCompany } = useAuth();
@@ -13,6 +14,7 @@ export default function BusyDayBook({ onEditVoucher }) {
 
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [loading, setLoading] = useState(false);
+  const [printVoucher, setPrintVoucher] = useState(null);
   const [dayBookData, setDayBookData] = useState({
     vouchers: [],
     totalDebit: 0,
@@ -306,24 +308,60 @@ export default function BusyDayBook({ onEditVoucher }) {
                       {v.narration || '—'}
                     </td>
 
-                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (typeof onEditVoucher === 'function') {
-                            onEditVoucher({
-                              vchCode: v.vchCode,
-                              vchNo: v.vchNo,
-                              vchType: v.vchType
+                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amt = v.creditAmt || v.debitAmt || 0;
+                            setPrintVoucher({
+                              vchNo: v.vchNo || 'VCH',
+                              date: v.date,
+                              partyName: v.partyName || 'Cash Sale',
+                              totalAmt: amt,
+                              items: v.items && v.items.length > 0 ? v.items.map(it => ({
+                                name: it.itemName || it.name || it.itemCode,
+                                qty: it.qty || 1,
+                                price: it.price || it.rate || amt,
+                                amount: it.amount || amt,
+                                unit: it.unit || 'PCS'
+                              })) : [
+                                {
+                                  name: `${v.vchType} - ${v.partyName || 'General Transaction'}`,
+                                  qty: 1,
+                                  price: amt,
+                                  amount: amt,
+                                  unit: 'NOS'
+                                }
+                              ],
+                              paymentMode: v.vchType === 'SALES' ? 'CASH' : v.vchType
                             });
-                          }
-                        }}
-                        className="btn btn-ghost btn-sm"
-                        style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: 'var(--accent-primary)' }}
-                        title="Edit in Voucher Studio"
-                      >
-                        <Edit3 size={13} /> Edit
-                      </button>
+                          }}
+                          className="btn btn-ghost btn-sm"
+                          style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', color: '#10b981' }}
+                          title="Print Tax Invoice / POS Slip"
+                        >
+                          <Printer size={12} /> Slip
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof onEditVoucher === 'function') {
+                              onEditVoucher({
+                                vchCode: v.vchCode,
+                                vchNo: v.vchNo,
+                                vchType: v.vchType
+                              });
+                            }
+                          }}
+                          className="btn btn-ghost btn-sm"
+                          style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', color: 'var(--accent-primary)' }}
+                          title="Edit in Voucher Studio"
+                        >
+                          <Edit3 size={12} /> Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -333,6 +371,15 @@ export default function BusyDayBook({ onEditVoucher }) {
         </table>
       </div>
 
+      {/* ── INVOICE SLIP & THERMAL PRINT MODAL ── */}
+      <InvoiceSlipModal
+        isOpen={!!printVoucher}
+        onClose={() => setPrintVoucher(null)}
+        billData={printVoucher}
+        selectedCompany={selectedCompany}
+      />
+
     </div>
   );
 }
+
