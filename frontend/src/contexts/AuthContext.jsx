@@ -220,6 +220,15 @@ export const AuthProvider = ({ children }) => {
       setSelectedCompany(targetComp);
       sessionStorage.setItem('selectedCompanyId', targetComp.id);
       localStorage.setItem('selectedCompanyId', targetComp.id);
+      const ind = targetComp.industryType || (
+        /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${targetComp.name || ''} ${targetComp.companyCode || ''}`) ||
+        targetComp.companyCode === 'COMP0002' || targetComp.companyCode === 'COMP0003'
+          ? 'LIQUOR'
+          : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${targetComp.name || ''} ${targetComp.companyCode || ''}`) ? 'AGRI' : null)
+      );
+      if (ind) {
+        localStorage.setItem('busysync_active_industry', ind);
+      }
     }
     setUser(authData.user);
     setToken(authData.token);
@@ -267,6 +276,16 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('selectedCompanyId', company.id);
     sessionStorage.removeItem('selectedFyId');
     localStorage.removeItem('selectedFyId');
+
+    const ind = company.industryType || (
+      /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${company.name || ''} ${company.companyCode || ''}`) ||
+      company.companyCode === 'COMP0002' || company.companyCode === 'COMP0003'
+        ? 'LIQUOR'
+        : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${company.name || ''} ${company.companyCode || ''}`) ? 'AGRI' : null)
+    );
+    if (ind) {
+      localStorage.setItem('busysync_active_industry', ind);
+    }
 
     // Maintain consistent document title
     if (typeof document !== 'undefined') {

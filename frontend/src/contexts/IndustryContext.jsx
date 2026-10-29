@@ -86,14 +86,21 @@ export const IndustryProvider = ({ children }) => {
     }
   });
 
-  // Calculate active industry code with smart auto-detection & persistence
+  // Calculate active industry code with smart company-authoritative detection
   const currentIndustryCode = useMemo(() => {
-    // 1. If user explicitly chose an industry in the UI
-    if (manualIndustry && INDUSTRY_PROFILES[manualIndustry]) {
-      return manualIndustry;
+    // 1. Authoritative: Company's explicitly configured industryType (from SQLite / API)
+    const registeredType = String(selectedCompany?.industryType || selectedCompany?.industry || '').toUpperCase().trim();
+    if (registeredType && INDUSTRY_PROFILES[registeredType]) {
+      return registeredType;
     }
 
-    // 2. Check company-specific stored preference in localStorage
+    // 2. Authoritative: Smart keyword detection on company name and code (e.g. Liquor, Wine, Bar, Jewellery, Pharma, Agri)
+    const detected = detectIndustryFromCompany(selectedCompany);
+    if (detected && INDUSTRY_PROFILES[detected]) {
+      return detected;
+    }
+
+    // 3. Check company-specific stored preference in localStorage
     if (selectedCompany?.id) {
       try {
         const storedCompInd = localStorage.getItem(`busysync_ind_${selectedCompany.id}`);
@@ -111,20 +118,9 @@ export const IndustryProvider = ({ children }) => {
       } catch (e) {}
     }
 
-    // 3. Auto-detect from company name and code
-    const detected = detectIndustryFromCompany(selectedCompany);
-    if (detected && detected !== 'AGRI' && INDUSTRY_PROFILES[detected]) {
-      return detected;
-    }
-
-    // 4. Stored industryType on selectedCompany
-    const rawType = selectedCompany?.industryType || selectedCompany?.industry;
-    if (rawType && INDUSTRY_PROFILES[rawType]) {
-      return rawType;
-    }
-
-    if (detected && INDUSTRY_PROFILES[detected]) {
-      return detected;
+    // 4. In Demo Mode or unconfigured company: Allow manual switcher override
+    if (manualIndustry && INDUSTRY_PROFILES[manualIndustry]) {
+      return manualIndustry;
     }
 
     // 5. Generic localStorage active industry
@@ -135,10 +131,25 @@ export const IndustryProvider = ({ children }) => {
       }
     } catch (e) {}
 
-    return 'LIQUOR';
+    return 'GENERAL';
   }, [selectedCompany, manualIndustry]);
 
   const [activeProfile, setActiveProfile] = useState(INDUSTRY_PROFILES[currentIndustryCode] || INDUSTRY_PROFILES.LIQUOR);
+
+  // Keep manualIndustry in sync with active company so stale cross-company settings don't persist
+  useEffect(() => {
+    if (selectedCompany) {
+      const reg = String(selectedCompany.industryType || selectedCompany.industry || '').toUpperCase().trim();
+      const detected = detectIndustryFromCompany(selectedCompany);
+      const effective = (reg && INDUSTRY_PROFILES[reg]) ? reg : ((detected && INDUSTRY_PROFILES[detected]) ? detected : null);
+      if (effective && effective !== manualIndustry) {
+        setManualIndustry(effective);
+        try {
+          localStorage.setItem('busysync_active_industry', effective);
+        } catch (_) {}
+      }
+    }
+  }, [selectedCompany?.id, selectedCompany?.companyCode, selectedCompany?.industryType]);
 
   useEffect(() => {
     setActiveProfile(INDUSTRY_PROFILES[currentIndustryCode] || INDUSTRY_PROFILES.LIQUOR);

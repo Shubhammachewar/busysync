@@ -86,8 +86,9 @@ function enrichCompanySoftware(comp) {
   const upperCode = String(comp.companyCode || '').toUpperCase().trim();
   const checkStr = `${comp.name || ''} ${comp.companyCode || ''}`.toUpperCase();
 
+  const isLiquorPattern = /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(checkStr) || upperCode === 'COMP0002' || upperCode === 'COMP0003';
   let industryType = comp.industryType;
-  if (/LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(checkStr) || upperCode === 'COMP0002' || upperCode === 'COMP0003') {
+  if (isLiquorPattern) {
     industryType = 'LIQUOR';
   } else if (/JEWEL|GOLD|SILVER|ORNAMENT|BULLION/i.test(checkStr)) {
     industryType = 'JEWELLERY';
@@ -113,7 +114,7 @@ function enrichCompanySoftware(comp) {
   }
   return {
     ...comp,
-    industryType: comp.industryType || industryType,
+    industryType: isLiquorPattern ? 'LIQUOR' : (comp.industryType || industryType || 'GENERAL'),
     software,
     softwareLabel,
     softwareLetter

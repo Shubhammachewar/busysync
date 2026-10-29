@@ -650,17 +650,33 @@ const DashboardLayout = () => {
       }).filter(Boolean);
     };
 
-    const targetIndustryCode = industryCode || (
-      /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
-      selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003'
-        ? 'LIQUOR'
-        : (selectedCompany?.industryType || 'AGRI')
+    const targetIndustryCode = (
+      // 1. Explicit registered company industry
+      (selectedCompany?.industryType && INDUSTRY_NAV_CONFIG[selectedCompany.industryType])
+        ? selectedCompany.industryType
+        // 2. Liquor detection on name & code
+        : (/LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
+           selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003')
+          ? 'LIQUOR'
+          // 3. Jewellery detection
+          : (/JEWEL|GOLD|SILVER|ORNAMENT|BULLION/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
+            ? 'JEWELLERY'
+            // 4. Hardware detection
+            : (/HARDW|STEEL|PAINT|PLYWOOD|CEMENT/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
+              ? 'HARDWARE'
+              // 5. Context industryCode if valid
+              : (industryCode && INDUSTRY_NAV_CONFIG[industryCode])
+                ? industryCode
+                // 6. Agri ONLY if explicitly named Krushi/Agri/Kendra/Seed
+                : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
+                  ? 'AGRI'
+                  : 'GENERAL'
     );
-    const rawActiveIndustryGroup = INDUSTRY_NAV_CONFIG[targetIndustryCode] || INDUSTRY_NAV_CONFIG.AGRI;
-    const activeIndustryGroup = {
+    const rawActiveIndustryGroup = INDUSTRY_NAV_CONFIG[targetIndustryCode] || INDUSTRY_NAV_CONFIG.GENERAL || INDUSTRY_NAV_CONFIG.AGRI;
+    const activeIndustryGroup = rawActiveIndustryGroup ? {
       ...rawActiveIndustryGroup,
       items: processNavItems(rawActiveIndustryGroup?.items || [])
-    };
+    } : null;
 
     const baseGroups = NAV_GROUPS.map(group => {
       const items = processNavItems(group.items);
@@ -670,13 +686,14 @@ const DashboardLayout = () => {
     const overviewGroup = baseGroups.find(g => g.label === 'Overview');
     const analyticsGroup = baseGroups.find(g => g.label === 'Analytics');
     const operationsGroup = baseGroups.find(g => g.groupId === 'operations');
+    const onlineGroup = baseGroups.find(g => g.groupId === 'online');
     const financeGroup = baseGroups.find(g => g.groupId === 'finance');
     const customerGroup = baseGroups.find(g => g.groupId === 'customer');
     const whatsappGroup = baseGroups.find(g => g.groupId === 'whatsapp');
     const busyOnWebGroup = baseGroups.find(g => g.groupId === 'busyonweb');
     const systemGroup = baseGroups.find(g => g.label === 'System');
 
-    const isLiquorActive = targetIndustryCode === 'LIQUOR' || isLiquor || selectedCompany?.industry === 'LIQUOR';
+    const isLiquorActive = targetIndustryCode === 'LIQUOR' || industryCode === 'LIQUOR' || isLiquor || selectedCompany?.industry === 'LIQUOR' || selectedCompany?.industryType === 'LIQUOR';
     const liquorPosGroup = isLiquorActive ? {
       label: 'Liquor Counter & Inward',
       collapsible: false,
@@ -691,23 +708,25 @@ const DashboardLayout = () => {
     // 1. Overview
     // 2. Analytics
     // 3. Operations
-    // 4. Finance & Accounts
-    // 5. CRM
-    // 6. WhatsApp
-    // 7. Busy On Web (Position 7)
-    // 8. Liquor POS Counter (⚡ Dedicated Full Screen Submenu)
-    // 9. Industry Suite (AGRI / LIQUOR / JEWELLERY / HARDWARE)
-    // 10. Settings & System
+    // 4. Online (Passbook Portal, Mini-Store, Orders)
+    // 5. Finance & Accounts
+    // 6. CRM
+    // 7. WhatsApp
+    // 8. Busy On Web
+    // 9. Liquor POS Counter (⚡ Dedicated Full Screen Submenu)
+    // 10. Industry Suite (LIQUOR / AGRI / JEWELLERY / HARDWARE)
+    // 11. Settings & System
     return [
       overviewGroup,
       analyticsGroup,
       operationsGroup,
+      onlineGroup,
       financeGroup,
       customerGroup,
       whatsappGroup,
-      busyOnWebGroup,       // 🌐 7th Position: Busy On Web
+      busyOnWebGroup,       // 🌐 Busy On Web
       liquorPosGroup,       // ⚡ Dedicated Liquor POS Submenu (Full Screen)
-      activeIndustryGroup,  // 🌟 Industry Suite
+      activeIndustryGroup,  // 🌟 Industry Suite (Liquor Suite for Liquor Companies)
       systemGroup           // ⚙️ System & Settings
     ].filter(Boolean);
   }, [isFeatureDisabled, industryCode, selectedCompany, currentIndustryProfile, license?.featureLockMode]);
@@ -2111,8 +2130,13 @@ const DashboardLayout = () => {
 
             {/* Company Selector - Icon Only (Moved to left side before profile) */}
             {(() => {
-              const rawInd = selectedCompany?.industryType || (selectedCompany?.companyCode === 'COMP0002' ? 'LIQUOR' : 'AGRI');
-              const indProf = allProfiles[rawInd] || currentIndustryProfile || allProfiles.AGRI;
+              const rawInd = selectedCompany?.industryType || (
+                /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
+                selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003'
+                  ? 'LIQUOR'
+                  : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ? 'AGRI' : (industryCode || 'GENERAL'))
+              );
+              const indProf = allProfiles[rawInd] || currentIndustryProfile || allProfiles.GENERAL || allProfiles.AGRI;
               const themeDotColor = indProf.themeColor;
               const themeBorderColor = indProf.borderColor;
               const themeBg = indProf.bgTint;
@@ -3132,8 +3156,13 @@ const DashboardLayout = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {companies.map((comp) => {
                   const isCurrent = selectedCompany?.id === comp.id || selectedCompany?.companyCode === comp.companyCode;
-                  const compIndCode = comp.industryType || (comp.companyCode === 'COMP0002' ? 'LIQUOR' : 'AGRI');
-                  const compInd = allProfiles[compIndCode] || allProfiles.AGRI;
+                  const compIndCode = comp.industryType || (
+                    /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${comp?.name || ''} ${comp?.companyCode || ''}`) ||
+                    comp?.companyCode === 'COMP0002' || comp?.companyCode === 'COMP0003'
+                      ? 'LIQUOR'
+                      : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${comp?.name || ''} ${comp?.companyCode || ''}`) ? 'AGRI' : 'GENERAL')
+                  );
+                  const compInd = allProfiles[compIndCode] || allProfiles.GENERAL || allProfiles.AGRI;
                   const themeColor = compInd.themeColor;
 
                   return (
