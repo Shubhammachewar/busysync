@@ -17,7 +17,9 @@ import {
   loadLiquorAccountPriceLinks, 
   saveLiquorAccountPriceLinks,
   fetchLiquorSettingsFromDb,
-  saveLiquorSettingsToDb
+  saveLiquorSettingsToDb,
+  loadLiquorPackSizes,
+  DEFAULT_BOTTLE_PACK_SIZES
 } from '../liquorCategories';
 
 export default function PriceListMasterComponent() {
@@ -40,6 +42,14 @@ export default function PriceListMasterComponent() {
   const [saving, setSaving] = useState(false);
   const [dbStatus, setDbStatus] = useState('Loaded from Database');
   const [lastSavedTime, setLastSavedTime] = useState(null);
+  const [packSizes, setPackSizes] = useState(() => loadLiquorPackSizes(companyKey));
+
+  // ── RATE DISPLAY & WHATSAPP RATE CARD ──
+  // 'BOTTLE' | 'CASE' | 'BOTH'
+  const [rateViewMode, setRateViewMode] = useState('BOTTLE');
+  const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
+  const [whatsAppTier, setWhatsAppTier] = useState('PRICE_A'); // 'PRICE_A' | 'PRICE_B' | 'PRICE_C'
+  const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
 
   // ── PRICE LISTS STATE ──
   // Format: { [itemCode]: { priceA, priceB, priceC, isModified: boolean } }
@@ -83,6 +93,7 @@ export default function PriceListMasterComponent() {
     setItemConfigs(loadLiquorItemConfigs(companyKey));
     setCustomItemPrices(loadLiquorPriceLists(companyKey));
     setAccountLinks(loadLiquorAccountPriceLinks(companyKey));
+    setPackSizes(loadLiquorPackSizes(companyKey));
 
     fetchMasterData();
 
@@ -93,12 +104,17 @@ export default function PriceListMasterComponent() {
     const handleAccountLinksUpdate = (e) => {
       if (e.detail?.accountPriceListLinks) setAccountLinks(e.detail.accountPriceListLinks);
     };
+    const handlePackSizesUpdate = (e) => {
+      if (e.detail?.packSizes) setPackSizes(e.detail.packSizes);
+    };
     window.addEventListener('liquor_pricelists_updated', handlePriceListUpdate);
     window.addEventListener('liquor_account_pricelinks_updated', handleAccountLinksUpdate);
+    window.addEventListener('liquor_pack_sizes_updated', handlePackSizesUpdate);
 
     return () => {
       window.removeEventListener('liquor_pricelists_updated', handlePriceListUpdate);
       window.removeEventListener('liquor_account_pricelinks_updated', handleAccountLinksUpdate);
+      window.removeEventListener('liquor_pack_sizes_updated', handlePackSizesUpdate);
     };
   }, [companyKey]);
 
@@ -184,9 +200,24 @@ export default function PriceListMasterComponent() {
   };
 
   // ─────────────────────────────────────────────────────────────
-  // 2. ENRICHED ITEM ROWS WITH BRAND, SIZE & PRICE A | B | C
+  // 2. ENRICHED ITEM ROWS WITH BRAND, SIZE, IN-CASE & PRICE A | B | C
   // ─────────────────────────────────────────────────────────────
   const enrichedItemRows = useMemo(() => {
+    const getInCase = (sz) => {
+      if (!sz) return 12;
+      const upper = sz.toUpperCase();
+      const found = packSizes.find(p => upper.includes(p.size.toUpperCase()) || p.size.toUpperCase().includes(upper));
+      if (found?.inCase) return found.inCase;
+      if (upper.includes('750')) return 12;
+      if (upper.includes('375')) return 24;
+      if (upper.includes('180')) return 48;
+      if (upper.includes('90')) return 96;
+      if (upper.includes('650')) return 12;
+      if (upper.includes('500') || upper.includes('330')) return 24;
+      if (upper.includes('1000')) return 9;
+      return 12;
+    };
+
     return items.map(it => {
       const code = String(it.itemCode);
       const size = parseSize(it.name);
@@ -210,6 +241,14 @@ export default function PriceListMasterComponent() {
         ? parseFloat(custom.priceC) 
         : (parseFloat(it.priceC || it.priceLists?.PRICE_C || Math.round(priceA * 0.88)) || Math.round(priceA * 0.88));
 
+      const inCase = getInCase(size);
+      const casePriceA = Math.round(priceA * inCase);
+      const casePriceB = Math.round(priceB * inCase);
+      const casePriceC = Math.round(priceC * inCase);
+      const caseMrp = Math.round(mrp * inCase);
+      const exceedsMrp = mrp > 0 && priceA > mrp;
+      const mrpMarginPercent = mrp > 0 ? ((1 - priceA / mrp) * 100) : 0;
+
       const isModified = modifiedCodes.has(code);
       const hasCustomPrice = custom.priceA !== undefined || custom.priceB !== undefined || custom.priceC !== undefined;
 
@@ -221,15 +260,22 @@ export default function PriceListMasterComponent() {
         category,
         stock: parseFloat(it.closingStock || it.currentStock || it.openingStock) || 0,
         mrp,
+        caseMrp,
         baseSaleRate,
         priceA,
         priceB,
         priceC,
+        inCase,
+        casePriceA,
+        casePriceB,
+        casePriceC,
+        exceedsMrp,
+        mrpMarginPercent,
         isModified,
         hasCustomPrice
       };
     });
-  }, [items, itemConfigs, brands, customItemPrices, modifiedCodes]);
+  }, [items, itemConfigs, brands, packSizes, customItemPrices, modifiedCodes]);
 
   const availableBrands = useMemo(() => {
     const set = new Set();
@@ -322,6 +368,12 @@ export default function PriceListMasterComponent() {
       }
     }));
     setModifiedCodes(prev => new Set(prev).add(itemCode));
+  };
+
+  const handleCasePriceChange = (itemCode, inCase, tier, caseValue) => {
+    const num = parseFloat(caseValue);
+    const bottleVal = !isNaN(num) && inCase > 0 ? Math.round((num / inCase) * 100) / 100 : 0;
+    handlePriceChange(itemCode, tier, bottleVal);
   };
 
   const handleCopyMrpToPriceA = (item) => {
@@ -494,17 +546,29 @@ export default function PriceListMasterComponent() {
 
   const handleExportCsv = () => {
     try {
-      const headers = ['Item Code', 'Brand Name', 'Item Full Name', 'Bottle Size', 'Liquor Category', 'MRP (INR)', 'Price A (Retail)', 'Price B (Wholesale)', 'Price C (Bar/Club)', 'Stock (Pcs)'];
+      const headers = [
+        'Item Code', 'Brand Name', 'Item Full Name', 'Bottle Size', 'Pcs Per Case', 
+        'Liquor Category', 'MRP (Bottle)', 'MRP (Case)', 
+        'Price A Retail (Bottle)', 'Price A Retail (Case)', 
+        'Price B Wholesale (Bottle)', 'Price B Wholesale (Case)', 
+        'Price C Bar/Club (Bottle)', 'Price C Bar/Club (Case)', 
+        'Stock (Pcs)'
+      ];
       const rows = filteredItemRows.map(r => [
         `"${r.itemCode}"`,
         `"${r.brandName}"`,
         `"${r.fullName.replace(/"/g, '""')}"`,
         `"${r.bottleSize}"`,
+        r.inCase,
         `"${r.category}"`,
         r.mrp,
+        r.caseMrp,
         r.priceA,
+        r.casePriceA,
         r.priceB,
+        r.casePriceB,
         r.priceC,
+        r.casePriceC,
         r.stock
       ]);
 
@@ -521,6 +585,69 @@ export default function PriceListMasterComponent() {
       toast.error('Failed to export CSV: ' + err.message);
     }
   };
+
+  // ─────────────────────────────────────────────────────────────
+  // 5. 1-CLICK WHATSAPP RATE CARD GENERATOR
+  // ─────────────────────────────────────────────────────────────
+  const generateWhatsAppRateCard = useMemo(() => {
+    const companyName = selectedCompany?.name || 'Liquor Store';
+    const tierLabel = whatsAppTier === 'PRICE_A' ? 'Price A (Retail / Counter)' 
+      : whatsAppTier === 'PRICE_B' ? 'Price B (Wholesale / Bulk)' 
+      : 'Price C (Bar / Club / Permit Room)';
+
+    const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    
+    // Group filtered items by category
+    const byCategory = {};
+    filteredItemRows.forEach(item => {
+      const cat = item.category || 'General';
+      if (!byCategory[cat]) byCategory[cat] = [];
+      byCategory[cat].push(item);
+    });
+
+    const lines = [];
+    lines.push(`📋 *${companyName.toUpperCase()}*`);
+    lines.push(`🏷️ *LIQUOR RATE CARD* (${tierLabel})`);
+    lines.push(`📅 Date: ${today}`);
+    lines.push(`══════════════════════════`);
+
+    Object.keys(byCategory).forEach(cat => {
+      const icon = cat.toLowerCase().includes('beer') ? '🍺' 
+        : cat.toLowerCase().includes('wine') ? '🍷' 
+        : cat.toLowerCase().includes('country') ? '🍾' : '🥃';
+      lines.push(``);
+      lines.push(`${icon} *${cat.toUpperCase()}*`);
+
+      byCategory[cat].forEach(it => {
+        const rate = whatsAppTier === 'PRICE_A' ? it.priceA : whatsAppTier === 'PRICE_B' ? it.priceB : it.priceC;
+        const caseRate = Math.round(rate * it.inCase);
+        lines.push(`• ${it.fullName}: ₹${rate} (₹${caseRate.toLocaleString('en-IN')}/cs of ${it.inCase})`);
+      });
+    });
+
+    lines.push(``);
+    lines.push(`══════════════════════════`);
+    lines.push(`📞 For orders & bookings, reply directly to this message.`);
+    lines.push(`⚠️ Note: Statutory excise norms apply.`);
+
+    return lines.join('\n');
+  }, [filteredItemRows, whatsAppTier, selectedCompany]);
+
+  const handleCopyWhatsAppText = () => {
+    navigator.clipboard.writeText(generateWhatsAppRateCard);
+    setCopiedWhatsApp(true);
+    toast.success('Rate Card copied to clipboard! Ready to paste in WhatsApp.');
+    setTimeout(() => setCopiedWhatsApp(false), 2500);
+  };
+
+  const handleOpenWhatsApp = () => {
+    const encoded = encodeURIComponent(generateWhatsAppRateCard);
+    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+  };
+
+  const mrpViolationCount = useMemo(() => {
+    return enrichedItemRows.filter(r => r.exceedsMrp).length;
+  }, [enrichedItemRows]);
 
   // ─────────────────────────────────────────────────────────────
   // RENDER INTERFACE (100% UNIFIED SYSTEM UI)
@@ -564,6 +691,11 @@ export default function PriceListMasterComponent() {
                 <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>
                   <Database size={11} /> {dbStatus} {lastSavedTime ? `(${lastSavedTime})` : ''}
                 </span>
+                {mrpViolationCount > 0 && (
+                  <span className="badge badge-danger" style={{ fontSize: '0.7rem', background: '#ef4444', color: '#fff' }}>
+                    ⚠️ {mrpViolationCount} MRP Violations
+                  </span>
+                )}
               </div>
               <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                 Brand-wise Multi-Tier Pricing Matrix (<strong>Brand Name • Item Name • Price A | B | C</strong>) by Bottle Size with automated margin calculation &amp; live customer account binding.
@@ -573,6 +705,16 @@ export default function PriceListMasterComponent() {
 
           {/* Global Action Tools */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setShowWhatsAppModal(true)}
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', color: '#10b981', borderColor: 'rgba(16,185,129,0.35)', fontWeight: 700 }}
+              title="Generate formatted WhatsApp Rate Card to send to buyers/bars"
+            >
+              📱 WhatsApp Rate Card
+            </button>
+
             <button
               type="button"
               onClick={handleExportCsv}
@@ -821,7 +963,9 @@ export default function PriceListMasterComponent() {
               justifyContent: 'space-between',
               padding: '0.85rem 1.25rem',
               borderBottom: 'var(--border-subtle)',
-              background: 'var(--glass-bg-subtle)'
+              background: 'var(--glass-bg-subtle)',
+              flexWrap: 'wrap',
+              gap: '0.75rem'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
@@ -830,6 +974,61 @@ export default function PriceListMasterComponent() {
                 <span className="badge badge-sky" style={{ fontSize: '0.7rem' }}>
                   Showing {filteredItemRows.length} of {enrichedItemRows.length} SKUs
                 </span>
+              </div>
+
+              {/* Rate View Mode Pill Switcher */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'var(--bg-primary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '0 0.4rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                  Rate Unit:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRateViewMode('BOTTLE')}
+                  style={{
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: '5px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: rateViewMode === 'BOTTLE' ? 'var(--bg-elevated)' : 'transparent',
+                    border: rateViewMode === 'BOTTLE' ? '1px solid var(--border-subtle)' : 'none',
+                    color: rateViewMode === 'BOTTLE' ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🍾 Bottle Rates
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRateViewMode('CASE')}
+                  style={{
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: '5px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: rateViewMode === 'CASE' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                    border: rateViewMode === 'CASE' ? '1px solid #f59e0b' : 'none',
+                    color: rateViewMode === 'CASE' ? '#f59e0b' : 'var(--text-tertiary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  📦 Case Rates (पेटी भाव)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRateViewMode('BOTH')}
+                  style={{
+                    padding: '0.25rem 0.6rem',
+                    borderRadius: '5px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: rateViewMode === 'BOTH' ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                    border: rateViewMode === 'BOTH' ? '1px solid #3b82f6' : 'none',
+                    color: rateViewMode === 'BOTH' ? '#3b82f6' : 'var(--text-tertiary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  ⇄ Dual View
+                </button>
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -854,17 +1053,17 @@ export default function PriceListMasterComponent() {
                     <th style={{ width: 45, textAlign: 'center' }}>#</th>
                     <th style={{ minWidth: 160 }}>Brand Name</th>
                     <th style={{ minWidth: 240 }}>Item Name / SKU Description</th>
-                    <th style={{ width: 95, textAlign: 'center' }}>Bottle Size</th>
+                    <th style={{ width: 100, textAlign: 'center' }}>Size &amp; Case</th>
                     <th style={{ width: 85, textAlign: 'right' }}>Stock</th>
-                    <th style={{ width: 105, textAlign: 'right' }}>MRP (₹)</th>
-                    <th style={{ width: 125, background: 'rgba(59, 130, 246, 0.08)', color: '#60a5fa', textAlign: 'center' }}>
-                      Price A (Retail)
+                    <th style={{ width: 110, textAlign: 'right' }}>{rateViewMode === 'CASE' ? 'Case MRP (₹)' : 'MRP (₹)'}</th>
+                    <th style={{ width: 135, background: 'rgba(59, 130, 246, 0.08)', color: '#60a5fa', textAlign: 'center' }}>
+                      Price A {rateViewMode === 'CASE' ? '(Case)' : rateViewMode === 'BOTH' ? '(Btl / Case)' : '(Retail)'}
                     </th>
-                    <th style={{ width: 125, background: 'rgba(16, 185, 129, 0.08)', color: '#34d399', textAlign: 'center' }}>
-                      Price B (Wholesale)
+                    <th style={{ width: 135, background: 'rgba(16, 185, 129, 0.08)', color: '#34d399', textAlign: 'center' }}>
+                      Price B {rateViewMode === 'CASE' ? '(Case)' : rateViewMode === 'BOTH' ? '(Btl / Case)' : '(Wholesale)'}
                     </th>
-                    <th style={{ width: 125, background: 'rgba(245, 158, 11, 0.08)', color: '#fbbf24', textAlign: 'center' }}>
-                      Price C (Bar/Club)
+                    <th style={{ width: 135, background: 'rgba(245, 158, 11, 0.08)', color: '#fbbf24', textAlign: 'center' }}>
+                      Price C {rateViewMode === 'CASE' ? '(Case)' : rateViewMode === 'BOTH' ? '(Btl / Case)' : '(Bar/Club)'}
                     </th>
                     <th style={{ width: 110, textAlign: 'center' }}>Actions</th>
                   </tr>
@@ -924,50 +1123,97 @@ export default function PriceListMasterComponent() {
                           </div>
                         </td>
 
-                        {/* Bottle Size */}
+                        {/* Bottle Size & Case Pack */}
                         <td style={{ textAlign: 'center' }}>
-                          <span className={`badge ${
-                            row.bottleSize.includes('750') ? 'badge-purple' :
-                            row.bottleSize.includes('375') ? 'badge-green' :
-                            row.bottleSize.includes('180') ? 'badge-sky' :
-                            row.bottleSize.includes('650') ? 'badge-blue' : 'badge-amber'
-                          }`}>
-                            {row.bottleSize}
-                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                            <span className={`badge ${
+                              row.bottleSize.includes('750') ? 'badge-purple' :
+                              row.bottleSize.includes('375') ? 'badge-green' :
+                              row.bottleSize.includes('180') ? 'badge-sky' :
+                              row.bottleSize.includes('650') ? 'badge-blue' : 'badge-amber'
+                            }`}>
+                              {row.bottleSize}
+                            </span>
+                            <span style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', fontWeight: 700 }}>
+                              {row.inCase} Pcs/Case
+                            </span>
+                          </div>
                         </td>
 
                         {/* Stock */}
                         <td style={{ textAlign: 'right', fontWeight: 700, fontSize: '0.78rem', color: row.stock > 0 ? 'var(--accent-success)' : 'var(--accent-danger)' }}>
-                          {row.stock} Pcs
+                          <div>{row.stock} Pcs</div>
+                          {row.inCase > 0 && (
+                            <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)' }}>
+                              ≈ {Math.floor(row.stock / row.inCase)} cs
+                            </div>
+                          )}
                         </td>
 
-                        {/* MRP / Base */}
-                        <td style={{ textAlign: 'right', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                          ₹{row.mrp.toFixed(2)}
+                        {/* MRP / Base with Compliance Alert */}
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                              ₹{rateViewMode === 'CASE' ? row.caseMrp.toLocaleString('en-IN') : row.mrp.toFixed(2)}
+                            </span>
+                            {row.exceedsMrp ? (
+                              <span style={{ color: '#ef4444', fontSize: '0.66rem', fontWeight: 800, background: 'rgba(239,68,68,0.12)', padding: '0.1rem 0.35rem', borderRadius: 3 }}>
+                                ⚠️ +₹{(row.priceA - row.mrp).toFixed(0)} Above MRP
+                              </span>
+                            ) : row.mrp > 0 && row.mrp > row.priceA ? (
+                              <span style={{ color: '#10b981', fontSize: '0.66rem', fontWeight: 700 }}>
+                                {row.mrpMarginPercent.toFixed(1)}% off MRP
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
 
                         {/* PRICE A INPUT (Retail / Counter) */}
                         <td style={{ background: 'rgba(59, 130, 246, 0.04)', padding: '0.4rem 0.5rem' }}>
                           <div style={{ position: 'relative' }}>
                             <span style={{ position: 'absolute', left: 7, top: '50%', transform: 'translateY(-50%)', fontSize: '0.75rem', fontWeight: 700, color: '#60a5fa' }}>₹</span>
-                            <input
-                              type="number"
-                              step="1"
-                              min="0"
-                              value={row.priceA || ''}
-                              onChange={e => handlePriceChange(row.itemCode, 'priceA', e.target.value)}
-                              style={{
-                                width: '100%',
-                                paddingLeft: '1.25rem',
-                                paddingRight: '0.4rem',
-                                fontSize: '0.86rem',
-                                fontWeight: 800,
-                                textAlign: 'right',
-                                borderColor: 'rgba(59, 130, 246, 0.4)',
-                                color: '#60a5fa',
-                                background: 'var(--bg-primary)'
-                              }}
-                            />
+                            {rateViewMode === 'CASE' ? (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.casePriceA || ''}
+                                onChange={e => handleCasePriceChange(row.itemCode, row.inCase, 'priceA', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(59, 130, 246, 0.4)',
+                                  color: '#60a5fa',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            ) : (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.priceA || ''}
+                                onChange={e => handlePriceChange(row.itemCode, 'priceA', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(59, 130, 246, 0.4)',
+                                  color: '#60a5fa',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', textAlign: 'right', marginTop: 2 }}>
+                            {rateViewMode === 'CASE' ? `₹${row.priceA.toFixed(2)}/btl` : `₹${row.casePriceA.toLocaleString('en-IN')}/cs (${row.inCase}b)`}
                           </div>
                         </td>
 
@@ -975,24 +1221,48 @@ export default function PriceListMasterComponent() {
                         <td style={{ background: 'rgba(16, 185, 129, 0.04)', padding: '0.4rem 0.5rem' }}>
                           <div style={{ position: 'relative' }}>
                             <span style={{ position: 'absolute', left: 7, top: '50%', transform: 'translateY(-50%)', fontSize: '0.75rem', fontWeight: 700, color: '#34d399' }}>₹</span>
-                            <input
-                              type="number"
-                              step="1"
-                              min="0"
-                              value={row.priceB || ''}
-                              onChange={e => handlePriceChange(row.itemCode, 'priceB', e.target.value)}
-                              style={{
-                                width: '100%',
-                                paddingLeft: '1.25rem',
-                                paddingRight: '0.4rem',
-                                fontSize: '0.86rem',
-                                fontWeight: 800,
-                                textAlign: 'right',
-                                borderColor: 'rgba(16, 185, 129, 0.4)',
-                                color: '#34d399',
-                                background: 'var(--bg-primary)'
-                              }}
-                            />
+                            {rateViewMode === 'CASE' ? (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.casePriceB || ''}
+                                onChange={e => handleCasePriceChange(row.itemCode, row.inCase, 'priceB', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(16, 185, 129, 0.4)',
+                                  color: '#34d399',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            ) : (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.priceB || ''}
+                                onChange={e => handlePriceChange(row.itemCode, 'priceB', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(16, 185, 129, 0.4)',
+                                  color: '#34d399',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', textAlign: 'right', marginTop: 2 }}>
+                            {rateViewMode === 'CASE' ? `₹${row.priceB.toFixed(2)}/btl` : `₹${row.casePriceB.toLocaleString('en-IN')}/cs (${row.inCase}b)`}
                           </div>
                         </td>
 
@@ -1000,24 +1270,48 @@ export default function PriceListMasterComponent() {
                         <td style={{ background: 'rgba(245, 158, 11, 0.04)', padding: '0.4rem 0.5rem' }}>
                           <div style={{ position: 'relative' }}>
                             <span style={{ position: 'absolute', left: 7, top: '50%', transform: 'translateY(-50%)', fontSize: '0.75rem', fontWeight: 700, color: '#fbbf24' }}>₹</span>
-                            <input
-                              type="number"
-                              step="1"
-                              min="0"
-                              value={row.priceC || ''}
-                              onChange={e => handlePriceChange(row.itemCode, 'priceC', e.target.value)}
-                              style={{
-                                width: '100%',
-                                paddingLeft: '1.25rem',
-                                paddingRight: '0.4rem',
-                                fontSize: '0.86rem',
-                                fontWeight: 800,
-                                textAlign: 'right',
-                                borderColor: 'rgba(245, 158, 11, 0.4)',
-                                color: '#fbbf24',
-                                background: 'var(--bg-primary)'
-                              }}
-                            />
+                            {rateViewMode === 'CASE' ? (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.casePriceC || ''}
+                                onChange={e => handleCasePriceChange(row.itemCode, row.inCase, 'priceC', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(245, 158, 11, 0.4)',
+                                  color: '#fbbf24',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            ) : (
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={row.priceC || ''}
+                                onChange={e => handlePriceChange(row.itemCode, 'priceC', e.target.value)}
+                                style={{
+                                  width: '100%',
+                                  paddingLeft: '1.25rem',
+                                  paddingRight: '0.4rem',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 800,
+                                  textAlign: 'right',
+                                  borderColor: 'rgba(245, 158, 11, 0.4)',
+                                  color: '#fbbf24',
+                                  background: 'var(--bg-primary)'
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', textAlign: 'right', marginTop: 2 }}>
+                            {rateViewMode === 'CASE' ? `₹${row.priceC.toFixed(2)}/btl` : `₹${row.casePriceC.toLocaleString('en-IN')}/cs (${row.inCase}b)`}
                           </div>
                         </td>
 
@@ -1553,6 +1847,186 @@ export default function PriceListMasterComponent() {
             </div>
           </div>
 
+        </div>
+      )}
+
+      {/* ── MODAL: 1-CLICK WHATSAPP RATE CARD ── */}
+      {showWhatsAppModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.65)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 10002,
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '1rem',
+            width: '100%',
+            maxWidth: 620,
+            overflow: 'hidden',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+            display: 'flex',
+            flexDirection: 'column',
+            maxHeight: '90vh'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '1rem 1.25rem',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'var(--bg-primary)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '1.2rem' }}>📱</span>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Liquor Rate Card for WhatsApp Dispatch
+                  </h4>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    Share daily prices directly with bulk buyers, permit rooms, bars &amp; retail patrons
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWhatsAppModal(false)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto' }}>
+              
+              {/* Tier Selection Chips */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  SELECT PRICE LIST TIER TO DISPATCH
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setWhatsAppTier('PRICE_A')}
+                    style={{
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '6px',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      background: whatsAppTier === 'PRICE_A' ? 'rgba(59, 130, 246, 0.18)' : 'var(--bg-primary)',
+                      border: `1px solid ${whatsAppTier === 'PRICE_A' ? '#3b82f6' : 'var(--border-subtle)'}`,
+                      color: whatsAppTier === 'PRICE_A' ? '#3b82f6' : 'var(--text-secondary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🔵 Price A (Retail Counter)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWhatsAppTier('PRICE_B')}
+                    style={{
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '6px',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      background: whatsAppTier === 'PRICE_B' ? 'rgba(16, 185, 129, 0.18)' : 'var(--bg-primary)',
+                      border: `1px solid ${whatsAppTier === 'PRICE_B' ? '#10b981' : 'var(--border-subtle)'}`,
+                      color: whatsAppTier === 'PRICE_B' ? '#10b981' : 'var(--text-secondary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🟢 Price B (Wholesale / Bulk)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWhatsAppTier('PRICE_C')}
+                    style={{
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '6px',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      background: whatsAppTier === 'PRICE_C' ? 'rgba(245, 158, 11, 0.18)' : 'var(--bg-primary)',
+                      border: `1px solid ${whatsAppTier === 'PRICE_C' ? '#f59e0b' : 'var(--border-subtle)'}`,
+                      color: whatsAppTier === 'PRICE_C' ? '#f59e0b' : 'var(--text-secondary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🟡 Price C (Bar / Club / Lounge)
+                  </button>
+                </div>
+              </div>
+
+              {/* Message Preview Box */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  MESSAGE PREVIEW ({filteredItemRows.length} Items included)
+                </label>
+                <textarea
+                  readOnly
+                  value={generateWhatsAppRateCard}
+                  rows={14}
+                  style={{
+                    width: '100%',
+                    padding: '0.75rem',
+                    borderRadius: '0.5rem',
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                    fontFamily: 'monospace',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.5,
+                    resize: 'none'
+                  }}
+                />
+              </div>
+
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '0.85rem 1.25rem',
+              borderTop: '1px solid var(--border-subtle)',
+              background: 'var(--bg-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem'
+            }}>
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                Tip: Works with both WhatsApp Web and Mobile app
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsAppText}
+                  className="btn btn-secondary btn-sm"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}
+                >
+                  {copiedWhatsApp ? <Check size={14} color="#10b981" /> : <Tag size={14} />}
+                  {copiedWhatsApp ? 'Copied!' : 'Copy Text'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenWhatsApp}
+                  className="btn btn-primary btn-sm"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800, background: '#10b981', border: 'none', color: '#fff' }}
+                >
+                  🚀 Open WhatsApp
+                </button>
+              </div>
+            </div>
+
+          </div>
         </div>
       )}
 

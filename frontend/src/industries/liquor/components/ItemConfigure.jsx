@@ -442,6 +442,46 @@ export default function ItemConfigureComponent() {
     });
   };
 
+  // Unique Busy Parent Groups for Bulk Configuration
+  const uniqueParentGrps = useMemo(() => {
+    const set = new Set();
+    busyItems.forEach(i => {
+      if (i.parentGrp && i.parentGrp.trim()) set.add(i.parentGrp.trim());
+    });
+    return Array.from(set).sort();
+  }, [busyItems]);
+
+  const [selectedBulkGroup, setSelectedBulkGroup] = useState('');
+  const [bulkCategory, setBulkCategory] = useState('Beer');
+  const [bulkSubcategory, setBulkSubcategory] = useState('Fermented Beer');
+  const [bulkInCase, setBulkInCase] = useState(12);
+
+  // Bulk Group Assign Action
+  const handleBulkGroupAssign = () => {
+    if (!selectedBulkGroup) {
+      toast.error('Please select a Busy parent group');
+      return;
+    }
+    let count = 0;
+    const updated = { ...configs };
+    busyItems.forEach(item => {
+      if (item.parentGrp && item.parentGrp.trim() === selectedBulkGroup) {
+        const key = item.itemCode || String(item.id);
+        const existing = updated[key] || parseBusyItemName(item.name);
+        updated[key] = {
+          ...existing,
+          busyItemName: item.name,
+          category: bulkCategory,
+          subcategory: bulkSubcategory,
+          inCase: Number(bulkInCase) || existing.inCase || 12
+        };
+        count++;
+      }
+    });
+    saveConfigsToStorage(updated);
+    toast.success(`⚡ Bulk Group Assign: Updated ${count} items in group "${selectedBulkGroup}"!`);
+  };
+
   // Save single edit
   const handleSaveEdit = (e) => {
     e.preventDefault();
@@ -960,6 +1000,122 @@ export default function ItemConfigureComponent() {
         </div>
       </div>
 
+      {/* ── Bulk Group Assign Toolbar ── */}
+      {uniqueParentGrps.length > 0 && (
+        <div className="card" style={{
+          padding: '0.85rem 1.25rem',
+          background: 'var(--bg-elevated)',
+          border: '1.5px solid rgba(59, 130, 246, 0.3)',
+          borderRadius: '0.75rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.85rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{
+              width: 32,
+              height: 32,
+              borderRadius: '6px',
+              background: 'rgba(59, 130, 246, 0.12)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#3b82f6'
+            }}>
+              <Layers size={18} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+                Bulk Configure by Busy Parent Group
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                Select a Busy item group &amp; apply Category, Subcategory &amp; Case Pack to all items in that group in 1-click
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <select
+              value={selectedBulkGroup}
+              onChange={(e) => setSelectedBulkGroup(e.target.value)}
+              style={{
+                padding: '0.35rem 0.65rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="">-- Select Busy Group --</option>
+              {uniqueParentGrps.map(grp => (
+                <option key={grp} value={grp}>{grp}</option>
+              ))}
+            </select>
+
+            <select
+              value={bulkCategory}
+              onChange={(e) => {
+                setBulkCategory(e.target.value);
+                const subs = getSubcategoriesForCategory(e.target.value);
+                setBulkSubcategory(subs[0] || '');
+              }}
+              style={{
+                padding: '0.35rem 0.65rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                cursor: 'pointer'
+              }}
+            >
+              {categories.map(c => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+
+            <select
+              value={bulkSubcategory}
+              onChange={(e) => setBulkSubcategory(e.target.value)}
+              style={{
+                padding: '0.35rem 0.65rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                cursor: 'pointer'
+              }}
+            >
+              {getSubcategoriesForCategory(bulkCategory).map(s => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleBulkGroupAssign}
+              disabled={!selectedBulkGroup}
+              className="btn btn-primary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontWeight: 800,
+                fontSize: '0.78rem'
+              }}
+            >
+              <Sparkles size={13} /> Apply to All in Group
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Configuration Table */}
       <div className="card" style={{
         background: 'var(--bg-elevated)',
@@ -1031,8 +1187,21 @@ export default function ItemConfigureComponent() {
 
                       {/* Busy Item Name */}
                       <td style={{ padding: '0.7rem 0.9rem' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {row.busyName}
+                        <div style={{ fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span>{row.busyName}</span>
+                          {isBeer && (
+                            <span style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              background: 'rgba(245, 158, 11, 0.15)',
+                              color: '#d97706',
+                              border: '1px solid rgba(245, 158, 11, 0.3)'
+                            }}>
+                              🍺 180d Shelf-Life Watch
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '2px', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                           <span>Code: <code style={{ color: 'var(--text-secondary)' }}>{row.itemCode}</code></span>

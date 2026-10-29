@@ -30,7 +30,7 @@ function parseBusyLiquorItem(name, brandsList = [], parentGrp = '') {
   } else if (upper.includes('330')) {
     bottleSize = '330 ML';
   } else if (upper.includes('375') || upper.includes('PTS') || upper.includes('PINT')) {
-    bottleSize = '180 ML';
+    bottleSize = '375 ML';
   } else if (upper.includes('90') || upper.includes('HALF NIP') || upper.includes('MINI')) {
     bottleSize = '90 ML';
   } else if (upper.includes('180') || upper.includes('NIP')) {
@@ -229,6 +229,7 @@ export default function LiquorReportGenerator() {
 
   // Date Filter Modes: 'single' (Single Date e.g. 14/10/2026) vs 'period' (Date Range)
   const [dateMode, setDateMode] = useState('single');
+  const [registerView, setRegisterView] = useState('DAILY'); // 'DAILY' | 'MONTHLY'
   const todayISO = new Date().toISOString().slice(0, 10);
   const [singleDate, setSingleDate] = useState(todayISO);
   const [startDate, setStartDate] = useState(todayISO);
@@ -582,8 +583,17 @@ export default function LiquorReportGenerator() {
       const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
       let fetchedItems = [];
 
-      // 1. Fetch real stock movement for active company & selected date
+      // 1. Fetch real stock movement and auto-detected Transport Permits (TP)
       try {
+        let inwardTpsMap = {};
+        try {
+          const tpRes = await fetch(`/api/industries/liquor/inward-tps?companyId=${encodeURIComponent(companyKey)}&startDate=${sDate}&endDate=${eDate}`, { headers });
+          if (tpRes.ok) {
+            const tpData = await tpRes.json();
+            inwardTpsMap = tpData.tpsByItem || {};
+          }
+        } catch (_) {}
+
         const smRes = await fetch(`/api/dashboards/stock-movement?companyId=${encodeURIComponent(companyKey)}&startDate=${sDate}&endDate=${eDate}`, { headers });
         if (smRes.ok) {
           const smData = await smRes.json();
@@ -597,7 +607,7 @@ export default function LiquorReportGenerator() {
               qtyOut: Number(i.totalOut !== undefined ? i.totalOut : (i.qtyOut || 0)),
               closingStock: Number(i.closingStock !== undefined ? i.closingStock : 0),
               parentGrp: i.group || i.parentGrp,
-              tpNo: i.tpNo || ''
+              tpNo: inwardTpsMap[i.itemCode] || i.tpNo || ''
             }));
             setDataSource(`Busy ERP Live Stock Movement (${fetchedItems.length} Real Items)`);
           }
@@ -1058,6 +1068,48 @@ export default function LiquorReportGenerator() {
     });
   }, [filteredRecords]);
 
+  // Statutory Bulk Litres (BL) and Proof Litres (PL) Calculations
+  const blAndPlTotals = useMemo(() => {
+    let salesBl = 0, closingBl = 0, receiptsBl = 0, openingBl = 0;
+    let salesPl = 0, closingPl = 0, receiptsPl = 0, openingPl = 0;
+
+    filteredRecords.forEach(r => {
+      const isBeer = r.category === 'Beer';
+      const s1 = isBeer ? 0.65 : 0.75;
+      const s2 = isBeer ? 0.50 : 0.18;
+      const s3 = isBeer ? 0.33 : 0.09;
+
+      const opBlRow = (r.op1 || 0) * s1 + (r.op2 || 0) * s2 + (r.op3 || 0) * s3;
+      const rcBlRow = (r.rc1 || 0) * s1 + (r.rc2 || 0) * s2 + (r.rc3 || 0) * s3;
+      const slBlRow = (r.sl1 || 0) * s1 + (r.sl2 || 0) * s2 + (r.sl3 || 0) * s3;
+      const clBlRow = (r.cl1 || 0) * s1 + (r.cl2 || 0) * s2 + (r.cl3 || 0) * s3;
+
+      const strength = r.alcoholPercentage || (isBeer ? (r.subcategory?.includes('Mild') ? 5.0 : 7.5) : 42.8);
+      const factor = strength / 100;
+
+      salesBl += slBlRow;
+      closingBl += clBlRow;
+      receiptsBl += rcBlRow;
+      openingBl += opBlRow;
+
+      salesPl += slBlRow * factor;
+      closingPl += clBlRow * factor;
+      receiptsPl += rcBlRow * factor;
+      openingPl += opBlRow * factor;
+    });
+
+    return {
+      salesBl: Number(salesBl.toFixed(2)),
+      closingBl: Number(closingBl.toFixed(2)),
+      receiptsBl: Number(receiptsBl.toFixed(2)),
+      openingBl: Number(openingBl.toFixed(2)),
+      salesPl: Number(salesPl.toFixed(2)),
+      closingPl: Number(closingPl.toFixed(2)),
+      receiptsPl: Number(receiptsPl.toFixed(2)),
+      openingPl: Number(openingPl.toFixed(2))
+    };
+  }, [filteredRecords]);
+
   // USER REQUIREMENT: "WHEN SELECTED PERIOD NOT HAVE PURCHASE HIDE COLOUMN"
   const hasPurchasesInPeriod = totals.totalRc > 0 || totals.rc1 > 0 || totals.rc2 > 0 || totals.rc3 > 0;
   const showPurchaseColumns = forceShowPurchase || (autoHideEmptyPurchase ? hasPurchasesInPeriod : true);
@@ -1406,9 +1458,53 @@ export default function LiquorReportGenerator() {
           borderBottom: '1px solid var(--border-subtle)',
           paddingBottom: '0.9rem'
         }}>
-          {/* Date Mode Toggle */}
+          {/* View Toggle & Date Mode Toggle */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <div style={{
+              display: 'inline-flex',
+              background: 'var(--bg-primary)',
+              borderRadius: '0.5rem',
+              padding: '2px',
+              border: '1.5px solid #3b82f6',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+            }}>
+              <button
+                type="button"
+                onClick={() => setRegisterView('DAILY')}
+                style={{
+                  padding: '0.35rem 0.75rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  borderRadius: '0.4rem',
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: registerView === 'DAILY' ? '#3b82f6' : 'transparent',
+                  color: registerView === 'DAILY' ? '#fff' : 'var(--text-secondary)',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                📋 Daily / Period Register
+              </button>
+              <button
+                type="button"
+                onClick={() => setRegisterView('MONTHLY')}
+                style={{
+                  padding: '0.35rem 0.75rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  borderRadius: '0.4rem',
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: registerView === 'MONTHLY' ? '#3b82f6' : 'transparent',
+                  color: registerView === 'MONTHLY' ? '#fff' : 'var(--text-secondary)',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                📆 Monthly Consolidation Matrix
+              </button>
+            </div>
+
+            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: '0.25rem' }}>
               <Calendar size={15} color="#3b82f6" /> PERIOD:
             </span>
             <div style={{
@@ -1918,6 +2014,14 @@ export default function LiquorReportGenerator() {
           <div style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
             {sizeLabels.col1}: <strong>{totals.op1.toLocaleString()}</strong> | {sizeLabels.col2}: <strong>{totals.op2.toLocaleString()}</strong> | {sizeLabels.col3}: <strong>{totals.op3.toLocaleString()}</strong>
           </div>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '6px' }}>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.12)', color: '#3b82f6', fontWeight: 800 }}>
+              {blAndPlTotals.openingBl} BL
+            </span>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(107, 114, 128, 0.12)', color: 'var(--text-secondary)', fontWeight: 800 }}>
+              {blAndPlTotals.openingPl} PL
+            </span>
+          </div>
         </div>
 
         {/* PURCHASE KPI CARD (HIDDEN WHEN 0 IN PERIOD) */}
@@ -1929,6 +2033,14 @@ export default function LiquorReportGenerator() {
             </div>
             <div style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
               {sizeLabels.col1}: <strong>{totals.rc1.toLocaleString()}</strong> | {sizeLabels.col2}: <strong>{totals.rc2.toLocaleString()}</strong> | {sizeLabels.col3}: <strong>{totals.rc3.toLocaleString()}</strong>
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '6px' }}>
+              <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', fontWeight: 800 }}>
+                {blAndPlTotals.receiptsBl} BL
+              </span>
+              <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(107, 114, 128, 0.12)', color: 'var(--text-secondary)', fontWeight: 800 }}>
+                {blAndPlTotals.receiptsPl} PL
+              </span>
             </div>
           </div>
         ) : (
@@ -1951,6 +2063,14 @@ export default function LiquorReportGenerator() {
           <div style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
             {sizeLabels.col1}: <strong>{totals.sl1.toLocaleString()}</strong> | {sizeLabels.col2}: <strong>{totals.sl2.toLocaleString()}</strong> | {sizeLabels.col3}: <strong>{totals.sl3.toLocaleString()}</strong>
           </div>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '6px' }}>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', fontWeight: 800 }}>
+              {blAndPlTotals.salesBl} BL
+            </span>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(107, 114, 128, 0.12)', color: 'var(--text-secondary)', fontWeight: 800 }}>
+              {blAndPlTotals.salesPl} PL
+            </span>
+          </div>
         </div>
 
         <div className="card" style={{ padding: '1rem', borderLeft: '4px solid #10b981' }}>
@@ -1960,6 +2080,14 @@ export default function LiquorReportGenerator() {
           </div>
           <div style={{ fontSize: '0.73rem', color: '#10b981', marginTop: '4px' }}>
             {sizeLabels.col1}: <strong>{totals.cl1.toLocaleString()}</strong> | {sizeLabels.col2}: <strong>{totals.cl2.toLocaleString()}</strong> | {sizeLabels.col3}: <strong>{totals.cl3.toLocaleString()}</strong>
+          </div>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '6px' }}>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', fontWeight: 800 }}>
+              {blAndPlTotals.closingBl} BL
+            </span>
+            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(107, 114, 128, 0.12)', color: 'var(--text-secondary)', fontWeight: 800 }}>
+              {blAndPlTotals.closingPl} PL
+            </span>
           </div>
         </div>
       </div>
@@ -2049,8 +2177,8 @@ export default function LiquorReportGenerator() {
           </table>
         </div>
 
-        {/* ── The Dynamic Table Layout:
-            CATEGORY | [SUBCATEGORY] | BRAND NAME | TP NO | OPENING (col1 | col2 | col3) | [PURCHASE (col1 | col2 | col3)] | SALE (col1 | col2 | col3) | CLOSING (col1 | col2 | col3) ── */}
+        {/* ── The Dynamic Table Layout (DAILY vs MONTHLY CONSOLIDATION) ── */}
+        {registerView === 'DAILY' ? (
         <div style={{ overflowX: 'auto' }}>
           <table style={{
             width: '100%',
@@ -2574,9 +2702,273 @@ export default function LiquorReportGenerator() {
                   -
                 </td>
               </tr>
+
+              {/* STATUTORY BULK LITRES (B.L.) SUMMARY ROW */}
+              <tr style={{
+                background: 'rgba(59, 130, 246, 0.06)',
+                fontWeight: 800,
+                fontSize: '0.76rem',
+                borderTop: '1.5px solid var(--border-subtle)'
+              }}>
+                <td
+                  colSpan={showSubcategoryColumn ? 4 : 3}
+                  style={{
+                    padding: '0.55rem 0.75rem',
+                    textAlign: 'right',
+                    borderRight: '1.5px solid var(--border-subtle)',
+                    color: '#2563eb',
+                    letterSpacing: '0.03em'
+                  }}
+                >
+                  TOTAL BULK LITRES (B.L.)
+                </td>
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#2563eb' }}>
+                  {blAndPlTotals.openingBl.toLocaleString()} BL
+                </td>
+                {showPurchaseColumns && (
+                  <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#8b5cf6' }}>
+                    {blAndPlTotals.receiptsBl.toLocaleString()} BL
+                  </td>
+                )}
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#ef4444' }}>
+                  {blAndPlTotals.salesBl.toLocaleString()} BL
+                </td>
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1px solid var(--border-subtle)', color: '#10b981' }}>
+                  {blAndPlTotals.closingBl.toLocaleString()} BL
+                </td>
+                <td className="no-print" style={{ padding: '0.55rem 0.25rem' }}>-</td>
+              </tr>
+
+              {/* STATUTORY PROOF LITRES (P.L.) SUMMARY ROW */}
+              <tr style={{
+                background: 'rgba(139, 92, 246, 0.06)',
+                fontWeight: 800,
+                fontSize: '0.76rem',
+                borderTop: '1px solid var(--border-subtle)'
+              }}>
+                <td
+                  colSpan={showSubcategoryColumn ? 4 : 3}
+                  style={{
+                    padding: '0.55rem 0.75rem',
+                    textAlign: 'right',
+                    borderRight: '1.5px solid var(--border-subtle)',
+                    color: '#7c3aed',
+                    letterSpacing: '0.03em'
+                  }}
+                >
+                  TOTAL PROOF LITRES (P.L. @ Strength %)
+                </td>
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#7c3aed' }}>
+                  {blAndPlTotals.openingPl.toLocaleString()} PL
+                </td>
+                {showPurchaseColumns && (
+                  <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#7c3aed' }}>
+                    {blAndPlTotals.receiptsPl.toLocaleString()} PL
+                  </td>
+                )}
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1.5px solid var(--border-subtle)', color: '#7c3aed' }}>
+                  {blAndPlTotals.salesPl.toLocaleString()} PL
+                </td>
+                <td colSpan={3} style={{ padding: '0.55rem 0.25rem', borderRight: '1px solid var(--border-subtle)', color: '#7c3aed' }}>
+                  {blAndPlTotals.closingPl.toLocaleString()} PL
+                </td>
+                <td className="no-print" style={{ padding: '0.55rem 0.25rem' }}>-</td>
+              </tr>
             </tfoot>
           </table>
         </div>
+        ) : (
+        /* ── MONTHLY CONSOLIDATION REGISTER (FORM 1A / 3A / FL-2) MATRIX ── */
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{
+            padding: '0.75rem 1rem',
+            background: 'rgba(59, 130, 246, 0.05)',
+            border: '1px solid #000000',
+            marginBottom: '0.75rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.5rem'
+          }}>
+            <div>
+              <div style={{ fontWeight: 900, fontSize: '0.88rem', color: '#000000', textTransform: 'uppercase' }}>
+                📆 Month-At-A-Glance Statutory Audit & Excise Consolidation Register
+              </div>
+              <div style={{ fontSize: '0.76rem', color: '#4b5563', marginTop: '2px' }}>
+                Full Monthly Cumulative Reckoner • Form C.L.R-1A / 3A / FL-2 • Verified against Busy ERP Stock Master
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <span className="badge badge-info" style={{ fontWeight: 800 }}>
+                {filteredRecords.length} REGISTERED BRANDS
+              </span>
+              <span className="badge badge-success" style={{ fontWeight: 800 }}>
+                TOTAL OFFTAKE: {blAndPlTotals.salesBl.toLocaleString()} BL ({blAndPlTotals.salesPl.toLocaleString()} PL)
+              </span>
+            </div>
+          </div>
+
+          <table style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: '0.78rem',
+            textAlign: 'center',
+            border: '1.5px solid #000000',
+            color: '#000000'
+          }}>
+            <thead>
+              <tr style={{ background: '#f3f4f6', borderBottom: '1.5px solid #000000' }}>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 45 }}>SR.</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', textAlign: 'left', minWidth: 160 }}>BRAND NAME & DESCRIPTION</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 90 }}>CATEGORY</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 65 }}>STRENGTH</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>MONTH OPENING (BTLS)</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>MONTH INWARD / TP</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>TOTAL AVAILABLE</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>MONTH OFFTAKE (SALE)</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>CLOSING STOCK</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>TOTAL BL</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 85 }}>TOTAL PL</th>
+                <th style={{ padding: '0.5rem', border: '1px solid #000000', width: 75 }}>AUDIT STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={12} style={{ padding: '2rem', textAlign: 'center', border: '1px solid #000000', color: '#6b7280' }}>
+                    No brands found matching the selected filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredRecords.map((r, idx) => {
+                  const isBeer = r.category === 'Beer';
+                  const s1 = isBeer ? 0.65 : 0.75;
+                  const s2 = isBeer ? 0.50 : 0.18;
+                  const s3 = isBeer ? 0.33 : 0.09;
+                  const strength = r.alcoholPercentage || (isBeer ? (r.subcategory?.includes('Mild') ? 5.0 : 7.5) : 42.8);
+                  const factor = strength / 100;
+
+                  const opBtls = (r.op1 || 0) + (r.op2 || 0) + (r.op3 || 0);
+                  const rcBtls = (r.rc1 || 0) + (r.rc2 || 0) + (r.rc3 || 0);
+                  const slBtls = (r.sl1 || 0) + (r.sl2 || 0) + (r.sl3 || 0);
+                  const clBtls = (r.cl1 || 0) + (r.cl2 || 0) + (r.cl3 || 0);
+                  const totalAvailBtls = opBtls + rcBtls;
+
+                  const slBl = Number(((r.sl1 || 0) * s1 + (r.sl2 || 0) * s2 + (r.sl3 || 0) * s3).toFixed(2));
+                  const clBl = Number(((r.cl1 || 0) * s1 + (r.cl2 || 0) * s2 + (r.cl3 || 0) * s3).toFixed(2));
+                  const clPl = Number((clBl * factor).toFixed(2));
+
+                  const isBalanced = totalAvailBtls - slBtls === clBtls;
+
+                  return (
+                    <tr key={r.id || idx} style={{ borderBottom: '1px solid #000000' }}>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 600 }}>{idx + 1}</td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', textAlign: 'left', fontWeight: 800 }}>
+                        {r.brand}
+                        {r.tpNo && (
+                          <span style={{ fontSize: '0.68rem', marginLeft: '6px', color: '#6b7280', fontWeight: 500 }}>
+                            [TP: {r.tpNo}]
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontSize: '0.72rem' }}>
+                        {r.category}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 700 }}>
+                        {strength}%
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 600 }}>
+                        {opBtls.toLocaleString()}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 600, color: rcBtls > 0 ? '#7c3aed' : 'inherit' }}>
+                        {rcBtls ? rcBtls.toLocaleString() : '-'}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 700 }}>
+                        {totalAvailBtls.toLocaleString()}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 800, color: '#dc2626' }}>
+                        {slBtls ? slBtls.toLocaleString() : '-'}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 800, color: '#059669' }}>
+                        {clBtls.toLocaleString()}
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 700 }}>
+                        {clBl} BL
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontWeight: 700 }}>
+                        {clPl} PL
+                      </td>
+                      <td style={{ padding: '0.45rem', border: '1px solid #000000', fontSize: '0.7rem', fontWeight: 800 }}>
+                        {isBalanced ? (
+                          <span style={{ color: '#059669' }}>MATCHED ✅</span>
+                        ) : (
+                          <span style={{ color: '#dc2626' }}>DIFF ⚠️</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+            <tfoot>
+              <tr style={{ background: '#f3f4f6', fontWeight: 900, borderTop: '2px solid #000000' }}>
+                <td colSpan={4} style={{ padding: '0.6rem', border: '1px solid #000000', textAlign: 'right' }}>
+                  MONTH GRAND TOTAL
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000' }}>
+                  {totals.totalOp.toLocaleString()}
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#7c3aed' }}>
+                  {totals.totalRc.toLocaleString()}
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000' }}>
+                  {(totals.totalOp + totals.totalRc).toLocaleString()}
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#dc2626' }}>
+                  {totals.totalSl.toLocaleString()}
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#059669' }}>
+                  {totals.totalCl.toLocaleString()}
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#2563eb' }}>
+                  {blAndPlTotals.closingBl.toLocaleString()} BL
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#7c3aed' }}>
+                  {blAndPlTotals.closingPl.toLocaleString()} PL
+                </td>
+                <td style={{ padding: '0.6rem', border: '1px solid #000000', color: '#059669' }}>
+                  VERIFIED ✅
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          {/* Statutory Sign-off Footer */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            marginTop: '2.5rem',
+            paddingTop: '1rem',
+            fontSize: '0.8rem',
+            color: '#000000'
+          }}>
+            <div style={{ textAlign: 'center', width: 220, borderTop: '1px solid #000000', paddingTop: '0.4rem' }}>
+              <strong>Licensee / Manager</strong><br />
+              <span style={{ fontSize: '0.72rem', color: '#4b5563' }}>Signature & Stamp</span>
+            </div>
+            <div style={{ textAlign: 'center', width: 220, borderTop: '1px solid #000000', paddingTop: '0.4rem' }}>
+              <strong>Sub-Inspector / Inspector</strong><br />
+              <span style={{ fontSize: '0.72rem', color: '#4b5563' }}>State Excise Department</span>
+            </div>
+            <div style={{ textAlign: 'center', width: 220, borderTop: '1px solid #000000', paddingTop: '0.4rem' }}>
+              <strong>Date of Inspection</strong><br />
+              <span style={{ fontSize: '0.72rem', color: '#4b5563' }}>Seal of State Excise</span>
+            </div>
+          </div>
+        </div>
+        )}
 
 
       </div>

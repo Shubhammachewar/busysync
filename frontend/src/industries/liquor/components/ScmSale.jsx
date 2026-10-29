@@ -6,7 +6,7 @@ import {
   RotateCcw, Sparkles, Database, Check, X, Printer, 
   Layers, Package, Box, TrendingUp, AlertCircle, 
   CheckCircle2, RefreshCw, Edit3, ArrowRight, Table,
-  FileText
+  FileText, Share2, Send, AlertTriangle, ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { 
@@ -14,6 +14,18 @@ import {
   DEFAULT_BEER_SCM_CODES, 
   fetchLiquorSettingsFromDb 
 } from '../liquorCategories';
+
+// Dynamic Pack Size / Bottles per Case split calculator
+export function getDynamicInCase(scm) {
+  if (scm?.inCase && Number(scm.inCase) > 0) return Number(scm.inCase);
+  const sizeStr = (scm?.size || '').toLowerCase();
+  if (sizeStr.includes('650')) return 12;
+  if (sizeStr.includes('500') || sizeStr.includes('375') || sizeStr.includes('330')) return 24;
+  if (sizeStr.includes('180') || sizeStr.includes('nip')) return 48;
+  if (sizeStr.includes('90')) return 96;
+  if (sizeStr.includes('750') || sizeStr.includes('quart')) return 12;
+  return 12;
+}
 
 function formatScmDate(dateStr, format = 'MM/DD/YYYY') {
   if (!dateStr) return '';
@@ -112,6 +124,7 @@ export default function ScmSaleComponent() {
   const [toDate, setToDate] = useState(todayIso);
   const [multiDayMode, setMultiDayMode] = useState('DATE_WISE'); // 'DATE_WISE' (statutory daily rows) or 'CONSOLIDATED' (single row per SKU)
   const [dateFormat, setDateFormat] = useState('MM/DD/YYYY'); // 'MM/DD/YYYY' as requested in prompt
+  const [statePreset, setStatePreset] = useState('MAHA_SCM'); // 'MAHA_SCM' | 'KSBCL' | 'TSBCL' | 'STANDARD'
 
   // Data states
   const [scmCodes, setScmCodes] = useState([]);
@@ -300,7 +313,7 @@ export default function ScmSaleComponent() {
         const dayMap = busySalesMovement[d] || {};
 
         scmCodes.forEach(scm => {
-          const inCase = scm.inCase > 0 ? scm.inCase : 12;
+          const inCase = getDynamicInCase(scm);
           const rowKey = `${d}___${scm.scmCode}`;
           const manual = manualOverrides[rowKey];
 
@@ -351,7 +364,7 @@ export default function ScmSaleComponent() {
       const formattedDate = `${formatScmDate(fromDate, dateFormat)} - ${formatScmDate(toDate, dateFormat)}`;
 
       return scmCodes.map(scm => {
-        const inCase = scm.inCase > 0 ? scm.inCase : 12;
+        const inCase = getDynamicInCase(scm);
         const rowKey = `CONSOLIDATED___${scm.scmCode}`;
         const manual = manualOverrides[rowKey];
 
@@ -403,7 +416,7 @@ export default function ScmSaleComponent() {
     const dayMap = busySalesMovement[fromDate] || {};
 
     return scmCodes.map(scm => {
-      const inCase = scm.inCase > 0 ? scm.inCase : 12;
+      const inCase = getDynamicInCase(scm);
       const rowKey = scm.scmCode;
       const manual = manualOverrides[rowKey];
 
@@ -468,11 +481,44 @@ export default function ScmSaleComponent() {
     return result;
   }, [saleRecords, filterMode, searchTerm]);
 
+  // Pre-Export Portal Validation Engine: detect sold items missing SCM code
+  const unmappedSoldItems = useMemo(() => {
+    const mappedCodes = new Set();
+    const mappedNames = new Set();
+    scmCodes.forEach(s => {
+      if (s.mappedItemCode) mappedCodes.add(s.mappedItemCode.toUpperCase());
+      if (s.mappedItemName) mappedNames.add(s.mappedItemName.toUpperCase());
+      if (s.brandName) mappedNames.add(s.brandName.toUpperCase());
+    });
+
+    const dates = activeDates.length > 0 ? activeDates : [fromDate];
+    const unmappedMap = {};
+
+    dates.forEach(d => {
+      const dayMap = busySalesMovement[d] || {};
+      Object.entries(dayMap).forEach(([rawKey, qty]) => {
+        if (qty > 0) {
+          const upperKey = rawKey.toUpperCase();
+          const isDirectMapped = mappedCodes.has(upperKey) || mappedNames.has(upperKey);
+          if (!isDirectMapped) {
+            const isFuzzyMapped = scmCodes.some(s => getSoldQtyFromMap(s, { [rawKey]: qty }) > 0);
+            if (!isFuzzyMapped) {
+              unmappedMap[rawKey] = (unmappedMap[rawKey] || 0) + qty;
+            }
+          }
+        }
+      });
+    });
+
+    return Object.entries(unmappedMap).map(([itemKey, qty]) => ({ itemKey, qty }));
+  }, [scmCodes, busySalesMovement, activeDates, fromDate, getSoldQtyFromMap]);
+
   // 5. Executive Totals
   const totals = useMemo(() => {
     let totalCases = 0;
     let totalLoose = 0;
     let totalBottles = 0;
+    let totalBl = 0;
     let activeSkusSold = 0;
 
     filteredRecords.forEach(r => {
@@ -481,10 +527,22 @@ export default function ScmSaleComponent() {
       totalCases += c;
       totalLoose += l;
       totalBottles += r.totalSoldBottles;
+
+      const sizeNum = parseFloat((r.size || '').match(/[\d.]+/)?.[0] || '650');
+      const sizeInLitres = sizeNum > 10 ? sizeNum / 1000 : sizeNum;
+      totalBl += r.totalSoldBottles * sizeInLitres;
+
       if (r.hasSale) activeSkusSold++;
     });
 
-    return { totalCases, totalLoose, totalBottles, activeSkusSold, daysCount: activeDates.length };
+    return { 
+      totalCases, 
+      totalLoose, 
+      totalBottles, 
+      totalBl: Number(totalBl.toFixed(2)),
+      activeSkusSold, 
+      daysCount: activeDates.length 
+    };
   }, [filteredRecords, activeDates]);
 
   // 6. Handle Manual Inline Edit of Cases and Loose bottles
@@ -507,50 +565,117 @@ export default function ScmSaleComponent() {
     toast.success('Reset all quantities to live Busy ERP sales data.');
   };
 
-  // 7. DOWNLOAD EXCEL (.XLSX) in the EXACT requested format
+  // 7. DOWNLOAD EXCEL (.XLSX) in State Preset Format
   const handleDownloadExcel = () => {
     if (filteredRecords.length === 0) {
       toast.error('No records available to download.');
       return;
     }
 
-    // Exact headers requested by user:
-    // Sale Date | Local Item Code | Brand Name | Size | Quantity(Case) | Quantity(Loose Bottle)
-    const excelRows = filteredRecords.map(r => ({
-      'Sale Date': r.saleDate,
-      'Local Item Code': r.scmCode,
-      'Brand Name': r.brandName,
-      'Size': r.size,
-      'Quantity(Case)': r.quantityCase !== '' ? r.quantityCase : '',
-      'Quantity(Loose Bottle)': r.quantityLoose !== '' ? r.quantityLoose : ''
-    }));
+    if (unmappedSoldItems.length > 0) {
+      toast(`⚠️ Portal Warning: ${unmappedSoldItems.length} sold items have missing SCM codes!`, {
+        icon: '⚠️',
+        duration: 4000
+      });
+    }
+
+    let excelRows = [];
+    let colWidths = [];
+
+    if (statePreset === 'KSBCL') {
+      excelRows = filteredRecords.map(r => ({
+        'Sale Date': r.saleDate,
+        'Item SCM Code': r.scmCode,
+        'Brand Description': r.brandName,
+        'Pack Size': r.size,
+        'CB Quantity': r.quantityCase !== '' ? r.quantityCase : '',
+        'Bottle Qty': r.quantityLoose !== '' ? r.quantityLoose : ''
+      }));
+      colWidths = [{ wch: 16 }, { wch: 18 }, { wch: 45 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+    } else if (statePreset === 'TSBCL') {
+      excelRows = filteredRecords.map(r => ({
+        'Invoice Date': r.saleDate,
+        'TSBCL Code': r.scmCode,
+        'Item Name': r.brandName,
+        'Volume': r.size,
+        'Case Qty': r.quantityCase !== '' ? r.quantityCase : '',
+        'Loose Qty': r.quantityLoose !== '' ? r.quantityLoose : ''
+      }));
+      colWidths = [{ wch: 16 }, { wch: 18 }, { wch: 45 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+    } else if (statePreset === 'STANDARD') {
+      excelRows = filteredRecords.map(r => ({
+        'Sale Date': r.saleDate,
+        'SCM Code': r.scmCode,
+        'Brand Name': r.brandName,
+        'Size': r.size,
+        'In Case': r.inCase,
+        'Quantity(Case)': r.quantityCase !== '' ? r.quantityCase : '',
+        'Quantity(Loose)': r.quantityLoose !== '' ? r.quantityLoose : '',
+        'Total Bottles': r.totalSoldBottles
+      }));
+      colWidths = [{ wch: 16 }, { wch: 18 }, { wch: 45 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+    } else {
+      // Default: Maharashtra MahaSCM
+      excelRows = filteredRecords.map(r => ({
+        'Sale Date': r.saleDate,
+        'Local Item Code': r.scmCode,
+        'Brand Name': r.brandName,
+        'Size': r.size,
+        'Quantity(Case)': r.quantityCase !== '' ? r.quantityCase : '',
+        'Quantity(Loose Bottle)': r.quantityLoose !== '' ? r.quantityLoose : ''
+      }));
+      colWidths = [{ wch: 16 }, { wch: 18 }, { wch: 48 }, { wch: 18 }, { wch: 16 }, { wch: 22 }];
+    }
 
     const ws = XLSX.utils.json_to_sheet(excelRows);
-
-    // Set column widths for a clean, professional workbook
-    ws['!cols'] = [
-      { wch: 16 }, // Sale Date
-      { wch: 18 }, // Local Item Code
-      { wch: 48 }, // Brand Name
-      { wch: 18 }, // Size
-      { wch: 16 }, // Quantity(Case)
-      { wch: 22 }  // Quantity(Loose Bottle)
-    ];
+    ws['!cols'] = colWidths;
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'SCM Sale Data');
+    XLSX.utils.book_append_sheet(wb, ws, `${statePreset} Sale Data`);
 
     const formattedStart = formatScmDate(fromDate, dateFormat).replace(/\//g, '-');
     const formattedEnd = formatScmDate(toDate, dateFormat).replace(/\//g, '-');
     const filename = isMultiDay
-      ? `SCM_Sale_${formattedStart}_to_${formattedEnd}.xlsx`
-      : `SCM_Sale_${formattedStart}.xlsx`;
+      ? `${statePreset}_Sale_${formattedStart}_to_${formattedEnd}.xlsx`
+      : `${statePreset}_Sale_${formattedStart}.xlsx`;
 
     XLSX.writeFile(wb, filename);
     toast.success(`Downloaded Excel file: ${filename}`);
   };
 
-  // 8. DOWNLOAD CSV in the EXACT requested format
+  // 8. 1-Click WhatsApp Dispatch to Excise Clerk / CA
+  const handleWhatsAppDispatch = () => {
+    const stateLabels = {
+      MAHA_SCM: 'MahaSCM (Maharashtra)',
+      KSBCL: 'KSBCL (Karnataka)',
+      TSBCL: 'TSBCL (Telangana)',
+      STANDARD: 'Standard National SCM'
+    };
+    const dateLabel = isMultiDay 
+      ? `${formatScmDate(fromDate, dateFormat)} to ${formatScmDate(toDate, dateFormat)}` 
+      : formatScmDate(fromDate, dateFormat);
+
+    const msg = `📊 *${stateLabels[statePreset] || 'STATE EXCISE'} DAILY SALE OFFTAKE REPORT*\n` +
+      `🏢 *Vend:* ${establishmentName}\n` +
+      `📅 *Date:* ${dateLabel}\n\n` +
+      `📦 *DAILY OFFTAKE SUMMARY:*\n` +
+      `• *Full Cases:* ${totals.totalCases.toLocaleString()} Cases\n` +
+      `• *Loose Bottles:* ${totals.totalLoose.toLocaleString()} Bottles\n` +
+      `• *Total Offtake:* ${totals.totalBottles.toLocaleString()} Bottles (${totals.totalBl} BL)\n` +
+      `• *Active SKUs Sold:* ${totals.activeSkusSold} SKUs\n` +
+      (unmappedSoldItems.length > 0 
+        ? `⚠️ *Unmapped Busy Items:* ${unmappedSoldItems.length} (Requires mapping before upload)\n` 
+        : `✅ *Portal Compliance:* 100% SCM Codes Validated\n`) +
+      `\n_Generated via BusySync Liquor Suite_`;
+
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(msg);
+    }
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+    toast.success('Summary copied & WhatsApp opened!');
+  };
+
+  // 9. DOWNLOAD CSV in State Preset Format
   const handleDownloadCSV = () => {
     if (filteredRecords.length === 0) {
       toast.error('No records available to download.');
@@ -633,6 +758,22 @@ export default function ScmSaleComponent() {
 
           {/* Global Action Buttons */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={handleWhatsAppDispatch}
+              className="btn btn-secondary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                fontWeight: 700,
+                color: '#25D366',
+                borderColor: 'rgba(37, 211, 102, 0.4)'
+              }}
+              title="Send formatted SCM sales summary to Excise Clerk or CA on WhatsApp"
+            >
+              <Share2 size={14} /> Send via WhatsApp
+            </button>
+
             <button
               onClick={handleDownloadExcel}
               className="btn btn-primary btn-sm"
@@ -754,8 +895,8 @@ export default function ScmSaleComponent() {
           <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#3b82f6' }}>
             {totals.totalBottles.toLocaleString()} <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Total Pcs</span>
           </div>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-            Combined Cases &amp; Loose bottles
+          <span style={{ fontSize: '0.72rem', color: '#3b82f6', fontWeight: 700 }}>
+            {totals.totalBl.toLocaleString()} Bulk Litres (BL)
           </span>
         </div>
 
@@ -1031,6 +1172,30 @@ export default function ScmSaleComponent() {
               <option value="ZERO">Show 0</option>
             </select>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Portal Preset:</span>
+            <select
+              value={statePreset}
+              onChange={(e) => setStatePreset(e.target.value)}
+              style={{
+                background: 'var(--bg-tertiary)',
+                border: '1.5px solid #10b981',
+                borderRadius: '6px',
+                padding: '0.35rem 0.55rem',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                color: 'var(--text-primary)',
+                outline: 'none',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="MAHA_SCM">Maharashtra MahaSCM</option>
+              <option value="KSBCL">Karnataka KSBCL</option>
+              <option value="TSBCL">Telangana TSBCL</option>
+              <option value="STANDARD">Standard National SCM</option>
+            </select>
+          </div>
         </div>
 
         {/* Right Side: Search, Filter Toggle & Reset */}
@@ -1115,6 +1280,65 @@ export default function ScmSaleComponent() {
           )}
         </div>
       </div>
+
+      {/* ── Pre-Export Portal Validation Engine Banner ── */}
+      {unmappedSoldItems.length > 0 && (
+        <div style={{
+          padding: '0.85rem 1.15rem',
+          background: 'rgba(239, 68, 68, 0.08)',
+          border: '1px solid rgba(239, 68, 68, 0.35)',
+          borderRadius: '0.75rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              background: 'rgba(239, 68, 68, 0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#ef4444'
+            }}>
+              <AlertTriangle size={20} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#ef4444' }}>
+                ⚠️ Pre-Export Portal Alert: {unmappedSoldItems.length} sold items have missing SCM codes!
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                Items sold in Busy ERP ({unmappedSoldItems.map(u => `${u.itemKey} (${u.qty} pcs)`).slice(0, 3).join(', ')}{unmappedSoldItems.length > 3 ? ` +${unmappedSoldItems.length - 3} more` : ''}) are missing SCM codes. State Excise portals reject uploaded spreadsheets with missing codes.
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <a
+              href="/industry-suite/scm-mapping"
+              className="btn btn-primary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                background: '#ef4444',
+                borderColor: '#ef4444',
+                color: '#ffffff',
+                textDecoration: 'none',
+                padding: '0.4rem 0.85rem',
+                borderRadius: '6px'
+              }}
+            >
+              Map Missing Items Now <ArrowRight size={13} />
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* ── SCM Sale Data Preview Table ── */}
       <div className="card" style={{

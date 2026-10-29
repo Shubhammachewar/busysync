@@ -4,7 +4,7 @@ import {
   Layers, Plus, Trash2, Edit3, Check, X, RotateCcw, 
   Sparkles, Tag, ShieldCheck, ChevronRight, HelpCircle,
   Search, Hash, BookmarkCheck, Package, Box, Database, Save, RefreshCw,
-  Building2, ArrowUpDown, ChevronUp, ChevronDown, CheckCircle2
+  Building2, ArrowUpDown, ChevronUp, ChevronDown, CheckCircle2, Download, Upload
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { 
@@ -48,10 +48,11 @@ export default function LiquorCategorySettingsComponent() {
     name: '',
     shortName: '',
     category: 'Beer',
-    subcategory: 'Fermented Beer'
+    subcategory: 'Fermented Beer',
+    alcoholPercentage: 7.5
   });
   const [editingBrandId, setEditingBrandId] = useState(null);
-  const [editBrandData, setEditBrandData] = useState({ name: '', shortName: '', category: '', subcategory: '' });
+  const [editBrandData, setEditBrandData] = useState({ name: '', shortName: '', category: '', subcategory: '', alcoholPercentage: 42.8 });
   // Sorting state for Brand Master
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState('asc'); // 'asc' or 'desc'
@@ -372,7 +373,8 @@ export default function LiquorCategorySettingsComponent() {
       name,
       shortName,
       category: newBrandForm.category,
-      subcategory: newBrandForm.subcategory
+      subcategory: newBrandForm.subcategory,
+      alcoholPercentage: Number(newBrandForm.alcoholPercentage) || (newBrandForm.category === 'Beer' ? 7.5 : 42.8)
     };
 
     const updated = [...brands, newBrand];
@@ -383,7 +385,8 @@ export default function LiquorCategorySettingsComponent() {
       name: '',
       shortName: '',
       category: 'Beer',
-      subcategory: 'Fermented Beer'
+      subcategory: 'Fermented Beer',
+      alcoholPercentage: 7.5
     });
     setShowAddBrandModal(false);
     toast.success(`Brand "${name}" (Short code: ${shortName}) configured!`);
@@ -410,7 +413,8 @@ export default function LiquorCategorySettingsComponent() {
       name: brand.name,
       shortName: brand.shortName || '',
       category: brand.category || 'Country Liquor (C.L.)',
-      subcategory: brand.subcategory || ''
+      subcategory: brand.subcategory || '',
+      alcoholPercentage: brand.alcoholPercentage !== undefined ? brand.alcoholPercentage : (brand.category === 'Beer' ? 7.5 : 42.8)
     });
   };
 
@@ -422,7 +426,8 @@ export default function LiquorCategorySettingsComponent() {
         name: editBrandData.name.trim().toUpperCase(),
         shortName: (editBrandData.shortName || '').trim().toUpperCase(),
         category: editBrandData.category,
-        subcategory: editBrandData.subcategory
+        subcategory: editBrandData.subcategory,
+        alcoholPercentage: Number(editBrandData.alcoholPercentage) || b.alcoholPercentage || 42.8
       } : b
     );
     setBrands(updated);
@@ -481,6 +486,10 @@ export default function LiquorCategorySettingsComponent() {
       } else if (sortField === 'subcategory') {
         valA = a.subcategory || '';
         valB = b.subcategory || '';
+      } else if (sortField === 'alcoholPercentage') {
+        const pA = a.alcoholPercentage !== undefined ? Number(a.alcoholPercentage) : (a.category === 'Beer' ? 7.5 : 42.8);
+        const pB = b.alcoholPercentage !== undefined ? Number(b.alcoholPercentage) : (b.category === 'Beer' ? 7.5 : 42.8);
+        return sortDirection === 'asc' ? pA - pB : pB - pA;
       } else if (sortField === 'id') {
         valA = a.id || '';
         valB = b.id || '';
@@ -539,6 +548,61 @@ export default function LiquorCategorySettingsComponent() {
     }
   };
 
+  // 1-Click JSON Backup Export
+  const handleExportBackup = () => {
+    const backupData = {
+      version: 1,
+      establishment: selectedCompany?.name || 'LIQUOR STORE',
+      exportedAt: new Date().toISOString(),
+      categories,
+      brands,
+      packSizes
+    };
+    const jsonStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
+    const dlAnchor = document.createElement('a');
+    dlAnchor.setAttribute('href', jsonStr);
+    dlAnchor.setAttribute('download', `BusySync_Liquor_Master_Backup_${companyKey}_${new Date().toISOString().slice(0, 10)}.json`);
+    document.body.appendChild(dlAnchor);
+    dlAnchor.click();
+    dlAnchor.remove();
+    toast.success('Master configuration backup exported successfully!');
+  };
+
+  // 1-Click Backup Restore
+  const handleImportBackup = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const parsed = JSON.parse(event.target.result);
+        if (parsed.categories && Array.isArray(parsed.categories)) {
+          setCategories(parsed.categories);
+          saveLiquorCategories(companyKey, parsed.categories);
+        }
+        if (parsed.brands && Array.isArray(parsed.brands)) {
+          setBrands(parsed.brands);
+          saveLiquorBrands(companyKey, parsed.brands);
+        }
+        if (parsed.packSizes && Array.isArray(parsed.packSizes)) {
+          setPackSizes(parsed.packSizes);
+          saveLiquorPackSizes(companyKey, parsed.packSizes);
+        }
+        await saveLiquorSettingsToDb(companyKey, {
+          categories: parsed.categories || categories,
+          brands: parsed.brands || brands,
+          packSizes: parsed.packSizes || packSizes
+        });
+        toast.success('Master configuration restored successfully from backup!');
+      } catch (err) {
+        toast.error('Invalid backup file format: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       {/* Top Banner (System UI) */}
@@ -587,6 +651,28 @@ export default function LiquorCategorySettingsComponent() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+              title="Export JSON backup of categories, brands and pack sizes"
+            >
+              <Download size={14} /> Export Backup
+            </button>
+            <label
+              className="btn btn-secondary btn-sm"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', margin: 0 }}
+              title="Restore masters from a previous JSON backup file"
+            >
+              <Upload size={14} /> Restore Backup
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleImportBackup}
+                style={{ display: 'none' }}
+              />
+            </label>
             <button
               type="button"
               onClick={handleReloadFromDatabase}
@@ -804,6 +890,27 @@ export default function LiquorCategorySettingsComponent() {
 
                 <button
                   type="button"
+                  onClick={() => handleSort('alcoholPercentage')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.35rem 0.65rem',
+                    borderRadius: '0.35rem',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: sortField === 'alcoholPercentage' ? 'rgba(16, 185, 129, 0.18)' : 'var(--bg-primary)',
+                    border: `1px solid ${sortField === 'alcoholPercentage' ? '#10b981' : 'var(--border-subtle)'}`,
+                    color: sortField === 'alcoholPercentage' ? '#10b981' : 'var(--text-secondary)'
+                  }}
+                  title="Sort by Alcohol Strength % (v/v)"
+                >
+                  Strength % {sortField === 'alcoholPercentage' && (sortDirection === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleSaveSortedOrder}
                   style={{
                     display: 'flex',
@@ -943,6 +1050,23 @@ export default function LiquorCategorySettingsComponent() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                         <span>Subcategory</span>
                         {sortField === 'subcategory' ? (sortDirection === 'asc' ? <ChevronUp size={13} color="#3b82f6" /> : <ChevronDown size={13} color="#3b82f6" />) : <ArrowUpDown size={12} style={{ opacity: 0.35 }} />}
+                      </div>
+                    </th>
+                    <th 
+                      onClick={() => handleSort('alcoholPercentage')}
+                      style={{ 
+                        padding: '0.75rem 0.9rem', 
+                        fontWeight: 800, 
+                        minWidth: 130, 
+                        color: sortField === 'alcoholPercentage' ? '#10b981' : 'var(--text-primary)', 
+                        cursor: 'pointer', 
+                        userSelect: 'none' 
+                      }}
+                      title="Click to sort by Alcohol Strength % (v/v)"
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <span>Alcohol % (v/v)</span>
+                        {sortField === 'alcoholPercentage' ? (sortDirection === 'asc' ? <ChevronUp size={13} color="#10b981" /> : <ChevronDown size={13} color="#10b981" />) : <ArrowUpDown size={12} style={{ opacity: 0.35 }} />}
                       </div>
                     </th>
                     <th style={{ padding: '0.75rem 0.9rem', fontWeight: 800, textAlign: 'right', width: 110 }}>
@@ -1094,6 +1218,50 @@ export default function LiquorCategorySettingsComponent() {
                         ) : (
                           <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                             {b.subcategory || '-'}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Alcohol Strength % (v/v) */}
+                      <td style={{ padding: '0.65rem 0.9rem' }}>
+                        {editingBrandId === b.id ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0"
+                              max="100"
+                              value={editBrandData.alcoholPercentage}
+                              onChange={(e) => setEditBrandData({ ...editBrandData, alcoholPercentage: e.target.value })}
+                              placeholder="e.g. 42.8"
+                              style={{
+                                padding: '0.35rem 0.45rem',
+                                borderRadius: '0.35rem',
+                                background: 'var(--bg-primary)',
+                                border: '1px solid var(--border-subtle)',
+                                color: '#10b981',
+                                fontSize: '0.8rem',
+                                fontWeight: 800,
+                                fontFamily: 'monospace',
+                                width: '70px'
+                              }}
+                            />
+                            <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: 700 }}>%</span>
+                          </div>
+                        ) : (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '4px',
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            color: '#10b981'
+                          }}>
+                            {b.alcoholPercentage !== undefined ? b.alcoholPercentage : (b.category === 'Beer' ? 7.5 : 42.8)}% v/v
                           </span>
                         )}
                       </td>
@@ -2004,10 +2172,12 @@ export default function LiquorCategorySettingsComponent() {
                     onChange={(e) => {
                       const newCat = e.target.value;
                       const found = categories.find(c => c.name.toLowerCase() === newCat.toLowerCase());
+                      const defaultAlc = newCat.toLowerCase().includes('beer') ? 7.5 : (newCat.toLowerCase().includes('wine') ? 12.0 : 42.8);
                       setNewBrandForm({
                         ...newBrandForm,
                         category: newCat,
-                        subcategory: (found && found.subcategories[0]) || ''
+                        subcategory: (found && found.subcategories[0]) || '',
+                        alcoholPercentage: defaultAlc
                       });
                     }}
                     style={{
@@ -2047,6 +2217,94 @@ export default function LiquorCategorySettingsComponent() {
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              {/* Alcohol % (v/v) & Proof Strength */}
+              <div style={{
+                padding: '0.75rem',
+                borderRadius: '0.5rem',
+                background: 'rgba(16, 185, 129, 0.05)',
+                border: '1px solid rgba(16, 185, 129, 0.2)'
+              }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#10b981', marginBottom: 4 }}>
+                  ALCOHOL % (V/V) &bull; PROOF STRENGTH (PL CALCULATION)
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      placeholder="e.g. 42.8"
+                      value={newBrandForm.alcoholPercentage}
+                      onChange={(e) => setNewBrandForm(prev => ({ ...prev, alcoholPercentage: e.target.value }))}
+                      style={{
+                        width: '90px',
+                        padding: '0.45rem',
+                        borderRadius: '0.4rem',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.84rem',
+                        fontWeight: 800,
+                        fontFamily: 'monospace'
+                      }}
+                    />
+                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#10b981' }}>% v/v</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setNewBrandForm(prev => ({ ...prev, alcoholPercentage: 42.8 }))}
+                      style={{
+                        fontSize: '0.7rem',
+                        padding: '0.25rem 0.5rem',
+                        borderRadius: '0.3rem',
+                        background: Number(newBrandForm.alcoholPercentage) === 42.8 ? 'rgba(16, 185, 129, 0.25)' : 'var(--bg-primary)',
+                        border: `1px solid ${Number(newBrandForm.alcoholPercentage) === 42.8 ? '#10b981' : 'var(--border-subtle)'}`,
+                        color: Number(newBrandForm.alcoholPercentage) === 42.8 ? '#10b981' : 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        fontWeight: 700
+                      }}
+                    >
+                      42.8% (Spirits / 25° U.P.)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewBrandForm(prev => ({ ...prev, alcoholPercentage: 7.5 }))}
+                      style={{
+                        fontSize: '0.7rem',
+                        padding: '0.25rem 0.5rem',
+                        borderRadius: '0.3rem',
+                        background: Number(newBrandForm.alcoholPercentage) === 7.5 ? 'rgba(16, 185, 129, 0.25)' : 'var(--bg-primary)',
+                        border: `1px solid ${Number(newBrandForm.alcoholPercentage) === 7.5 ? '#10b981' : 'var(--border-subtle)'}`,
+                        color: Number(newBrandForm.alcoholPercentage) === 7.5 ? '#10b981' : 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        fontWeight: 700
+                      }}
+                    >
+                      7.5% (Strong Beer)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewBrandForm(prev => ({ ...prev, alcoholPercentage: 5.0 }))}
+                      style={{
+                        fontSize: '0.7rem',
+                        padding: '0.25rem 0.5rem',
+                        borderRadius: '0.3rem',
+                        background: Number(newBrandForm.alcoholPercentage) === 5.0 ? 'rgba(16, 185, 129, 0.25)' : 'var(--bg-primary)',
+                        border: `1px solid ${Number(newBrandForm.alcoholPercentage) === 5.0 ? '#10b981' : 'var(--border-subtle)'}`,
+                        color: Number(newBrandForm.alcoholPercentage) === 5.0 ? '#10b981' : 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        fontWeight: 700
+                      }}
+                    >
+                      5.0% (Mild Beer)
+                    </button>
+                  </div>
                 </div>
               </div>
 

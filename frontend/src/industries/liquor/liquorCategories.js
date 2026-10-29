@@ -38,24 +38,64 @@ export const DEFAULT_LIQUOR_CATEGORIES = [
 ];
 
 export const DEFAULT_LIQUOR_BRANDS = [
-  { id: 'b-vdb', name: 'VD BLUE', shortName: 'VDB', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor' },
-  { id: 'b-tng', name: 'TANGO PUNCH', shortName: 'TP', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor' },
-  { id: 'b-frk', name: 'FIRKI', shortName: 'FRK', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor' },
-  { id: 'b-mng', name: 'MANGO', shortName: 'MNG', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor' },
-  { id: 'b-prg', name: 'PREMIUM GOLD', shortName: 'PRG', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor' },
-  { id: 'b-rgc', name: 'RANGIT CAPTAN', shortName: 'RGC', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor' },
-  { id: 'b-smr', name: 'SOMRAS SOUAF', shortName: 'SMR', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor' },
-  { id: 'b-vkj', name: 'VK JAMUN', shortName: 'VKJ', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor' },
-  { id: 'b-vkm', name: 'VK MANGO', shortName: 'VKM', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor' },
-  { id: 'b-vdk', name: 'VODKA NO1', shortName: 'VDK', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor' },
-  { id: 'b-kf', name: 'KINGFISHER', shortName: 'KF', category: 'Beer', subcategory: 'Mild Beer' },
-  { id: 'b-tbg', name: 'TUBORG', shortName: 'TBG', category: 'Beer', subcategory: 'Fermented Beer' },
-  { id: 'b-bud', name: 'BUDWEISER', shortName: 'BUD', category: 'Beer', subcategory: 'Mild Beer' },
-  { id: 'b-rc', name: 'ROYAL CHALLENGE', shortName: 'RC', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky' },
-  { id: 'b-bp', name: 'BLENDERS PRIDE', shortName: 'BP', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky' },
-  { id: 'b-mcd', name: "MCDOWELL'S NO.1", shortName: 'MCD', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky' },
-  { id: 'b-oc', name: "OFFICER'S CHOICE", shortName: 'OC', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky' },
-  { id: 'b-om', name: 'OLD MONK', shortName: 'OM', category: 'IMFL (Foreign Liquor)', subcategory: 'Rum' }
+  // Country Liquor (C.L.)
+  { id: 'b-vdb', name: 'VD BLUE', shortName: 'VDB', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-tng', name: 'TANGO PUNCH', shortName: 'TP', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-frk', name: 'FIRKI', shortName: 'FRK', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-mng', name: 'MANGO', shortName: 'MNG', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-prg', name: 'PREMIUM GOLD', shortName: 'PRG', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-rgc', name: 'RANGIT CAPTAN', shortName: 'RGC', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-smr', name: 'SOMRAS SOUAF', shortName: 'SMR', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-vkj', name: 'VK JAMUN', shortName: 'VKJ', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-vkm', name: 'VK MANGO', shortName: 'VKM', category: 'Country Liquor (C.L.)', subcategory: 'Spiced Country Liquor', alcoholPercentage: 42.8 },
+  { id: 'b-vdk', name: 'VODKA NO1', shortName: 'VDK', category: 'Country Liquor (C.L.)', subcategory: 'Plain Country Liquor', alcoholPercentage: 42.8 },
+
+  // Beer (Fermented & Mild)
+  { id: 'b-kf-str', name: 'KINGFISHER STRONG', shortName: 'KFS', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.5 },
+  { id: 'b-kf-pre', name: 'KINGFISHER PREMIUM', shortName: 'KFP', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-kf-ult', name: 'KINGFISHER ULTRA', shortName: 'KFU', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-tbg-str', name: 'TUBORG STRONG', shortName: 'TBGS', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.5 },
+  { id: 'b-tbg-cls', name: 'TUBORG CLASSIC', shortName: 'TBGC', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-bud-mag', name: 'BUDWEISER MAGNUM', shortName: 'BUDM', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.5 },
+  { id: 'b-bud-pre', name: 'BUDWEISER PREMIUM', shortName: 'BUDP', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-cb-ele', name: 'CARLSBERG ELEPHANT', shortName: 'CBE', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.2 },
+  { id: 'b-cb-sm', name: 'CARLSBERG SMOOTH', shortName: 'CBS', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-hay-5000', name: 'HAYWARDS 5000', shortName: 'H5K', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.5 },
+  { id: 'b-snj-10k', name: 'SNJ 10000 STRONG', shortName: 'SNJ', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.8 },
+  { id: 'b-bira-wht', name: 'BIRA 91 WHITE', shortName: 'BIRA', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 4.9 },
+  { id: 'b-bira-bm', name: 'BIRA 91 BOOM', shortName: 'BOOM', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.0 },
+  { id: 'b-hnk', name: 'HEINEKEN', shortName: 'HNK', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 5.0 },
+  { id: 'b-bro', name: 'BROCODE', shortName: 'BRO', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 15.0 },
+  { id: 'b-cor', name: 'CORONA EXTRA', shortName: 'COR', category: 'Beer', subcategory: 'Mild Beer', alcoholPercentage: 4.5 },
+  { id: 'b-gf', name: 'GODFATHER SUPER STRONG', shortName: 'GF', category: 'Beer', subcategory: 'Fermented Beer', alcoholPercentage: 7.8 },
+
+  // IMFL (Foreign Liquor)
+  { id: 'b-rs', name: 'ROYAL STAG', shortName: 'RS', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-ib', name: 'IMPERIAL BLUE', shortName: 'IB', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-rc', name: 'ROYAL CHALLENGE', shortName: 'RC', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-bp', name: 'BLENDERS PRIDE', shortName: 'BP', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-mcd', name: "MCDOWELL'S NO.1", shortName: 'MCD', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-oc', name: "OFFICER'S CHOICE", shortName: 'OC', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-8pm', name: '8 PM WHISKY', shortName: '8PM', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-sr-b7', name: 'STERLING RESERVE B7', shortName: 'SR7', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-ab', name: 'ANTIQUITY BLUE', shortName: 'AB', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-sig', name: 'SIGNATURE PREMIER', shortName: 'SIG', category: 'IMFL (Foreign Liquor)', subcategory: 'Whisky', alcoholPercentage: 42.8 },
+  { id: 'b-100p', name: '100 PIPERS SCOTCH', shortName: '100P', category: 'IMFL (Foreign Liquor)', subcategory: 'Scotch', alcoholPercentage: 42.8 },
+  { id: 'b-bd', name: 'BLACK DOG TRIPLE GOLD', shortName: 'BD', category: 'IMFL (Foreign Liquor)', subcategory: 'Scotch', alcoholPercentage: 42.8 },
+  { id: 'b-om', name: 'OLD MONK RUM', shortName: 'OM', category: 'IMFL (Foreign Liquor)', subcategory: 'Rum', alcoholPercentage: 42.8 },
+  { id: 'b-bac', name: 'BACARDI CARTA BLANCA', shortName: 'BAC', category: 'IMFL (Foreign Liquor)', subcategory: 'Rum', alcoholPercentage: 42.8 },
+  { id: 'b-mm', name: 'MAGIC MOMENTS VODKA', shortName: 'MM', category: 'IMFL (Foreign Liquor)', subcategory: 'Vodka', alcoholPercentage: 42.8 },
+  { id: 'b-smr-vod', name: 'SMIRNOFF TRIPLE DISTILLED', shortName: 'SMRN', category: 'IMFL (Foreign Liquor)', subcategory: 'Vodka', alcoholPercentage: 42.8 },
+  { id: 'b-bbg', name: 'BOMBAY SAPPHIRE GIN', shortName: 'BSG', category: 'IMFL (Foreign Liquor)', subcategory: 'Gin', alcoholPercentage: 47.0 },
+  { id: 'b-msh', name: 'MANSION HOUSE BRANDY', shortName: 'MHB', category: 'IMFL (Foreign Liquor)', subcategory: 'Brandy', alcoholPercentage: 42.8 },
+
+  // Wine & RTD
+  { id: 'b-sula-shz', name: 'SULA SHIRAZ CABERNET', shortName: 'SULA', category: 'Wine', subcategory: 'Table Wine', alcoholPercentage: 13.5 },
+  { id: 'b-sula-dvk', name: 'SULA DIA WHITE WINE', shortName: 'SDIA', category: 'Wine', subcategory: 'Table Wine', alcoholPercentage: 12.0 },
+  { id: 'b-frat-cls', name: 'FRATELLI CLASSIC CHENIN', shortName: 'FRAT', category: 'Wine', subcategory: 'Table Wine', alcoholPercentage: 12.5 },
+  { id: 'b-brz-crn', name: 'BREEZER CRANBERRY', shortName: 'BZCR', category: 'Ready to Drink (RTD)', subcategory: 'Breezer', alcoholPercentage: 4.8 },
+  { id: 'b-brz-blk', name: 'BREEZER BLACKBERRY', shortName: 'BZBL', category: 'Ready to Drink (RTD)', subcategory: 'Breezer', alcoholPercentage: 4.8 },
+  { id: 'b-brz-org', name: 'BREEZER ORANGE', shortName: 'BZOR', category: 'Ready to Drink (RTD)', subcategory: 'Breezer', alcoholPercentage: 4.8 }
 ];
 
 export const DEFAULT_BOTTLE_PACK_SIZES = [

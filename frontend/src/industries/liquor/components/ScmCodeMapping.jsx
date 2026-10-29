@@ -6,7 +6,7 @@ import {
   RotateCcw, Sparkles, Tag, ShieldCheck, Download, Printer,
   Database, Package, Box, Layers, CheckCircle2, AlertCircle,
   ArrowRightLeft, FileSpreadsheet, Copy, ExternalLink, Wand2,
-  SlidersHorizontal, ChevronDown, RefreshCw, Zap
+  SlidersHorizontal, ChevronDown, RefreshCw, Zap, Scan, QrCode
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { 
@@ -19,7 +19,46 @@ import {
   saveLiquorItemConfigs
 } from '../liquorCategories';
 
-// ── 1-Click Smart Matching Helper Function ──
+// Trade abbreviations dictionary for phonetic & shorthand matching
+const TRADE_ABBREVIATIONS = {
+  'TBG': 'TUBORG',
+  'KF': 'KINGFISHER',
+  'BUD': 'BUDWEISER',
+  'VDB': 'VD BLUE',
+  'RS': 'ROYAL STAG',
+  'IB': 'IMPERIAL BLUE',
+  '8PM': '8 PM',
+  'BP': 'BLENDERS PRIDE',
+  'MCD': 'MCDOWELL',
+  'OC': 'OFFICERS CHOICE',
+  'OM': 'OLD MONK',
+  'MM': 'MAGIC MOMENTS',
+  'SNJ': 'SNJ 10000',
+  'CRLS': 'CARLSBERG',
+  'HNK': 'HEINEKEN',
+  'BIRA': 'BIRA 91',
+  'STR': 'STERLING RESERVE'
+};
+
+function expandBrandTokens(tokens) {
+  const expanded = new Set();
+  tokens.forEach(tok => {
+    expanded.add(tok);
+    if (TRADE_ABBREVIATIONS[tok]) {
+      expanded.add(TRADE_ABBREVIATIONS[tok]);
+      TRADE_ABBREVIATIONS[tok].split(' ').forEach(w => expanded.add(w));
+    }
+    // Reverse abbreviation check
+    Object.entries(TRADE_ABBREVIATIONS).forEach(([abbr, full]) => {
+      if (full.includes(tok)) {
+        expanded.add(abbr);
+      }
+    });
+  });
+  return Array.from(expanded);
+}
+
+// ── 1-Click Smart Matching Helper Function with Phonetic / Abbr Matching ──
 function getSuggestedBusyItem(scmItem, busyItems, alreadyMappedCodes = new Set()) {
   if (!scmItem || !busyItems || busyItems.length === 0) return null;
 
@@ -29,11 +68,13 @@ function getSuggestedBusyItem(scmItem, busyItems, alreadyMappedCodes = new Set()
   ]);
   
   // Extract key brand tokens from SCM item brandName
-  const brandTokens = (scmItem.brandName || '')
+  const rawBrandTokens = (scmItem.brandName || '')
     .toUpperCase()
     .replace(/[^A-Z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(t => t.length > 1 && !noiseWords.has(t));
+
+  const brandTokens = expandBrandTokens(rawBrandTokens);
 
   // Extract size (e.g. 650, 500, 330, 250, 1000, 1500)
   const sizeNumMatch = (scmItem.size || '').match(/(\d+)\s*(ML|LTR|L)/i);
@@ -52,7 +93,7 @@ function getSuggestedBusyItem(scmItem, busyItems, alreadyMappedCodes = new Set()
     let score = 0;
     let maxPossible = 0;
 
-    // 1. Brand Tokens Match
+    // 1. Brand Tokens Match (expanded with abbreviations)
     if (brandTokens.length > 0) {
       maxPossible += brandTokens.length * 30;
       let matchedTokens = 0;
@@ -538,6 +579,10 @@ export default function ScmCodeMappingComponent() {
   const [filterStatus, setFilterStatus] = useState('ALL'); // 'ALL', 'MAPPED', 'UNMAPPED'
   const [filterSize, setFilterSize] = useState('ALL');
 
+  // Fast Barcode Scanner state
+  const [barcodeQuery, setBarcodeInput] = useState('');
+  const barcodeInputRef = useRef(null);
+
   // Modal states
   const [showAddModal, setShowAddModal] = useState(false);
   const [newScmForm, setNewScmForm] = useState({
@@ -706,6 +751,57 @@ export default function ScmCodeMappingComponent() {
     }
     return map;
   }, [scmList]);
+
+  // Unmapped Fast-Movers Alert: items with stock/sales in Busy ERP not linked to SCM
+  const unmappedFastMovers = useMemo(() => {
+    const mappedItemCodes = new Set(scmList.map(s => s.mappedItemCode).filter(Boolean));
+    return busyItems
+      .filter(b => !mappedItemCodes.has(b.itemCode) && ((b.openingStock && b.openingStock > 0) || (b.salesQty && b.salesQty > 0)))
+      .sort((a, b) => ((b.salesQty || b.openingStock || 0) - (a.salesQty || a.openingStock || 0)))
+      .slice(0, 5);
+  }, [busyItems, scmList]);
+
+  // USB / Bluetooth Barcode Scanner Handler
+  const handleBarcodeScan = (e) => {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      e.preventDefault();
+      const code = barcodeQuery.trim().toUpperCase();
+      if (!code) return;
+
+      const matchedBusyItem = busyItems.find(b => 
+        (b.barcode && b.barcode.toUpperCase() === code) ||
+        (b.itemCode && b.itemCode.toUpperCase() === code) ||
+        (b.name && b.name.toUpperCase().includes(code))
+      );
+
+      const matchedScm = scmList.find(s => 
+        (s.scmCode && s.scmCode.toUpperCase() === code) ||
+        (s.barcode && s.barcode.toUpperCase() === code)
+      );
+
+      if (matchedBusyItem && matchedScm) {
+        handleMapChange(matchedScm.scmCode, matchedBusyItem.itemCode);
+        toast.success(`⚡ Barcode Fast Linked: ${matchedScm.brandName} ➔ ${matchedBusyItem.name}`);
+        setBarcodeInput('');
+      } else if (matchedBusyItem) {
+        const bestScm = scmList.find(s => !s.mappedItemCode && s.brandName && matchedBusyItem.name.toUpperCase().includes(s.brandName.toUpperCase().split(' ')[0]));
+        if (bestScm) {
+          handleMapChange(bestScm.scmCode, matchedBusyItem.itemCode);
+          toast.success(`⚡ Auto-linked by Barcode: ${bestScm.brandName} ➔ ${matchedBusyItem.name}`);
+        } else {
+          setSearchTerm(matchedBusyItem.name);
+          toast.success(`Found item: ${matchedBusyItem.name}. Showing SCM options below.`);
+        }
+        setBarcodeInput('');
+      } else if (matchedScm) {
+        setSearchTerm(matchedScm.scmCode);
+        toast.success(`Found SCM code: ${matchedScm.scmCode}`);
+        setBarcodeInput('');
+      } else {
+        toast.error(`Barcode "${code}" not matched to any inventory item.`);
+      }
+    }
+  };
 
   // Pre-calculate fuzzy suggestions for all unmapped items
   const suggestionsMap = useMemo(() => {
@@ -1064,6 +1160,124 @@ export default function ScmCodeMappingComponent() {
           </div>
         </div>
       </div>
+
+      {/* ── USB / Bluetooth Barcode Scanner Fast Mapping Bar ── */}
+      <div style={{
+        background: 'var(--bg-secondary)',
+        border: '1.5px solid #3b82f6',
+        borderRadius: '0.85rem',
+        padding: '0.75rem 1.25rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.75rem',
+        boxShadow: '0 2px 8px rgba(59, 130, 246, 0.08)'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div style={{
+            width: 32,
+            height: 32,
+            borderRadius: '6px',
+            background: 'rgba(59, 130, 246, 0.12)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#3b82f6'
+          }}>
+            <Scan size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+              ⚡ USB / Bluetooth Barcode Scanner Fast-Link
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+              Scan bottle barcode (EAN-13 / UPC / Item Code) with handheld scanner to immediately map
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1', maxWidth: 420 }}>
+          <input
+            ref={barcodeInputRef}
+            type="text"
+            placeholder="Scan bottle barcode & press Enter..."
+            value={barcodeQuery}
+            onChange={(e) => setBarcodeInput(e.target.value)}
+            onKeyDown={handleBarcodeScan}
+            style={{
+              width: '100%',
+              padding: '0.45rem 0.75rem',
+              borderRadius: '6px',
+              border: '1.5px solid #3b82f6',
+              background: 'var(--bg-primary)',
+              color: 'var(--text-primary)',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              outline: 'none',
+              fontFamily: 'monospace'
+            }}
+          />
+          {barcodeQuery && (
+            <button
+              onClick={() => handleBarcodeScan({ key: 'Enter', preventDefault: () => {} })}
+              className="btn btn-primary btn-sm"
+              style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', fontWeight: 800 }}
+            >
+              Match
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Unmapped Fast-Mover Alert Banner ── */}
+      {unmappedFastMovers.length > 0 && (
+        <div style={{
+          background: 'rgba(245, 158, 11, 0.08)',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          borderRadius: '0.85rem',
+          padding: '0.75rem 1.15rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <Zap size={18} color="#f59e0b" />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#f59e0b' }}>
+                ⚡ Unmapped High-Velocity Items Detected ({unmappedFastMovers.length} fast movers)
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                These Busy ERP items have stock or sales but are not yet linked to an excise SCM code:
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            {unmappedFastMovers.map(item => (
+              <button
+                key={item.itemCode}
+                type="button"
+                onClick={() => setSearchTerm(item.name)}
+                style={{
+                  background: 'var(--bg-primary)',
+                  border: '1px solid #f59e0b',
+                  color: '#b45309',
+                  borderRadius: '999px',
+                  padding: '0.2rem 0.65rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+                title={`Click to search & map ${item.name}`}
+              >
+                {item.name} ({item.openingStock || 0} pcs) ➔
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── KPI Stat Cards ── */}
       <div style={{

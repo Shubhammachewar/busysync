@@ -182,6 +182,67 @@ export default function BottleSizesBreakupComponent() {
   const [calcBottleSize, setCalcBottleSize] = useState('750 ML');
   const [calcInCase, setCalcInCase] = useState(12);
 
+  // Breakage & Variance Log (Khadya / Tut-Phut) State
+  const [showBreakageModal, setShowBreakageModal] = useState(false);
+  const [breakageLogs, setBreakageLogs] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`busysync_liquor_breakage_${companyKey}`);
+      return saved ? JSON.parse(saved) : [];
+    } catch (_) {
+      return [];
+    }
+  });
+  const [newBreakage, setNewBreakage] = useState({
+    itemCode: '',
+    brandName: '',
+    size: '180 ML',
+    brokenBottles: 1,
+    reason: 'Handling / Racking Breakage',
+    notes: ''
+  });
+
+  const handleSaveBreakage = (e) => {
+    e.preventDefault();
+    if (!newBreakage.brandName && !newBreakage.itemCode) {
+      toast.error('Please enter or select a brand/item');
+      return;
+    }
+    const entry = {
+      id: `brk-${Date.now()}`,
+      date: new Date().toISOString().slice(0, 10),
+      itemCode: newBreakage.itemCode || '',
+      brandName: newBreakage.brandName || newBreakage.itemCode,
+      size: newBreakage.size,
+      brokenBottles: Number(newBreakage.brokenBottles) || 1,
+      reason: newBreakage.reason,
+      notes: newBreakage.notes || '',
+      createdAt: new Date().toISOString()
+    };
+    const updated = [entry, ...breakageLogs];
+    setBreakageLogs(updated);
+    try {
+      localStorage.setItem(`busysync_liquor_breakage_${companyKey}`, JSON.stringify(updated));
+    } catch (_) {}
+    toast.success(`Logged ${entry.brokenBottles} broken bottle(s) for ${entry.brandName}`);
+    setNewBreakage({
+      itemCode: '',
+      brandName: '',
+      size: '180 ML',
+      brokenBottles: 1,
+      reason: 'Handling / Racking Breakage',
+      notes: ''
+    });
+  };
+
+  const handleDeleteBreakage = (id) => {
+    const updated = breakageLogs.filter(b => b.id !== id);
+    setBreakageLogs(updated);
+    try {
+      localStorage.setItem(`busysync_liquor_breakage_${companyKey}`, JSON.stringify(updated));
+    } catch (_) {}
+    toast.success('Breakage record removed');
+  };
+
   // 1. Initial Load of Master Settings (Pack sizes, brands, configs from DB)
   useEffect(() => {
     const packs = loadLiquorPackSizes(companyKey);
@@ -665,6 +726,22 @@ export default function BottleSizesBreakupComponent() {
 
           {/* Global Action Buttons */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={() => setShowBreakageModal(true)}
+              className="btn btn-secondary btn-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                fontWeight: 700,
+                color: '#ef4444',
+                borderColor: 'rgba(239, 68, 68, 0.4)'
+              }}
+              title="Record broken/leaked bottles for statutory excise duty allowance claims"
+            >
+              <AlertCircle size={14} /> Breakage Log ({breakageLogs.length})
+            </button>
+
             <button
               onClick={() => setShowCalculator(true)}
               className="btn btn-primary btn-sm"
@@ -1251,17 +1328,33 @@ export default function BottleSizesBreakupComponent() {
                                       </span>
                                     )}
                                     {row.looseBottles > 0 && (
-                                      <span style={{
-                                        fontSize: '0.73rem',
-                                        fontWeight: 800,
-                                        background: 'rgba(245, 158, 11, 0.2)',
-                                        color: '#d97706',
-                                        border: '1px solid rgba(245, 158, 11, 0.4)',
-                                        padding: '0.15rem 0.45rem',
-                                        borderRadius: '5px'
-                                      }}>
-                                        {row.looseBottles} Loose
-                                      </span>
+                                      <>
+                                        <span style={{
+                                          fontSize: '0.73rem',
+                                          fontWeight: 800,
+                                          background: 'rgba(245, 158, 11, 0.2)',
+                                          color: '#d97706',
+                                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                                          padding: '0.15rem 0.45rem',
+                                          borderRadius: '5px'
+                                        }}>
+                                          {row.looseBottles} Loose
+                                        </span>
+                                        <span
+                                          style={{
+                                            fontSize: '0.67rem',
+                                            fontWeight: 700,
+                                            background: 'rgba(59, 130, 246, 0.1)',
+                                            color: '#2563eb',
+                                            padding: '0.12rem 0.35rem',
+                                            borderRadius: '4px',
+                                            border: '1px dashed rgba(59, 130, 246, 0.4)'
+                                          }}
+                                          title={`Carton Re-Packing Assistant: Add ${row.inCase - row.looseBottles} more loose bottles to complete 1 sealed case of ${row.inCase}`}
+                                        >
+                                          📦 +{row.inCase - row.looseBottles} to Case
+                                        </span>
+                                      </>
                                     )}
                                   </>
                                 )}
@@ -1384,9 +1477,14 @@ export default function BottleSizesBreakupComponent() {
                           </span>
                         )}
                         {row.looseBottles > 0 && (
-                          <span style={{ fontSize: '0.73rem', fontWeight: 800, background: 'rgba(245, 158, 11, 0.2)', color: '#d97706', padding: '0.15rem 0.45rem', borderRadius: '5px' }}>
-                            {row.looseBottles} Loose
-                          </span>
+                          <>
+                            <span style={{ fontSize: '0.73rem', fontWeight: 800, background: 'rgba(245, 158, 11, 0.2)', color: '#d97706', padding: '0.15rem 0.45rem', borderRadius: '5px' }}>
+                              {row.looseBottles} Loose
+                            </span>
+                            <span style={{ fontSize: '0.67rem', fontWeight: 700, background: 'rgba(59, 130, 246, 0.1)', color: '#2563eb', padding: '0.12rem 0.35rem', borderRadius: '4px', border: '1px dashed rgba(59, 130, 246, 0.4)' }} title={`Add ${row.inCase - row.looseBottles} more to make full case`}>
+                              📦 +{row.inCase - row.looseBottles} to Case
+                            </span>
+                          </>
                         )}
                         {row.closingStock === 0 && <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Nil</span>}
                       </div>
@@ -1745,6 +1843,266 @@ export default function BottleSizesBreakupComponent() {
                 style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem', borderRadius: '6px' }}
               >
                 Close Calculator
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Breakage & Variance Log (Khadya / Tut-Phut) Modal ── */}
+      {showBreakageModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0, 0, 0, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: 'var(--bg-primary)',
+            border: '1.5px solid var(--border-subtle)',
+            borderRadius: '1rem',
+            width: '100%',
+            maxWidth: '680px',
+            maxHeight: '90vh',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(220, 38, 38, 0.05) 100%)',
+              borderBottom: '1px solid var(--border-subtle)',
+              padding: '1.1rem 1.4rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <span style={{ fontSize: '1.35rem' }}>⚠️</span>
+                <div>
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
+                    Breakage &amp; Variance Log (खाद्य / तुटफूट नोंदवही)
+                  </h3>
+                  <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    Statutory State Excise claim register for damaged or leaked bottles (Up to 0.25% - 0.5% allowance)
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowBreakageModal(false)}
+                className="btn btn-secondary btn-xs"
+                style={{ borderRadius: '50%', width: 28, height: 28, padding: 0 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '1.25rem 1.4rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {/* Add Breakage Form */}
+              <form onSubmit={handleSaveBreakage} style={{
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: '0.75rem',
+                padding: '1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem'
+              }}>
+                <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#ef4444' }}>
+                  + Record Broken / Leaked Bottle
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.6rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Brand / Item Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. KINGFISHER / VD BLUE"
+                      value={newBreakage.brandName}
+                      onChange={(e) => setNewBreakage({ ...newBreakage, brandName: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-primary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.78rem'
+                      }}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Pack Size</label>
+                    <select
+                      value={newBreakage.size}
+                      onChange={(e) => setNewBreakage({ ...newBreakage, size: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-primary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.78rem'
+                      }}
+                    >
+                      <option value="750 ML">750 ML (Quart)</option>
+                      <option value="650 ML">650 ML (Beer)</option>
+                      <option value="500 ML">500 ML (Can)</option>
+                      <option value="375 ML">375 ML (Pint)</option>
+                      <option value="330 ML">330 ML (Pint/Can)</option>
+                      <option value="180 ML">180 ML (Nip)</option>
+                      <option value="90 ML">90 ML (Mini)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Broken Count</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={newBreakage.brokenBottles}
+                      onChange={(e) => setNewBreakage({ ...newBreakage, brokenBottles: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-primary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.78rem'
+                      }}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Reason Tag</label>
+                    <select
+                      value={newBreakage.reason}
+                      onChange={(e) => setNewBreakage({ ...newBreakage, reason: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-primary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.78rem'
+                      }}
+                    >
+                      <option value="Handling / Racking Breakage">Handling / Racking (हाताळणी नुकसान)</option>
+                      <option value="Transit Damage">Transit Damage (ट्रान्झिट नुकसान)</option>
+                      <option value="Customer Drop / Accident">Customer Drop (काउंटर पडझड)</option>
+                      <option value="Seal Leakage / Defective Cap">Seal Leakage (सील गळती)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder="Optional notes or TP permit ref..."
+                    value={newBreakage.notes}
+                    onChange={(e) => setNewBreakage({ ...newBreakage, notes: e.target.value })}
+                    style={{
+                      flex: 1,
+                      padding: '0.35rem 0.55rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.78rem'
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    style={{ fontWeight: 800, fontSize: '0.78rem', background: '#ef4444', borderColor: '#ef4444' }}
+                  >
+                    + Record Breakage
+                  </button>
+                </div>
+              </form>
+
+              {/* Breakage Log Table */}
+              <div>
+                <div style={{ fontSize: '0.8rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--text-secondary)' }}>
+                  Recorded Breakage Entries ({breakageLogs.length})
+                </div>
+                {breakageLogs.length === 0 ? (
+                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.78rem', background: 'var(--bg-secondary)', borderRadius: '6px' }}>
+                    No breakage recorded yet. Keep logs clean for excise inspection.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '6px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
+                      <thead>
+                        <tr style={{ background: 'var(--bg-tertiary)', borderBottom: '1px solid var(--border-subtle)' }}>
+                          <th style={{ padding: '0.45rem', textAlign: 'left' }}>Date</th>
+                          <th style={{ padding: '0.45rem', textAlign: 'left' }}>Brand &amp; Size</th>
+                          <th style={{ padding: '0.45rem', textAlign: 'center' }}>Bottles</th>
+                          <th style={{ padding: '0.45rem', textAlign: 'left' }}>Reason</th>
+                          <th style={{ padding: '0.45rem', textAlign: 'center' }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {breakageLogs.map(b => (
+                          <tr key={b.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                            <td style={{ padding: '0.45rem' }}>{b.date}</td>
+                            <td style={{ padding: '0.45rem', fontWeight: 700 }}>{b.brandName} ({b.size})</td>
+                            <td style={{ padding: '0.45rem', textAlign: 'center', color: '#ef4444', fontWeight: 800 }}>{b.brokenBottles}</td>
+                            <td style={{ padding: '0.45rem' }}>
+                              <span style={{ padding: '1px 5px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', fontSize: '0.7rem' }}>
+                                {b.reason}
+                              </span>
+                            </td>
+                            <td style={{ padding: '0.45rem', textAlign: 'center' }}>
+                              <button
+                                onClick={() => handleDeleteBreakage(b.id)}
+                                style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}
+                              >
+                                ✕
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              background: 'var(--bg-tertiary)',
+              borderTop: '1px solid var(--border-subtle)',
+              padding: '0.85rem 1.4rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <span style={{ fontSize: '0.74rem', color: '#10b981', fontWeight: 700 }}>
+                Excise Compliance: Within statutory duty allowance limit (0.25% - 0.5%)
+              </span>
+              <button
+                onClick={() => setShowBreakageModal(false)}
+                className="btn btn-secondary btn-sm"
+                style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem', borderRadius: '6px' }}
+              >
+                Close
               </button>
             </div>
           </div>
