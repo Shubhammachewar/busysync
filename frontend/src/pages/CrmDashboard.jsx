@@ -11,7 +11,7 @@ import {
   Receipt, ExternalLink, Sparkles, User, Globe,
   Grid, List, SlidersHorizontal, Search, Phone, AlertTriangle, Moon,
   History, AlertCircle, Filter, FileText, CheckCheck, Settings,
-  Lock, Unlock, CreditCard
+  Lock, Unlock, CreditCard, Tag, Store, Banknote, Package, LayoutGrid
 } from 'lucide-react';
 import WhatsAppLogoutLoggerCard from '../components/WhatsAppLogoutLoggerCard';
 import AdSenseStudio from './AdSenseStudio';
