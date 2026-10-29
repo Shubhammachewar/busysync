@@ -3411,6 +3411,33 @@ _Sent automatically via BusySync._`;
                                       <td style={{ padding: '0.45rem 0.75rem', textAlign: 'right', fontWeight: 700, color: (s.balance || 0) > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>
                                         ₹{Number(s.balance || 0).toLocaleString('en-IN')}
                                       </td>
+                                      <td style={{ padding: '0.35rem 0.5rem', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                                        <a
+                                          href={`https://wa.me/91${s.phone}?text=${encodeURIComponent(
+                                            `नमस्कार ${s.name?.split(',')[0]?.trim() || s.name || 'शेतकरी'} 🙏,\nआपले चालू खाते विवरण, खरेदी बिले व डिजिटल पासबुक पाहण्यासाठी खालील लिंक उघडा:\n👉 https://passbook.busysync.in/?c=${s.phone}${s.accountCode ? `&acc=${encodeURIComponent(s.accountCode)}` : ''}`
+                                          )}`}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="btn btn-sm"
+                                          style={{
+                                            padding: '0.22rem 0.55rem',
+                                            fontSize: '0.72rem',
+                                            fontWeight: 700,
+                                            background: '#25D366',
+                                            color: '#ffffff',
+                                            borderRadius: '6px',
+                                            border: 'none',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.25rem',
+                                            textDecoration: 'none',
+                                            boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                                          }}
+                                          title={`Send WhatsApp passbook link to ${s.name}`}
+                                        >
+                                          <span>📲 Send</span>
+                                        </a>
+                                      </td>
                                     </tr>
                                   );
                                 })}
@@ -3546,22 +3573,48 @@ _Sent automatically via BusySync._`;
                           </button>
                         </div>
 
-                        {/* Action Buttons (Send WhatsApp & Fullscreen) */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                        {/* Action Buttons (Send WhatsApp, Direct WA Web & Fullscreen) */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
                           <button
                             type="button"
                             onClick={handleSendPassbookTestWa}
                             disabled={passbookSendingWa}
                             className="btn btn-success"
                             style={{
-                              padding: '0.55rem 0.75rem',
+                              padding: '0.55rem 0.65rem',
                               fontWeight: 700,
-                              fontSize: '0.8rem'
+                              fontSize: '0.78rem'
                             }}
                           >
                             {passbookSendingWa ? <RefreshCw size={13} className="spinning" /> : <Send size={13} />}
-                            <span>Send via WhatsApp</span>
+                            <span>Send Bot WA</span>
                           </button>
+
+                          <a
+                            href={`https://wa.me/91${passbookTestResult.phone}?text=${encodeURIComponent(
+                              `नमस्कार ${passbookTestResult.customerName?.split(',')[0]?.trim() || 'शेतकरी'} 🙏,\nआपले चालू खाते विवरण, खरेदी बिले व डिजिटल पासबुक पाहण्यासाठी खालील लिंक उघडा:\n👉 https://passbook.busysync.in/?c=${passbookTestResult.phone}${passbookTestResult.accountCode ? `&acc=${encodeURIComponent(passbookTestResult.accountCode)}` : ''}`
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-sm"
+                            style={{
+                              padding: '0.55rem 0.65rem',
+                              fontWeight: 700,
+                              fontSize: '0.78rem',
+                              background: '#25D366',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: 'var(--radius-md)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.3rem',
+                              textDecoration: 'none'
+                            }}
+                            title="Direct WhatsApp Web 1-click dispatch"
+                          >
+                            <span>📲 Web WA</span>
+                          </a>
 
                           <a
                             href={passbookTestResult.passbookUrl}
@@ -3569,10 +3622,14 @@ _Sent automatically via BusySync._`;
                             rel="noreferrer"
                             className="btn btn-secondary"
                             style={{
-                              padding: '0.55rem 0.75rem',
+                              padding: '0.55rem 0.65rem',
                               fontWeight: 700,
-                              fontSize: '0.8rem',
-                              textDecoration: 'none'
+                              fontSize: '0.78rem',
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.3rem'
                             }}
                           >
                             <span>Fullscreen ↗</span>
