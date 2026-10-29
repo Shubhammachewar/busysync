@@ -11,7 +11,8 @@ import {
   WifiOff, Send, HelpCircle, Tag, Sprout, Home, Moon, Image as ImageIcon,
   Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award,
   ShoppingBag, Plus, Minus, Trash2, Truck, LayoutGrid, List, Eye, EyeOff, Settings,
-  Megaphone, Lock, Unlock, Camera, Package, RotateCcw, Info, Mic, MicOff, BarChart2, Star
+  Megaphone, Lock, Unlock, Camera, Package, RotateCcw, Info, Mic, MicOff, BarChart2, Star,
+  CloudSun, Bug, Landmark, CalendarDays, CheckSquare, Square
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
@@ -113,6 +114,33 @@ const CustomerPassbook = () => {
 
   // 6g. UTR Screenshot Upload State
   const [utrScreenshot, setUtrScreenshot] = useState(null);
+
+  // 6i. Crop Doctor & Pest Advisory State
+  const [showCropDoctorModal, setShowCropDoctorModal] = useState(false);
+  const [cropDoctorCrop, setCropDoctorCrop] = useState('कापूस');
+  const [cropDoctorProblem, setCropDoctorProblem] = useState('कीटक / अळी');
+  const [cropDoctorAge, setCropDoctorAge] = useState('३०-४५ दिवस');
+  const [cropDoctorRemark, setCropDoctorRemark] = useState('');
+  const [cropDoctorPhoto, setCropDoctorPhoto] = useState(null);
+
+  // 6j. Bank Crop Loan (KCC) Statement Slip State
+  const [showKccStatementModal, setShowKccStatementModal] = useState(false);
+
+  // 6k. Harvest Promise Date State
+  const [showHarvestPromiseModal, setShowHarvestPromiseModal] = useState(false);
+  const [harvestPromiseDate, setHarvestPromiseDate] = useState(() => {
+    try { return localStorage.getItem(`busy_promise_date_${queryPhone || queryAcc || 'default'}`) || ''; } catch { return ''; }
+  });
+  const [harvestEvent, setHarvestEvent] = useState(() => {
+    try { return localStorage.getItem(`busy_promise_event_${queryPhone || queryAcc || 'default'}`) || 'सोयाबीन काढणीनंतर'; } catch { return 'सोयाबीन काढणीनंतर'; }
+  });
+  const [harvestPromiseAmount, setHarvestPromiseAmount] = useState(() => {
+    try { return localStorage.getItem(`busy_promise_amt_${queryPhone || queryAcc || 'default'}`) || ''; } catch { return ''; }
+  });
+  const [harvestPromiseNote, setHarvestPromiseNote] = useState('');
+
+  // 6l. Live Mandi Bhav & Weather Widget State
+  const [showMandiWidget, setShowMandiWidget] = useState(false);
 
   // 6h. Voice Search State
   const [isListeningVoice, setIsListeningVoice] = useState(false);
@@ -483,6 +511,232 @@ const CustomerPassbook = () => {
     ].join('\n');
 
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  // Generate Certified Bank Crop Loan (KCC) Statement Slip PNG via Canvas
+  const downloadKccStatementSlipPng = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 560;
+      const ctx = canvas.getContext('2d');
+
+      // Card Background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 720, 560);
+
+      // Top Emerald Header
+      ctx.fillStyle = '#047857';
+      ctx.fillRect(0, 0, 720, 85);
+
+      // Shop Name & Details
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(data?.shop?.name || 'SHUBHAM KRUSHI KENDRA', 30, 38);
+
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillText(`अधिकृत कृषी निविष्ठा विक्रेता | GSTIN: ${data?.shop?.gstin || '27BETPM1437B1ZI'} | फोन: ${data?.shop?.phone || '8928313708'}`, 30, 62);
+
+      // Certificate Badge Ribbon
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(30, 105, 660, 42);
+      ctx.strokeStyle = '#a7f3d0';
+      ctx.strokeRect(30, 105, 660, 42);
+
+      ctx.fillStyle = '#065f46';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('🏛️ किसान क्रेडिट कार्ड (KCC) / बँक पीक कर्ज नूतनीकरण अधिकृत खरेदी विवरण पत्रक', 45, 131);
+
+      // Customer Info Bar
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(30, 160, 660, 40);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeRect(30, 160, 660, 40);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(`शेतकरी नाव: ${data?.customer?.name || '—'}`, 45, 185);
+      ctx.fillText(`मोबाईल: +91 ${data?.customer?.phone || activeToken || '—'}`, 360, 185);
+      ctx.fillText(`आर्थिक वर्ष: चालू वर्ष २०२४-२५`, 530, 185);
+
+      // Itemized Table Header
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(30, 215, 660, 32);
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('अ.क्र.', 45, 236);
+      ctx.fillText('साहित्य वर्ग (Category)', 110, 236);
+      ctx.fillText('प्रमाणित शेरा', 420, 236);
+      ctx.fillText('खरेदी रक्कम (₹)', 570, 236);
+
+      // Table Rows
+      const rows = [
+        { sr: '१', name: '🌾 रासायनिक व सेंद्रिय खते (Fertilizers)', status: 'नोंदणीकृत', amt: seasonBreakdown.fert },
+        { sr: '२', name: '🌱 शासकीय प्रमाणित बियाणे (Hybrid Seeds)', status: 'नोंदणीकृत', amt: seasonBreakdown.seed },
+        { sr: '३', name: '🧪 कीटकनाशके व बुरशीनाशके (Plant Protection)', status: 'नोंदणीकृत', amt: seasonBreakdown.pest },
+        { sr: '४', name: '📦 ठिबक/इतर कृषी निविष्ठा (Irrigation/Misc)', status: 'नोंदणीकृत', amt: seasonBreakdown.other }
+      ];
+
+      let curY = 270;
+      rows.forEach((r, i) => {
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fafafa';
+        ctx.fillRect(30, curY - 20, 660, 28);
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '13px sans-serif';
+        ctx.fillText(r.sr, 45, curY);
+        ctx.fillText(r.name, 110, curY);
+        ctx.fillStyle = '#059669';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(r.status, 420, curY);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(`₹${Number(r.amt || 0).toLocaleString('en-IN')}`, 570, curY);
+        curY += 28;
+      });
+
+      // Total Line
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(30, curY - 10, 660, 36);
+      ctx.strokeStyle = '#10b981';
+      ctx.strokeRect(30, curY - 10, 660, 36);
+
+      ctx.fillStyle = '#047857';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('एकूण अधिकृत कृषी खरेदी (Total Agri Purchases):', 45, curY + 14);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(`₹${Number(seasonBreakdown.total || 0).toLocaleString('en-IN')}`, 570, curY + 14);
+
+      // Financials Summary Bottom Line
+      const outBal = Number(data?.financials?.outstandingBalance || 0);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(`चालू खाते शिल्लक बाकी: ₹${outBal.toLocaleString('en-IN')}`, 45, curY + 60);
+      ctx.fillText(`तारीख: ${new Date().toLocaleDateString('en-IN')} | Busy ERP Certified Statement`, 45, curY + 80);
+
+      // Seal & Signature Stamp Box
+      ctx.strokeStyle = '#059669';
+      ctx.setLineDash([4, 2]);
+      ctx.strokeRect(480, curY + 45, 210, 80);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#047857';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✅ प्रमाणित कृषी सेवा केंद्र', 585, curY + 70);
+      ctx.fillStyle = '#475569';
+      ctx.font = '10px sans-serif';
+      ctx.fillText('अधिकृत स्वाक्षरी व शिक्का', 585, curY + 90);
+      ctx.fillText(data?.shop?.name || '', 585, curY + 110);
+      ctx.textAlign = 'left';
+
+      const link = document.createElement('a');
+      link.download = `KCC_Statement_${data?.customer?.name || 'Farmer'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      toast.success(lang === 'MR' ? 'बँक पीक कर्ज उतारा (PNG) डाऊनलोड झाला! 🏛️' : 'KCC Bank Statement downloaded! 🏛️');
+    } catch (e) {
+      console.error(e);
+      toast.error('Failed to generate KCC slip');
+    }
+  };
+
+  // 1-Click WhatsApp Share of KCC Statement
+  const shareKccStatementWhatsApp = () => {
+    const custName = data?.customer?.name || 'शेतकरी';
+    const sName = data?.shop?.name || 'कृषी सेवा केंद्र';
+    const outBal = Number(data?.financials?.outstandingBalance || 0).toLocaleString('en-IN');
+    const tot = Number(seasonBreakdown.total || 0).toLocaleString('en-IN');
+    const fAmt = Number(seasonBreakdown.fert || 0).toLocaleString('en-IN');
+    const sAmt = Number(seasonBreakdown.seed || 0).toLocaleString('en-IN');
+    const pAmt = Number(seasonBreakdown.pest || 0).toLocaleString('en-IN');
+    const oAmt = Number(seasonBreakdown.other || 0).toLocaleString('en-IN');
+
+    const msg = [
+      `🏛️ *बँक पीक कर्ज (KCC) खरेदी विवरण पत्रक*`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `👤 *शेतकरी:* ${custName}`,
+      `🏪 *विक्रेता:* ${sName}`,
+      `🗓️ *आर्थिक वर्ष:* २०२४-२०२५ (चालू वर्ष)`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `🌾 *खते खरेदी:* ₹${fAmt}`,
+      `🌱 *बियाणे खरेदी:* ₹${sAmt}`,
+      `🧪 *औषधे/बुरशीनाशके:* ₹${pAmt}`,
+      `📦 *इतर कृषी साहित्य:* ₹${oAmt}`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `💰 *एकूण वार्षिक खरेदी:* *₹${tot}*`,
+      `💳 *चालू बाकी शिल्लक:* ₹${outBal}`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `🔗 *डिजिटल पासबुक लिंक:* ${window.location.href}`,
+      `_हे विवरण Busy ERP द्वारे प्रमाणित करण्यात आले आहे._`
+    ].join('\n');
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  // Send Crop Doctor Advisory Request via WhatsApp
+  const sendCropDoctorRequest = () => {
+    const sPhone = data?.shop?.phone || '8928313708';
+    const custName = data?.customer?.name || 'शेतकरी बांधव';
+    const phone = data?.customer?.phone || activeToken || '';
+
+    const msg = [
+      `🌱 *पीक समस्या व कृषी सल्ला विनंती* 🙏`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `🌾 *पीक:* *${cropDoctorCrop}*`,
+      `⚠️ *समस्या:* *${cropDoctorProblem}*`,
+      `⏱️ *पिकाचे वय:* ${cropDoctorAge}`,
+      cropDoctorRemark ? `📝 *तपशील:* ${cropDoctorRemark}` : '',
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `👤 *शेतकरी नाव:* ${custName}`,
+      phone ? `📞 *मोबाईल:* +91 ${phone}` : '',
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `*(कृपया वरील माहिती व शेतातील फोटो पाहून योग्य औषध फवारणी सुचवावी)*`
+    ].filter(Boolean).join('\n');
+
+    window.open(`https://wa.me/91${sPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    setShowCropDoctorModal(false);
+    toast.success(lang === 'MR' ? 'कृषी केंद्राला सल्ला विनंती पाठवली आहे! व्हॉट्सॲपवर फोटो पाठवा.' : 'Crop doctor inquiry sent! Send photo on WhatsApp.');
+  };
+
+  // Save Harvest Promise Date & Optionally Notify Shopkeeper
+  const handleSaveHarvestPromise = (notifyShop = false) => {
+    if (!harvestPromiseDate) {
+      toast.error(lang === 'MR' ? 'कृपया तारीख निवडा' : 'Please select date');
+      return;
+    }
+    const tokenKey = queryPhone || queryAcc || 'default';
+    try {
+      localStorage.setItem(`busy_promise_date_${tokenKey}`, harvestPromiseDate);
+      localStorage.setItem(`busy_promise_event_${tokenKey}`, harvestEvent);
+      localStorage.setItem(`busy_promise_amt_${tokenKey}`, harvestPromiseAmount);
+      localStorage.setItem(`busy_promise_note_${tokenKey}`, harvestPromiseNote);
+    } catch {}
+
+    if (notifyShop) {
+      const sPhone = data?.shop?.phone || '8928313708';
+      const custName = data?.customer?.name || 'शेतकरी';
+      const phone = data?.customer?.phone || activeToken || '';
+      const amtStr = harvestPromiseAmount ? `₹${Number(harvestPromiseAmount).toLocaleString('en-IN')}` : 'पूर्ण बाकी';
+
+      const msg = [
+        `🤝 *हप्ता भरणा नियोजन वचनबद्धता (Payment Promise)*`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `👤 *शेतकरी:* ${custName}`,
+        phone ? `📞 *मोबाईल:* +91 ${phone}` : '',
+        `📅 *नियोजन:* *${harvestEvent}*`,
+        `🗓️ *भरणा तारीख:* *${harvestPromiseDate}*`,
+        `💰 *देय रक्कम:* *${amtStr}*`,
+        harvestPromiseNote ? `📝 *टीप:* ${harvestPromiseNote}` : '',
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `मी ठरलेल्या वेळेत बाकी रक्कमेचा भरणा करेन. सहकार्याबद्दल धन्यवाद! 🙏`
+      ].filter(Boolean).join('\n');
+
+      window.open(`https://wa.me/91${sPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    setShowHarvestPromiseModal(false);
+    toast.success(lang === 'MR' ? 'हप्ता तारीख यशस्वीरित्या जतन केली!' : 'Payment promise date saved successfully!');
   };
 
   // Smart Contextual Dosage Guide based on Category & Formulation

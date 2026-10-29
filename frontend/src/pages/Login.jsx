@@ -25,11 +25,14 @@ import {
   ChevronRight, 
   ArrowRight,
   X,
-  Clock
+  Clock,
+  Folder,
+  Settings
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta } from '../utils/softwareBadge';
+import DataPathModal from '../components/DataPathModal';
 import '../styles/Login.css';
 
 const formatFyLabel = (fy) => {
@@ -144,7 +147,7 @@ const CATEGORIES = [
 ];
 
 const Login = () => {
-  const { login, authenticate, completeLogin, companies, selectedCompany, changeCompany } = useAuth();
+  const { login, authenticate, completeLogin, companies, selectedCompany, changeCompany, refetchCompanies } = useAuth();
   const { theme, toggleTheme } = useTheme();
   
   const [step, setStep] = useState('CREDENTIALS'); // 'CREDENTIALS' | 'SELECT_COMPANY'
@@ -157,6 +160,26 @@ const Login = () => {
   const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [selectedUspModal, setSelectedUspModal] = useState(null);
+
+  // Configured Busy Data Path & Manager State
+  const [configuredDataPath, setConfiguredDataPath] = useState('');
+  const [showDataPathModal, setShowDataPathModal] = useState(false);
+
+  const fetchConfiguredDataPath = async () => {
+    try {
+      const res = await fetch('/api/dashboards/settings/preferences');
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.targetFolderPath) {
+          setConfiguredDataPath(d.targetFolderPath);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    fetchConfiguredDataPath();
+  }, []);
 
   // Demo WhatsApp OTP Verification State
   const [showDemoModal, setShowDemoModal] = useState(false);
@@ -180,9 +203,10 @@ const Login = () => {
 
   // Filter companies to prioritize those with data, or show all discovered companies
   const availableCompanies = useMemo(() => {
-    const listSource = (pendingAuth?.companies && pendingAuth.companies.length > 0)
-      ? pendingAuth.companies
-      : (companies || []);
+    const map = new Map();
+    (pendingAuth?.companies || []).forEach(c => { if (c) map.set(c.id || c.companyCode, c); });
+    (companies || []).forEach(c => { if (c) map.set(c.id || c.companyCode, { ...(map.get(c.id || c.companyCode) || {}), ...c }); });
+    const listSource = Array.from(map.values());
     if (!listSource || listSource.length === 0) return [];
     
     // Enrich with detailed FYs and voucher counts if available from context companies
@@ -237,7 +261,12 @@ const Login = () => {
         return;
       }
 
+      if (res.token) {
+        localStorage.setItem('busysync_token', res.token);
+      }
+
       setPendingAuth(res);
+      fetchConfiguredDataPath();
 
       const comps = res.companies || companies || [];
       const defaultComp = res.company || comps[0];
@@ -708,6 +737,77 @@ const Login = () => {
                   </div>
                 )}
 
+                {/* Configured Busy Data Path & Manager Strip */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0.6rem 0.85rem',
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))',
+                  borderRadius: '12px',
+                  marginBottom: '1rem',
+                  gap: '0.6rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
+                    <div style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '8px',
+                      background: 'rgba(16, 185, 129, 0.15)',
+                      color: '#10b981',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}>
+                      <Folder size={16} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700 }}>
+                        Configured Busy Data Path
+                      </span>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontFamily: 'monospace',
+                          fontSize: '0.78rem',
+                          color: '#f8fafc',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                        title={configuredDataPath || 'C:\\Busy Data'}
+                      >
+                        {configuredDataPath || 'C:\\Busy Data'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowDataPathModal(true)}
+                    style={{
+                      background: 'rgba(56, 189, 248, 0.12)',
+                      border: '1px solid rgba(56, 189, 248, 0.35)',
+                      color: '#38bdf8',
+                      fontWeight: 700,
+                      fontSize: '0.74rem',
+                      padding: '0.35rem 0.65rem',
+                      borderRadius: '8px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                    title="Configure Busy Data Directory, scan drives or change company path"
+                  >
+                    <Settings size={13} />
+                    <span>Configure Path</span>
+                  </button>
+                </div>
+
                 <form onSubmit={handleWorkspaceSubmit} className="ent-form-body">
                   {/* Target Company Selector Corporate Panel */}
                   <div className="ent-company-panel">
@@ -715,11 +815,33 @@ const Login = () => {
                       <label htmlFor="company-select" className="ent-field-label">
                         Target Company Workspace
                       </label>
-                      {availableCompanies.length > 0 && (
-                        <span className="ent-company-count-badge">
-                          {availableCompanies.length} Available
-                        </span>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        {availableCompanies.length > 0 && (
+                          <span className="ent-company-count-badge">
+                            {availableCompanies.length} Available
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowDataPathModal(true)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#38bdf8',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            padding: '0.1rem 0.25rem'
+                          }}
+                          title="Configure or Change Data Path"
+                        >
+                          <Settings size={12} />
+                          <span>Configure Path</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="ent-input-container">
@@ -776,6 +898,50 @@ const Login = () => {
                             </div>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {availableCompanies.length === 0 && (
+                      <div style={{
+                        marginTop: '0.6rem',
+                        padding: '0.75rem 0.9rem',
+                        borderRadius: '10px',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        color: '#f59e0b',
+                        fontSize: '0.78rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
+                          <AlertCircle size={15} />
+                          <span>No Busy companies found in configured path!</span>
+                        </div>
+                        <div style={{ color: '#cbd5e1', fontSize: '0.72rem' }}>
+                          Current path: <code>{configuredDataPath || 'C:\\Busy Data'}</code>. Click below to point BusySync to your actual Busy data folder (e.g. C:\BusyWin\Data, D:\BusyData).
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowDataPathModal(true)}
+                          style={{
+                            alignSelf: 'flex-start',
+                            padding: '0.4rem 0.75rem',
+                            fontSize: '0.75rem',
+                            fontWeight: 800,
+                            background: '#f59e0b',
+                            color: '#000000',
+                            borderRadius: '6px',
+                            border: 'none',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                          }}
+                        >
+                          <Folder size={14} />
+                          <span>Configure Path &amp; Auto-Discover</span>
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1152,6 +1318,20 @@ const Login = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* Software Data Directory & Company Manager Modal */}
+      {showDataPathModal && (
+        <DataPathModal
+          isOpen={showDataPathModal}
+          onClose={async () => {
+            setShowDataPathModal(false);
+            await fetchConfiguredDataPath();
+            if (refetchCompanies) {
+              await refetchCompanies();
+            }
+          }}
+        />
       )}
     </div>
   );
