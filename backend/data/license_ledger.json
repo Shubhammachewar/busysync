@@ -1,17 +1,17 @@
 [
   {
     "id": "LIC-MVEWUDRB-3W5C",
-    "client": "sUCHIKET",
+    "client": "Suchiket",
     "hwid": "UNIVERSAL",
-    "expires": "2026-11-19",
-    "issued": "2026-10-19",
+    "expires": "2027-04-29",
+    "issued": "2026-10-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJzVUNISUtFVCIsImh3aWQiOiJVTklWRVJTQUwiLCJpc3N1ZWQiOiIyMDI2LTEwLTE5IiwiZXhwaXJlcyI6IjIwMjYtMTEtMTkiLCJkaXNhYmxlZCI6W10sImxvY2tNb2RlIjoic3RlYWx0aCIsInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.VtqFbO8QIwX6IG7gn5rh0va4EJVKZ_yyXRKx445a5J-e_CCAyIOFTC1T2HSgBEx0RlrZhyM0rlSFM_duOwojAg",
-    "createdAt": "2026-10-19T07:05:54.215Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJTdWNoaWtldCIsImh3aWQiOiJVTklWRVJTQUwiLCJpc3N1ZWQiOiIyMDI2LTEwLTI5IiwiZXhwaXJlcyI6IjIwMjctMDQtMjkiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.hybmCmNWAeqJdOg202aJ-M57sBA8-okRKQ7-G28e1Zam5M-BhNyIDoJy8f_LkylSs_1xiXhHrWHWmpETEyS4Bg",
+    "createdAt": "2026-10-29T05:32:53.166Z"
   },
   {
     "id": "LIC-MV4O2TMX-2N0A",

@@ -737,77 +737,6 @@ const Login = () => {
                   </div>
                 )}
 
-                {/* Configured Busy Data Path & Manager Strip */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.6rem 0.85rem',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))',
-                  borderRadius: '12px',
-                  marginBottom: '1rem',
-                  gap: '0.6rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
-                    <div style={{
-                      width: '30px',
-                      height: '30px',
-                      borderRadius: '8px',
-                      background: 'rgba(16, 185, 129, 0.15)',
-                      color: '#10b981',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0
-                    }}>
-                      <Folder size={16} />
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700 }}>
-                        Configured Busy Data Path
-                      </span>
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          fontFamily: 'monospace',
-                          fontSize: '0.78rem',
-                          color: '#f8fafc',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }}
-                        title={configuredDataPath || 'C:\\Busy Data'}
-                      >
-                        {configuredDataPath || 'C:\\Busy Data'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowDataPathModal(true)}
-                    style={{
-                      background: 'rgba(56, 189, 248, 0.12)',
-                      border: '1px solid rgba(56, 189, 248, 0.35)',
-                      color: '#38bdf8',
-                      fontWeight: 700,
-                      fontSize: '0.74rem',
-                      padding: '0.35rem 0.65rem',
-                      borderRadius: '8px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                    title="Configure Busy Data Directory, scan drives or change company path"
-                  >
-                    <Settings size={13} />
-                    <span>Configure Path</span>
-                  </button>
-                </div>
-
                 <form onSubmit={handleWorkspaceSubmit} className="ent-form-body">
                   {/* Target Company Selector Corporate Panel */}
                   <div className="ent-company-panel">
@@ -815,33 +744,11 @@ const Login = () => {
                       <label htmlFor="company-select" className="ent-field-label">
                         Target Company Workspace
                       </label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        {availableCompanies.length > 0 && (
-                          <span className="ent-company-count-badge">
-                            {availableCompanies.length} Available
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setShowDataPathModal(true)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#38bdf8',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.2rem',
-                            padding: '0.1rem 0.25rem'
-                          }}
-                          title="Configure or Change Data Path"
-                        >
-                          <Settings size={12} />
-                          <span>Configure Path</span>
-                        </button>
-                      </div>
+                      {availableCompanies.length > 0 && (
+                        <span className="ent-company-count-badge">
+                          {availableCompanies.length} Available
+                        </span>
+                      )}
                     </div>
 
                     <div className="ent-input-container">
@@ -901,45 +808,46 @@ const Login = () => {
                       </div>
                     )}
 
+                    {/* Configured Busy Data Path Strip (Native Enterprise Style) */}
+                    <div className="ent-path-strip">
+                      <div className="ent-path-info">
+                        <div className="ent-path-icon-box">
+                          <Folder size={14} />
+                        </div>
+                        <div className="ent-path-text-block">
+                          <span className="ent-path-caption">Busy Data Path</span>
+                          <span className="ent-path-value" title={configuredDataPath || 'C:\\Busy Data'}>
+                            {configuredDataPath || 'C:\\Busy Data'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="ent-path-btn"
+                        onClick={() => setShowDataPathModal(true)}
+                        title="Configure Busy Data Directory, scan drives or change company path"
+                      >
+                        <Settings size={12} />
+                        <span>Configure Path</span>
+                      </button>
+                    </div>
+
                     {availableCompanies.length === 0 && (
-                      <div style={{
-                        marginTop: '0.6rem',
-                        padding: '0.75rem 0.9rem',
-                        borderRadius: '10px',
-                        background: 'rgba(245, 158, 11, 0.12)',
-                        border: '1px solid rgba(245, 158, 11, 0.35)',
-                        color: '#f59e0b',
-                        fontSize: '0.78rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.45rem'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
+                      <div className="ent-path-empty-alert" role="alert">
+                        <div className="ent-path-empty-alert-title">
                           <AlertCircle size={15} />
                           <span>No Busy companies found in configured path!</span>
                         </div>
-                        <div style={{ color: '#cbd5e1', fontSize: '0.72rem' }}>
+                        <div className="ent-path-empty-alert-desc">
                           Current path: <code>{configuredDataPath || 'C:\\Busy Data'}</code>. Click below to point BusySync to your actual Busy data folder (e.g. C:\BusyWin\Data, D:\BusyData).
                         </div>
                         <button
                           type="button"
+                          className="ent-path-empty-alert-btn"
                           onClick={() => setShowDataPathModal(true)}
-                          style={{
-                            alignSelf: 'flex-start',
-                            padding: '0.4rem 0.75rem',
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            background: '#f59e0b',
-                            color: '#000000',
-                            borderRadius: '6px',
-                            border: 'none',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem'
-                          }}
                         >
-                          <Folder size={14} />
+                          <Folder size={13} />
                           <span>Configure Path &amp; Auto-Discover</span>
                         </button>
                       </div>

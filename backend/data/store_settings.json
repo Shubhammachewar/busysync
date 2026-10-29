@@ -27,15 +27,16 @@
     "autoCreateBusySalesOrder": false,
     "autoAlertStoreOwnerWhatsApp": true,
     "passbookDisplay": {
-      "showItemCode": true,
-      "stockDisplay": "EXACT",
-      "priceDisplay": "FULL",
+      "showItemCode": false,
+      "stockDisplay": "HIDDEN",
+      "priceDisplay": "ON_REQUEST",
       "showPackingSize": true,
-      "layout": "GRID"
+      "layout": "GRID",
+      "showGuidesTab": false
     },
     "companyCode": "COMP0001",
     "companyId": "da5c86ab-304c-4c60-8522-a8975ac32ec5",
     "companyGstin": "27BETPM1437B1ZI",
-    "updatedAt": "2026-10-28T13:57:14.351Z"
+    "updatedAt": "2026-10-29T03:30:19.775Z"
   }
 }
