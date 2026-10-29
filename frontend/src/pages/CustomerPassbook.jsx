@@ -1641,9 +1641,9 @@ const CustomerPassbook = () => {
                   cursor: 'pointer'
                 }}
               >
-                {multiAccounts.map(acc => (
+                {multiAccounts.map((acc, idx) => (
                   <option key={acc.code} value={acc.code}>
-                    {acc.name || acc.code}
+                    {acc.name || (lang === 'MR' ? `खाते ${idx + 1}` : (lang === 'HI' ? `खाता ${idx + 1}` : `Account ${idx + 1}`))}
                   </option>
                 ))}
               </select>
@@ -1830,18 +1830,6 @@ const CustomerPassbook = () => {
                   {data.customer?.name}
                 </h2>
               </div>
-              {data.customer?.accountCode && (
-                <span style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: theme.primaryLight,
-                  color: theme.primary,
-                  padding: '0.25rem 0.6rem',
-                  borderRadius: '8px'
-                }}>
-                  {data.customer.accountCode}
-                </span>
-              )}
             </div>
 
             {/* Financial Hero Balance Card (Minimal Modern) */}
@@ -3840,11 +3828,6 @@ const CustomerPassbook = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
                   <span style={{ color: theme.textMuted }}>{lang === 'MR' ? 'नाव' : 'Name'}</span>
                   <span style={{ fontWeight: 700 }}>{data.customer?.name}</span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
-                  <span style={{ color: theme.textMuted }}>{lang === 'MR' ? 'खाते क्रमांक' : 'Account Code'}</span>
-                  <span style={{ fontWeight: 700 }}>{data.customer?.accountCode || '-'}</span>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.5rem', borderBottom: `1px solid ${theme.cardBorder}` }}>
