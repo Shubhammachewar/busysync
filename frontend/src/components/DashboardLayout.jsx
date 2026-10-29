@@ -1684,70 +1684,72 @@ const DashboardLayout = () => {
               </span>
             </div>
 
-            {/* Middle: Industry Switcher Chips */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(0,0,0,0.3)', padding: '0.15rem 0.3rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, padding: '0 0.25rem' }}>Industry:</span>
-              <button
-                type="button"
-                onClick={() => handleSwitchDemoIndustry('AGRI')}
-                style={{
-                  background: (industryCode === 'AGRI') ? 'rgba(16, 185, 129, 0.3)' : 'transparent',
-                  border: (industryCode === 'AGRI') ? '1px solid #10b981' : '1px solid transparent',
-                  color: (industryCode === 'AGRI') ? '#6ee7b7' : '#94a3b8',
-                  padding: '0.18rem 0.5rem',
-                  borderRadius: '5px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: (industryCode === 'AGRI') ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.2rem'
-                }}
-                title="Switch to Agriculture, Seeds & Fertilizers template"
-              >
-                🌾 Agri
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchDemoIndustry('LIQUOR')}
-                style={{
-                  background: (industryCode === 'LIQUOR') ? 'rgba(236, 72, 153, 0.3)' : 'transparent',
-                  border: (industryCode === 'LIQUOR') ? '1px solid #ec4899' : '1px solid transparent',
-                  color: (industryCode === 'LIQUOR') ? '#f472b6' : '#94a3b8',
-                  padding: '0.18rem 0.5rem',
-                  borderRadius: '5px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: (industryCode === 'LIQUOR') ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.2rem'
-                }}
-                title="Switch to Wine, Spirits & Liquor Shop template"
-              >
-                🍷 Liquor
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchDemoIndustry('GENERAL')}
-                style={{
-                  background: (industryCode === 'GENERAL') ? 'rgba(59, 130, 246, 0.3)' : 'transparent',
-                  border: (industryCode === 'GENERAL') ? '1px solid #3b82f6' : '1px solid transparent',
-                  color: (industryCode === 'GENERAL') ? '#93c5fd' : '#94a3b8',
-                  padding: '0.18rem 0.5rem',
-                  borderRadius: '5px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: (industryCode === 'GENERAL') ? 700 : 500,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.2rem'
-                }}
-                title="Switch to FMCG, Supermarket & General Retail template"
-              >
-                🛒 FMCG / Retail
-              </button>
-            </div>
+            {/* Middle: Industry Switcher Chips (Hidden when in Liquor Suite or Liquor Company) */}
+            {selectedCompany?.industryType !== 'LIQUOR' && industryCode !== 'LIQUOR' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(0,0,0,0.3)', padding: '0.15rem 0.3rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, padding: '0 0.25rem' }}>Industry:</span>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDemoIndustry('AGRI')}
+                  style={{
+                    background: (industryCode === 'AGRI') ? 'rgba(16, 185, 129, 0.3)' : 'transparent',
+                    border: (industryCode === 'AGRI') ? '1px solid #10b981' : '1px solid transparent',
+                    color: (industryCode === 'AGRI') ? '#6ee7b7' : '#94a3b8',
+                    padding: '0.18rem 0.5rem',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '0.72rem',
+                    fontWeight: (industryCode === 'AGRI') ? 700 : 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.2rem'
+                  }}
+                  title="Switch to Agriculture, Seeds & Fertilizers template"
+                >
+                  🌾 Agri
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDemoIndustry('LIQUOR')}
+                  style={{
+                    background: (industryCode === 'LIQUOR') ? 'rgba(236, 72, 153, 0.3)' : 'transparent',
+                    border: (industryCode === 'LIQUOR') ? '1px solid #ec4899' : '1px solid transparent',
+                    color: (industryCode === 'LIQUOR') ? '#f472b6' : '#94a3b8',
+                    padding: '0.18rem 0.5rem',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '0.72rem',
+                    fontWeight: (industryCode === 'LIQUOR') ? 700 : 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.2rem'
+                  }}
+                  title="Switch to Wine, Spirits & Liquor Shop template"
+                >
+                  🍷 Liquor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDemoIndustry('GENERAL')}
+                  style={{
+                    background: (industryCode === 'GENERAL') ? 'rgba(59, 130, 246, 0.3)' : 'transparent',
+                    border: (industryCode === 'GENERAL') ? '1px solid #3b82f6' : '1px solid transparent',
+                    color: (industryCode === 'GENERAL') ? '#93c5fd' : '#94a3b8',
+                    padding: '0.18rem 0.5rem',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '0.72rem',
+                    fontWeight: (industryCode === 'GENERAL') ? 700 : 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.2rem'
+                  }}
+                  title="Switch to FMCG, Supermarket & General Retail template"
+                >
+                  🛒 FMCG / Retail
+                </button>
+              </div>
+            )}
 
             {/* Right: Actions (Numbers Toggle, Simulate BDS, Passbook, ROI, Simulator, Tour, License, Exit) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>

@@ -598,64 +598,92 @@ const FirstTimeSetupWizard = ({ isOpen, onClose }) => {
               )}
 
               {/* 1. SELECT INDUSTRY VERTICAL */}
-              <div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                  <Layers size={15} color="var(--accent-primary)" />
-                  <span>Select Your Business Industry Vertical</span>
-                </label>
+              {selectedCompany?.industryType === 'LIQUOR' || selectedIndustry === 'LIQUOR' ? (
                 <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: '0.65rem'
+                  padding: '0.9rem 1.15rem',
+                  borderRadius: '0.75rem',
+                  background: 'rgba(59, 130, 246, 0.08)',
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem'
                 }}>
-                  {INDUSTRY_OPTIONS.map(ind => {
-                    const isSelected = selectedIndustry === ind.code;
-                    return (
-                      <div
-                        key={ind.code}
-                        onClick={() => handleSelectIndustry(ind.code)}
-                        style={{
-                          padding: '0.85rem',
-                          borderRadius: '0.75rem',
-                          background: isSelected ? ind.bg : 'var(--bg-primary)',
-                          border: isSelected ? `2px solid ${ind.color}` : '1px solid var(--border-subtle)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.35rem',
-                          transition: 'all 0.18s ease',
-                          boxShadow: isSelected ? `0 4px 14px ${ind.border}` : 'none',
-                          position: 'relative'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <span style={{ fontSize: '1.4rem' }}>{ind.icon}</span>
-                          {isSelected && (
-                            <div style={{
-                              width: '18px',
-                              height: '18px',
-                              borderRadius: '50%',
-                              background: ind.color,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: '#fff'
-                            }}>
-                              <Check size={11} strokeWidth={3} />
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: isSelected ? ind.color : 'var(--text-primary)' }}>
-                          {ind.label}
-                        </div>
-                        <div style={{ fontSize: '0.71rem', color: 'var(--text-tertiary)', lineHeight: 1.35 }}>
-                          {ind.tagline}
-                        </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span style={{ fontSize: '1.6rem' }}>🍾</span>
+                    <div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        Liquor Suite Vertical Configured
                       </div>
-                    );
-                  })}
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        State Excise (FL-2/CL-3), Bottle Sizes (750/375/180ml), SCM Offtake &amp; Brand Master
+                      </div>
+                    </div>
+                  </div>
+                  <span className="badge badge-primary" style={{ fontSize: '0.72rem', fontWeight: 800 }}>
+                    Active Suite
+                  </span>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
+                    <Layers size={15} color="var(--accent-primary)" />
+                    <span>Select Your Business Industry Vertical</span>
+                  </label>
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                    gap: '0.65rem'
+                  }}>
+                    {INDUSTRY_OPTIONS.map(ind => {
+                      const isSelected = selectedIndustry === ind.code;
+                      return (
+                        <div
+                          key={ind.code}
+                          onClick={() => handleSelectIndustry(ind.code)}
+                          style={{
+                            padding: '0.85rem',
+                            borderRadius: '0.75rem',
+                            background: isSelected ? ind.bg : 'var(--bg-primary)',
+                            border: isSelected ? `2px solid ${ind.color}` : '1px solid var(--border-subtle)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                            transition: 'all 0.18s ease',
+                            boxShadow: isSelected ? `0 4px 14px ${ind.border}` : 'none',
+                            position: 'relative'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span style={{ fontSize: '1.4rem' }}>{ind.icon}</span>
+                            {isSelected && (
+                              <div style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '50%',
+                                background: ind.color,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#fff'
+                              }}>
+                                <Check size={11} strokeWidth={3} />
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: isSelected ? ind.color : 'var(--text-primary)' }}>
+                            {ind.label}
+                          </div>
+                          <div style={{ fontSize: '0.71rem', color: 'var(--text-tertiary)', lineHeight: 1.35 }}>
+                            {ind.tagline}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* 2. BUSINESS DETAILS */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>

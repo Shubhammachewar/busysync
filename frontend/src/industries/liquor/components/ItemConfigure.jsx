@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
-import { 
-  Settings2, Search, Plus, Trash2, Save, Download, 
-  Upload, Wand2, CheckCircle2, AlertCircle, Edit3, 
+import {
+  Settings2, Search, Plus, Trash2, Save, Download,
+  Upload, Wand2, CheckCircle2, AlertCircle, Edit3,
   RotateCcw, Sparkles, Filter, Layers, Check, X, Tag,
   SlidersHorizontal, ChevronRight, Hash, BookmarkCheck, Database
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { 
-  loadLiquorCategories, 
-  saveLiquorCategories, 
+import {
+  loadLiquorCategories,
+  saveLiquorCategories,
   DEFAULT_LIQUOR_CATEGORIES,
   loadLiquorBrands,
   saveLiquorBrands,
@@ -1251,11 +1251,11 @@ export default function ItemConfigureComponent() {
                             padding: '0.15rem 0.55rem',
                             borderRadius: '4px',
                             background: isBeer ? 'rgba(245, 158, 11, 0.12)' :
-                                        row.category.startsWith('Country') ? 'rgba(59, 130, 246, 0.12)' :
-                                        'rgba(139, 92, 246, 0.12)',
+                              row.category.startsWith('Country') ? 'rgba(59, 130, 246, 0.12)' :
+                                'rgba(139, 92, 246, 0.12)',
                             color: isBeer ? '#f59e0b' :
-                                   row.category.startsWith('Country') ? '#3b82f6' :
-                                   '#8b5cf6',
+                              row.category.startsWith('Country') ? '#3b82f6' :
+                                '#8b5cf6',
                             border: '1px solid var(--border-subtle)'
                           }}>
                             {row.category}
@@ -1277,11 +1277,11 @@ export default function ItemConfigureComponent() {
                             padding: '0.15rem 0.55rem',
                             borderRadius: '4px',
                             background: isFermented ? 'rgba(239, 68, 68, 0.12)' :
-                                        isMild ? 'rgba(16, 185, 129, 0.12)' :
-                                        'var(--bg-primary)',
+                              isMild ? 'rgba(16, 185, 129, 0.12)' :
+                                'var(--bg-primary)',
                             color: isFermented ? '#ef4444' :
-                                   isMild ? '#10b981' :
-                                   'var(--text-primary)',
+                              isMild ? '#10b981' :
+                                'var(--text-primary)',
                             border: '1px solid var(--border-subtle)'
                           }}>
                             {isFermented && '🍺 '}
@@ -1489,7 +1489,7 @@ export default function ItemConfigureComponent() {
 
                       // Look up SCM Code for this brand & size
                       const sizeNum = (editingItem.bottleSize || '').replace(/\D/g, '');
-                      const foundScm = scmCodes.find(s => 
+                      const foundScm = scmCodes.find(s =>
                         (s.mappedItemCode === editingItem.key) ||
                         ((s.brandName || '').toUpperCase().includes(matched.name.toUpperCase()) && ((s.size || '').includes(editingItem.bottleSize) || (s.size || '').includes(sizeNum)))
                       );
@@ -1606,7 +1606,7 @@ export default function ItemConfigureComponent() {
                       const selectedSize = e.target.value;
                       const matchedPreset = packSizes.find(p => p.size === selectedSize);
                       const sizeNum = selectedSize.replace(/\D/g, '');
-                      const foundScm = scmCodes.find(s => 
+                      const foundScm = scmCodes.find(s =>
                         (editingItem.brandName && (s.brandName || '').toUpperCase().includes(editingItem.brandName.toUpperCase()) && ((s.size || '').includes(selectedSize) || (s.size || '').includes(sizeNum)))
                       );
                       setEditingItem({
@@ -1847,7 +1847,7 @@ export default function ItemConfigureComponent() {
                         : (validSubs[0] || newItemForm.subcategory);
 
                       const sizeNum = (newItemForm.bottleSize || '').replace(/\D/g, '');
-                      const foundScm = scmCodes.find(s => 
+                      const foundScm = scmCodes.find(s =>
                         (s.brandName || '').toUpperCase().includes(matched.name.toUpperCase()) && ((s.size || '').includes(newItemForm.bottleSize) || (s.size || '').includes(sizeNum))
                       );
 

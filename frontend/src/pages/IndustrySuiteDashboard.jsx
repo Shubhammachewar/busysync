@@ -29,21 +29,8 @@ const ExcisePurchaseImportComponent = React.lazy(() => import('../industries/liq
 export default function IndustrySuiteDashboard() {
   const { moduleSlug, tabId } = useParams();
   const navigate = useNavigate();
-  const { industryCode, profile, allProfiles, modules, changeActiveIndustry, isAgri, isLiquor, isJewellery, isHardware, isPharma, isGeneral } = useIndustry();
+  const { industryCode, profile, allProfiles, modules, isAgri, isLiquor, isJewellery, isHardware, isPharma, isGeneral } = useIndustry();
   const { selectedCompany } = useAuth();
-
-  const handleIndustryChange = async (newCode) => {
-    if (newCode === industryCode) return;
-    await changeActiveIndustry(newCode, selectedCompany?.id);
-    const defaultTab = 
-      newCode === 'LIQUOR' ? 'pricelist-master' :
-      newCode === 'AGRI' ? 'crop-scheduler' :
-      newCode === 'JEWELLERY' ? 'gold-rate' :
-      newCode === 'HARDWARE' ? 'multi-unit' :
-      newCode === 'PHARMA' ? 'batch-expiry-tracker' :
-      'barcode-pos';
-    navigate(`/industry-suite/${defaultTab}`);
-  };
 
   // Modular industry catalog from active vertical
   const currentIndustryModules = useMemo(() => {
@@ -132,44 +119,6 @@ export default function IndustrySuiteDashboard() {
         </div>
 
         <div className="page-header-right" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          {/* Industry Type Selector Dropdown */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-md, 8px)',
-            padding: '0.2rem 0.5rem'
-          }}>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              Industry:
-            </span>
-            <select
-              value={industryCode}
-              onChange={(e) => handleIndustryChange(e.target.value)}
-              style={{
-                background: 'var(--bg-primary)',
-                color: 'var(--text-primary)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: '6px',
-                padding: '0.25rem 0.6rem',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                outline: 'none'
-              }}
-              title="Change active industry module"
-            >
-              <option value="LIQUOR">🍾 Liquor & Bar</option>
-              <option value="AGRI">🌾 Agriculture & Seeds</option>
-              <option value="JEWELLERY">💍 Jewellery & Bullion</option>
-              <option value="HARDWARE">🔩 Hardware & Sanitary</option>
-              <option value="PHARMA">💊 Pharma & Healthcare</option>
-              <option value="GENERAL">🏪 General Retail</option>
-            </select>
-          </div>
-
           {selectedCompany?.name && (
             <span style={{
               fontSize: '0.78rem',
