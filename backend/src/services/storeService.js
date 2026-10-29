@@ -112,7 +112,15 @@ class StoreService {
         stockDisplay: 'EXACT',
         priceDisplay: 'FULL',
         showPackingSize: true,
-        layout: 'GRID'
+        layout: 'GRID',
+        announcementText: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.',
+        announcementActive: false,
+        showStoreTab: true,
+        showGuidesTab: true,
+        showBillsProductsTab: true,
+        requireSecurityPin: false,
+        pinType: 'LAST_4_MOBILE',
+        customPin: '1234'
       }
     };
 
@@ -307,12 +315,21 @@ class StoreService {
         deliveryFee: settings.deliveryFee,
         freeDeliveryAbove: settings.freeDeliveryAbove,
         deliveryAreas: settings.deliveryAreas,
-        passbookDisplay: settings.passbookDisplay || {
+        passbookDisplay: {
           showItemCode: true,
           stockDisplay: 'EXACT',
           priceDisplay: 'FULL',
           showPackingSize: true,
-          layout: 'GRID'
+          layout: 'GRID',
+          announcementText: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.',
+          announcementActive: false,
+          showStoreTab: true,
+          showGuidesTab: true,
+          showBillsProductsTab: true,
+          requireSecurityPin: false,
+          pinType: 'LAST_4_MOBILE',
+          customPin: '1234',
+          ...(settings.passbookDisplay || {})
         }
       },
       categories: [{ name: 'ALL', count: catalogItems.length }, ...groups],
@@ -335,7 +352,13 @@ class StoreService {
    * Submit new cart order from digital storefront or WhatsApp flow
    */
   async createStoreOrder(companyCode = 'COMP0001', payload = {}) {
-    const { customer = {}, items = [], paymentMode = 'COD', notes = '', source = 'WEB_CATALOG' } = payload;
+    const { items = [], paymentMode = 'COD', notes = '', source = 'WEB_CATALOG' } = payload;
+    const customer = payload.customer || {
+      name: payload.customerName || payload.name,
+      phone: payload.customerPhone || payload.phone,
+      address: payload.deliveryAddress || payload.address,
+      instructions: payload.instructions
+    };
 
     if (!customer.name || !customer.phone) {
       throw new Error('Customer name and 10-digit mobile phone are required');
@@ -482,7 +505,20 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
   /**
    * Public order tracking endpoint for customers
    */
-  async getPublicOrder(companyCode, orderId) {
+  /**
+   * Get orders placed by a specific customer phone
+   */
+  async getCustomerOrders(companyCode = 'COMP0001', phone = '') {
+    const cleanPhone = String(phone || '').replace(/[^0-9]/g, '').slice(-10);
+    const orders = readJsonFile(STORE_ORDERS_FILE, []);
+    if (!cleanPhone) return [];
+    return orders.filter(o => {
+      const oPhone = String(o.customer?.phone || '').replace(/[^0-9]/g, '').slice(-10);
+      return oPhone && oPhone === cleanPhone;
+    });
+  }
+
+    async getPublicOrder(companyCode, orderId) {
     const orders = readJsonFile(STORE_ORDERS_FILE, []);
     const order = orders.find(o => o.orderId === orderId);
     if (!order) throw new Error('Order not found');

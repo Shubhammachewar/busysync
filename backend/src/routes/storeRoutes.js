@@ -52,6 +52,21 @@ router.post('/:companyCode/order', async (req, res) => {
  * GET /api/store/:companyCode/order/:orderId
  * Public order status lookup for customer tracking
  */
+/**
+ * GET /api/store/:companyCode/customer-orders
+ * Fetch past orders for customer passbook
+ */
+router.get('/:companyCode/customer-orders', async (req, res) => {
+  try {
+    const { companyCode } = req.params;
+    const { phone } = req.query;
+    const orders = await storeService.getCustomerOrders(companyCode, phone);
+    res.json({ success: true, orders });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 router.get('/:companyCode/order/:orderId', async (req, res) => {
   try {
     const { companyCode, orderId } = req.params;

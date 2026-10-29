@@ -333,7 +333,8 @@ router.post('/:token/submit-payment-utr', async (req, res) => {
       paymentApp: paymentApp || 'UPI (GPay / PhonePe / Paytm)',
       voucherId: voucherId || null,
       vchNo: vchNo || '',
-      notes: notes || ''
+      notes: notes || '',
+      screenshot: req.body.screenshot || req.body.screenshotData || null
     });
 
     // Notify Merchant via WhatsApp if enabled

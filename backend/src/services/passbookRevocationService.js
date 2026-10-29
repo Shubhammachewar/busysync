@@ -100,6 +100,7 @@ function addPaymentSubmission(submission) {
     voucherId: submission.voucherId || null,
     vchNo: submission.vchNo || '',
     notes: submission.notes || '',
+    screenshot: submission.screenshot || null,
     status: 'PENDING_VERIFICATION', // PENDING_VERIFICATION | VERIFIED | REJECTED
     submittedAt: new Date().toISOString(),
     verifiedAt: null,

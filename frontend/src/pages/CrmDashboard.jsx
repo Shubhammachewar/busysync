@@ -2923,6 +2923,162 @@ _Sent automatically via BusySync._`;
                         </button>
                       </div>
                     </div>
+
+                    {/* Control 6: Custom Announcement Banner */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Megaphone size={15} style={{ color: '#f59e0b' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Announcement Alert Banner (सूचना / ऑफर पट्टी)
+                          </span>
+                        </div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, color: passbookStoreConfig.announcementActive ? '#10b981' : 'var(--text-tertiary)' }}>
+                          <input
+                            type="checkbox"
+                            checked={!!passbookStoreConfig.announcementActive}
+                            onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, announcementActive: e.target.checked }))}
+                            style={{ cursor: 'pointer' }}
+                          />
+                          <span>{passbookStoreConfig.announcementActive ? 'ACTIVE' : 'OFF'}</span>
+                        </label>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Broadcast urgent notices, booking offers, or shop holiday updates directly at the top of customer passbooks.
+                      </p>
+                      <input
+                        type="text"
+                        value={passbookStoreConfig.announcementText || ''}
+                        onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, announcementText: e.target.value }))}
+                        placeholder="उदा. 📢 खरीप हंगामासाठी खतांचे बुकिंग सुरू आहे! आजच ऑर्डर करा."
+                        style={{
+                          width: '100%',
+                          padding: '0.5rem 0.65rem',
+                          fontSize: '0.78rem',
+                          borderRadius: 'var(--radius-sm)',
+                          border: '1px solid var(--border-subtle)',
+                          background: 'var(--bg-primary)',
+                          color: 'var(--text-primary)',
+                          marginBottom: '0.45rem'
+                        }}
+                      />
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {[
+                          { label: '🌾 खत बुकिंग', text: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.' },
+                          { label: '🏖️ सुट्टी सूचना', text: '📢 दुकान उद्या अमावस्येनिमित्त दुपारी २ नंतर बंद राहील.' },
+                          { label: '💰 रोख सवलत', text: '🎉 चालू आठवड्यात रोख पेमेंटवर २% अतिरिक्त कॅशबॅक सवलत उपलब्ध!' }
+                        ].map((chip, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setPassbookStoreConfig(prev => ({ ...prev, announcementText: chip.text, announcementActive: true }))}
+                            style={{
+                              padding: '0.2rem 0.5rem',
+                              fontSize: '0.68rem',
+                              borderRadius: '100px',
+                              border: '1px solid var(--border-subtle)',
+                              background: 'var(--bg-tertiary)',
+                              color: 'var(--text-secondary)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            + {chip.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Control 7: Passbook Tab Visibility Toggles */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.45rem' }}>
+                        <Layers size={15} style={{ color: 'var(--accent-primary)' }} />
+                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Portal Navigation &amp; Tab Visibility
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={passbookStoreConfig.showStoreTab !== false}
+                            onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, showStoreTab: e.target.checked }))}
+                          />
+                          <span>🏪 WhatsApp Mini-Store &amp; Catalog Tab (खरेदी स्टोअर)</span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={passbookStoreConfig.showGuidesTab !== false}
+                            onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, showGuidesTab: e.target.checked }))}
+                          />
+                          <span>📖 Farmer Help &amp; Payment Guidelines Tab (मार्गदर्शन)</span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={passbookStoreConfig.showBillsProductsTab !== false}
+                            onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, showBillsProductsTab: e.target.checked }))}
+                          />
+                          <span>📦 Products Purchased History Breakdown in Bills (वस्तू विश्लेषण)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Control 8: Optional Security PIN Lock */}
+                    <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Lock size={15} style={{ color: '#ef4444' }} />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            Passbook Security PIN Protection
+                          </span>
+                        </div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, color: passbookStoreConfig.requireSecurityPin ? '#ef4444' : 'var(--text-tertiary)' }}>
+                          <input
+                            type="checkbox"
+                            checked={!!passbookStoreConfig.requireSecurityPin}
+                            onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, requireSecurityPin: e.target.checked }))}
+                            style={{ cursor: 'pointer' }}
+                          />
+                          <span>{passbookStoreConfig.requireSecurityPin ? 'ENABLED' : 'DISABLED'}</span>
+                        </label>
+                      </div>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', margin: '0 0 0.55rem 0' }}>
+                        Prevent unauthorized viewers from opening customer ledgers without entering a 4-digit verification code.
+                      </p>
+                      {passbookStoreConfig.requireSecurityPin && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.4rem', padding: '0.5rem', background: 'var(--bg-primary)', borderRadius: 'var(--radius-sm)' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name="pinType"
+                              checked={passbookStoreConfig.pinType !== 'CUSTOM'}
+                              onChange={() => setPassbookStoreConfig(prev => ({ ...prev, pinType: 'LAST_4_MOBILE' }))}
+                            />
+                            <span><strong>Customer Mobile Last 4 Digits</strong> (Auto per farmer, zero setup)</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name="pinType"
+                              checked={passbookStoreConfig.pinType === 'CUSTOM'}
+                              onChange={() => setPassbookStoreConfig(prev => ({ ...prev, pinType: 'CUSTOM' }))}
+                            />
+                            <span><strong>Store-wide Custom PIN:</strong></span>
+                            {passbookStoreConfig.pinType === 'CUSTOM' && (
+                              <input
+                                type="text"
+                                maxLength={6}
+                                value={passbookStoreConfig.customPin || ''}
+                                onChange={(e) => setPassbookStoreConfig(prev => ({ ...prev, customPin: e.target.value.replace(/\D/g, '') }))}
+                                placeholder="4-digit PIN"
+                                style={{ width: '80px', padding: '0.2rem 0.4rem', fontSize: '0.76rem', borderRadius: '4px', border: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                              />
+                            )}
+                          </label>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Right: Live Interactive Customer Preview */}
@@ -2963,6 +3119,25 @@ _Sent automatically via BusySync._`;
                       flexDirection: 'column',
                       gap: '0.6rem'
                     }}>
+                      {passbookStoreConfig.announcementActive && passbookStoreConfig.announcementText && (
+                        <div style={{
+                          background: 'linear-gradient(90deg, #f59e0b, #d97706)',
+                          color: '#ffffff',
+                          padding: '0.4rem 0.6rem',
+                          borderRadius: '8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          boxShadow: '0 2px 6px rgba(245, 158, 11, 0.3)'
+                        }}>
+                          <Megaphone size={13} style={{ flexShrink: 0 }} />
+                          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {passbookStoreConfig.announcementText}
+                          </span>
+                        </div>
+                      )}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: '20px' }}>
                         {passbookStoreConfig.stockDisplay !== 'HIDDEN' ? (
                           <span style={{

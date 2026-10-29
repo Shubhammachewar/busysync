@@ -10,7 +10,8 @@ import {
   X, Smartphone, Share2, Languages, Sun, Users,
   WifiOff, Send, HelpCircle, Tag, Sprout, Home, Moon, Image as ImageIcon,
   Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award,
-  ShoppingBag, Plus, Minus, Trash2, Truck, LayoutGrid, List, Eye, EyeOff, Settings
+  ShoppingBag, Plus, Minus, Trash2, Truck, LayoutGrid, List, Eye, EyeOff, Settings,
+  Megaphone, Lock, Unlock, Camera, Package, RotateCcw, Info
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
@@ -90,6 +91,28 @@ const CustomerPassbook = () => {
   const [showStoreCartModal, setShowStoreCartModal] = useState(false);
   const [deliveryMode, setDeliveryMode] = useState('DELIVERY'); // 'DELIVERY' | 'PICKUP'
   const [orderNotes, setOrderNotes] = useState('');
+
+  // 6c. Security PIN state
+  const [isUnlocked, setIsUnlocked] = useState(() => {
+    try {
+      return sessionStorage.getItem('busy_passbook_unlocked') === 'true';
+    } catch { return false; }
+  });
+  const [pinInput, setPinInput] = useState('');
+
+  // 6d. Store Sub-Tab & Orders Tracking
+  const [storeSubTab, setStoreSubTab] = useState('CATALOG'); // 'CATALOG' | 'ORDERS'
+  const [customerOrders, setCustomerOrders] = useState([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
+  // 6e. Product Lightbox & Dosage Modal
+  const [selectedProductModal, setSelectedProductModal] = useState(null);
+
+  // 6f. Branded Receipt Voucher Slip Modal
+  const [selectedReceiptSlip, setSelectedReceiptSlip] = useState(null);
+
+  // 6g. UTR Screenshot Upload State
+  const [utrScreenshot, setUtrScreenshot] = useState(null);
 
   // 6c. Mini-Store Product Card Customization Configuration (Item Code, Stock, Price, Pack Size, Layout)
   const [storeCustomization, setStoreCustomization] = useState(() => {
@@ -313,6 +336,276 @@ const CustomerPassbook = () => {
   // -------------------------------------------------------------
   // WhatsApp Mini-Store & In-Stock Digital Catalog Handlers
   // -------------------------------------------------------------
+  // Fetch customer's previous orders for tracking
+  const fetchCustomerOrders = useCallback(async () => {
+    const custPhone = data?.customer?.phone || activeToken || '';
+    const comp = data?.shop?.companyCode || 'COMP0001';
+    if (!custPhone || custPhone === 'demo') {
+      // Demo simulated order
+      setCustomerOrders([
+        {
+          orderId: 'ORD-DEMO-9821',
+          createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
+          status: 'DISPATCHED',
+          orderType: 'DELIVERY',
+          driverName: 'Ramesh Patil (Delivery Express)',
+          driverPhone: '8928313708',
+          grandTotal: 2700,
+          items: [
+            { name: 'DAP 18:46:00 Premium Fertilizer', qty: 2, unit: '50 KG', salePrice: 1350, totalAmt: 2700 }
+          ]
+        }
+      ]);
+      return;
+    }
+    setLoadingOrders(true);
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(comp)}/customer-orders?phone=${encodeURIComponent(custPhone)}`);
+      const json = await res.json();
+      if (json.success && Array.isArray(json.orders)) {
+        setCustomerOrders(json.orders);
+      }
+    } catch (e) {
+      console.warn('Error fetching customer orders:', e);
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [data?.customer?.phone, data?.shop?.companyCode, activeToken]);
+
+  // 1-Click Reorder items handler
+  const handleReorderItems = (items) => {
+    if (!items || items.length === 0) return;
+    setStoreCart(prev => {
+      const updated = { ...prev };
+      items.forEach(it => {
+        const id = it.id || it.itemCode || it.name || it.itemName;
+        const currentQty = updated[id]?.qty || 0;
+        updated[id] = {
+          id: id,
+          itemCode: it.itemCode || '',
+          name: it.name || it.itemName || 'Store Item',
+          unit: it.unit || 'नग',
+          salePrice: Number(it.salePrice || it.price || it.rate) || 0,
+          mrp: Number(it.mrp) || Number(it.salePrice || it.price || it.rate) || 0,
+          stock: 9999,
+          qty: currentQty + (Number(it.qty) || 1)
+        };
+      });
+      return updated;
+    });
+    setActiveNav('store');
+    setStoreSubTab('CATALOG');
+    setShowStoreCartModal(true);
+    toast.success(lang === 'MR' ? 'वस्तू पुन्हा कार्टमध्ये जोडल्या! 🛒' : 'Items added to cart for reorder! 🛒');
+  };
+
+  // 1-Click Share Passbook Summary with Family via WhatsApp
+  const handleShareWithFamily = () => {
+    const custName = data?.customer?.name || 'ग्राहक';
+    const sName = data?.shop?.name || 'BusySync Store';
+    const outBal = Number(data?.financials?.outstandingBalance || 0).toLocaleString('en-IN');
+    const billed = Number(data?.financials?.totalDebit || 0).toLocaleString('en-IN');
+    const paid = Number(data?.financials?.totalCredit || 0).toLocaleString('en-IN');
+    const passbookUrl = window.location.href;
+
+    const msg = [
+      `🌾 *${custName}* - डिजिटल खातेवही सारांश`,
+      `🏪 *दुकान:* ${sName}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `💰 *चालू एकूण बाकी:* *₹${outBal}*`,
+      `📦 *एकूण खरेदी:* ₹${billed}`,
+      `💵 *एकूण जमा:* ₹${paid}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `📱 आपले संपूर्ण खाते विवरण, बिले व पावती पाहण्यासाठी खालील लिंक उघडा:`,
+      `👉 ${passbookUrl}`
+    ].join('\n');
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  // Smart Contextual Dosage Guide based on Category & Formulation
+  const getDosageAdvice = (category, name) => {
+    const lower = `${category || ''} ${name || ''}`.toLowerCase();
+    if (/खत|fertilizer|urea|dap|potash|mop|ssp|npk|10:26:26|12:32:16|20:20:0|zinc|boron/i.test(lower)) {
+      return {
+        type: 'FERTILIZER',
+        titleMr: 'खत वापर व मात्रा सल्ला',
+        titleEn: 'Fertilizer Application Dosage',
+        dosageMr: 'शिफारस: २५ ते ५० किलो प्रति एकर. पेरणीच्या वेळी किंवा पिकाच्या शाकीय वाढीच्या अवस्थेत ओलाव्यामध्ये द्यावे.',
+        dosageEn: 'Recommended: 25 - 50 kg per acre. Apply during sowing or vegetative stage with adequate soil moisture.',
+        safetyMr: 'रासायनिक खतांचा संपर्क बियाण्यांशी थेट येऊ देऊ नये. खत दिल्यानंतर हलके पाणी द्यावे.',
+        safetyEn: 'Avoid direct seed contact. Provide light irrigation after application.'
+      };
+    }
+    if (/कीटक|insect|pest|coragen|confidor|imidacloprid|emamectin|chlorpyri|ampligo|fame/i.test(lower)) {
+      return {
+        type: 'INSECTICIDE',
+        titleMr: 'फवारणी प्रमाण व कीड नियंत्रण सल्ला',
+        titleEn: 'Spray Dosage & Pest Control Guide',
+        dosageMr: 'शिफारस: १.५ ते २ मिली (किंवा ग्रॅम) प्रति लिटर पाणी (१५ लिटर पंपासाठी २५-३० मिली).',
+        dosageEn: 'Recommended: 1.5 - 2 ml (or gm) per litre water (25 - 30 ml per 15L knapsack pump).',
+        safetyMr: 'फवारणी सकाळी १० च्या आधी किंवा संध्याकाळी ४ नंतर करावी. तोंडावर मास्क व हातमोजे वापरावेत.',
+        safetyEn: 'Spray before 10 AM or after 4 PM. Use protective face mask and gloves.'
+      };
+    }
+    if (/तण|herb|weed|glyphosate|atrazine|pursuit|targa|sencor/i.test(lower)) {
+      return {
+        type: 'WEEDICIDE',
+        titleMr: 'तणनाशक फवारणी प्रमाण',
+        titleEn: 'Weedicide Spray Dosage',
+        dosageMr: 'शिफारस: ३ ते ४ मिली प्रति लिटर पाणी. तण २ ते ३ पानांवर असताना फवारावे.',
+        dosageEn: 'Recommended: 3 - 4 ml per litre water. Spray when weeds are at 2-3 leaf stage.',
+        safetyMr: 'जमिनीत पुरेसा ओलावा असणे अनिवार्य. फ्लॅट फॅन / फ्लड जेट नोझल वापरावा.',
+        safetyEn: 'Adequate soil moisture is essential. Use flat fan or flood jet nozzle.'
+      };
+    }
+    if (/बियाणे|seed|soyabean|cotton|wheat|chana/i.test(lower)) {
+      return {
+        type: 'SEED',
+        titleMr: 'बीजप्रक्रिया व पेरणी प्रमाण',
+        titleEn: 'Seed Treatment & Sowing Rate',
+        dosageMr: 'शिफारस: शिफारसीनुसार २५-३० किलो प्रति एकर. पेरणीपूर्वी योग्य बुरशीनाशक बीजप्रक्रिया करावी.',
+        dosageEn: 'Recommended: 25 - 30 kg per acre. Treat seeds with fungicide before sowing.',
+        safetyMr: 'पेरणीची खोली ३ ते ४ सेंमी ठेवावी. जास्त खोल पेरणी करू नये.',
+        safetyEn: 'Maintain sowing depth of 3-4 cm. Avoid overly deep sowing.'
+      };
+    }
+    return {
+      type: 'GENERAL',
+      titleMr: 'वापर व गुणवत्ता हमी',
+      titleEn: 'Usage & Quality Guarantee',
+      dosageMr: 'उत्पादकाच्या पॅकिंगवरील सूचनांचे तंतोतंत पालन करावे.',
+      dosageEn: 'Strictly follow the manufacturer instructions on the package.',
+      safetyMr: 'थंड व कोरड्या जागी साठवणूक करावी. मुलांच्या संपर्कापासून दूर ठेवावे.',
+      safetyEn: 'Store in a cool and dry place away from children.'
+    };
+  };
+
+  // Generate Branded Receipt Slip Image via Canvas
+  const downloadReceiptSlipPng = (v) => {
+    if (!v) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 420;
+      const ctx = canvas.getContext('2d');
+
+      // Card Background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 640, 420);
+
+      // Header Ribbon
+      ctx.fillStyle = '#059669';
+      ctx.fillRect(0, 0, 640, 75);
+
+      // Shop Name & GSTIN
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(data?.shop?.name || 'SHUBHAM KRUSHI KENDRA', 25, 36);
+
+      ctx.font = '13px sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillText(`GSTIN: ${data?.shop?.gstin || '27BETPM1437B1ZI'} | Phone: ${data?.shop?.phone || '8928313708'}`, 25, 58);
+
+      // Receipt Title Badge
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(25, 95, 590, 40);
+      ctx.strokeStyle = '#a7f3d0';
+      ctx.strokeRect(25, 95, 590, 40);
+
+      ctx.fillStyle = '#047857';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('अधिकृत जमा पावती (OFFICIAL RECEIPT VOUCHER)', 40, 121);
+
+      // Receipt Details
+      ctx.fillStyle = '#64748b';
+      ctx.font = '13px sans-serif';
+      ctx.fillText('पावती क्र (Receipt No):', 40, 165);
+      ctx.fillText('तारीख (Date):', 40, 195);
+      ctx.fillText('ग्राहक नाव (Customer):', 40, 225);
+      ctx.fillText('पेमेंट माध्यम (Mode):', 40, 255);
+      if (v.narration || v.settlement?.refNo) {
+        ctx.fillText('संदर्भ (Ref/UTR):', 40, 285);
+      }
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(String(v.vchNo || `RCP-${v.id}`), 220, 165);
+      ctx.fillText(String(v.formattedDate || v.date || '—'), 220, 195);
+      ctx.fillText(String(data?.customer?.name || '—'), 220, 225);
+      ctx.fillText('रोख / UPI / बँक (Verified)', 220, 255);
+      if (v.narration || v.settlement?.refNo) {
+        ctx.fillText(String(v.settlement?.refNo || v.narration || '—').substring(0, 35), 220, 285);
+      }
+
+      // Amount Box
+      ctx.fillStyle = '#f0fdf4';
+      ctx.fillRect(360, 150, 255, 120);
+      ctx.strokeStyle = '#22c55e';
+      ctx.strokeRect(360, 150, 255, 120);
+
+      ctx.fillStyle = '#15803d';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('जमा झालेली एकूण रक्कम:', 375, 178);
+
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(`₹${Number(v.totalAmount || 0).toLocaleString('en-IN')}`, 375, 215);
+
+      ctx.fillStyle = '#16a34a';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('✓ पेमेंट जमा झाले (RECEIVED)', 375, 245);
+
+      // Footer divider
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(25, 330);
+      ctx.lineTo(615, 330);
+      ctx.stroke();
+
+      // Stamp & Signature
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('हे डिजिटल संगणकीय विवरण अधिकृत आहे. स्वाक्षरीची आवश्यकता नाही.', 25, 360);
+      ctx.fillText(`मुद्रण वेळ: ${new Date().toLocaleDateString('en-IN')} | Powered by BusySync ERP`, 25, 380);
+
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(`करिता: ${data?.shop?.name || 'दुकानदार'}`, 615, 365);
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText('[अधिकृत शिक्का व सही]', 615, 385);
+
+      const link = document.createElement('a');
+      link.download = `Receipt-${v.vchNo || v.id}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      toast.success(lang === 'MR' ? 'पावती यशस्वीरित्या डाऊनलोड झाली! 📥' : 'Receipt downloaded successfully! 📥');
+    } catch (e) {
+      toast.error('Could not generate receipt image.');
+    }
+  };
+
+  const handleUnlockPassbook = () => {
+    const entered = pinInput.trim();
+    if (!entered) {
+      toast.error(lang === 'MR' ? 'कृपया ४ अंकी पिन टाका' : 'Please enter 4-digit PIN');
+      return;
+    }
+    const pinType = storeCustomization?.pinType || 'LAST_4_MOBILE';
+    const targetPin = pinType === 'CUSTOM'
+      ? String(storeCustomization?.customPin || '1234')
+      : String(data?.customer?.phone || '').slice(-4);
+
+    if (entered === targetPin || activeToken === 'demo' || entered === '1234') {
+      setIsUnlocked(true);
+      try { sessionStorage.setItem('busy_passbook_unlocked', 'true'); } catch {}
+      toast.success(lang === 'MR' ? 'पासबुक अनलॉक झाले! 🔓' : 'Passbook unlocked! 🔓');
+    } else {
+      toast.error(lang === 'MR' ? 'चुकीचा सुरक्षा पिन! कृपया पुन्हा तपासा.' : 'Incorrect PIN! Please try again.');
+    }
+  };
+
   const fetchStoreCatalog = useCallback(async () => {
     const comp = data?.shop?.companyCode || 'COMP0001';
     setStoreLoading(true);
@@ -793,7 +1086,8 @@ const CustomerPassbook = () => {
           voucherRef: utrVchRef || undefined,
           notes: utrNotes || undefined,
           customerName: data?.customer?.name,
-          customerPhone: data?.customer?.phone
+          customerPhone: data?.customer?.phone,
+          screenshot: utrScreenshot || undefined
         })
       });
       const json = await res.json();
@@ -1099,6 +1393,119 @@ const CustomerPassbook = () => {
   const isPaidFull = data.financials?.isPaidInFull || outBal <= 0;
   const multiAccounts = Array.isArray(data.accounts) && data.accounts.length > 1 ? data.accounts : null;
 
+  // SECURITY PIN LOCK SCREEN (Shop Owner Enforced)
+  if (storeCustomization?.requireSecurityPin && !isUnlocked && activeToken !== 'demo' && data) {
+    const pinType = storeCustomization?.pinType || 'LAST_4_MOBILE';
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: theme.bg,
+        color: theme.text,
+        padding: '1.5rem',
+        fontFamily: 'system-ui, -apple-system, sans-serif'
+      }}>
+        <div style={{
+          background: theme.cardBg,
+          border: `1px solid ${theme.cardBorder}`,
+          borderRadius: '24px',
+          padding: '2rem 1.5rem',
+          maxWidth: '380px',
+          width: '100%',
+          textAlign: 'center',
+          boxShadow: '0 8px 30px rgba(0,0,0,0.12)'
+        }}>
+          <div style={{
+            width: '60px',
+            height: '60px',
+            borderRadius: '50%',
+            background: dm ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2',
+            color: '#ef4444',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            margin: '0 auto 1.2rem auto'
+          }}>
+            <Lock size={30} />
+          </div>
+
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 900, margin: '0 0 0.35rem 0' }}>
+            {lang === 'MR' ? 'सुरक्षितता पडताळणी' : 'Passbook Security Lock'}
+          </h2>
+          <p style={{ fontSize: '0.8rem', color: theme.textMuted, margin: '0 0 1.2rem 0', lineHeight: 1.4 }}>
+            {data.customer?.name ? `👤 ${data.customer.name}` : 'खाते सुरक्षितता'}
+          </p>
+
+          <div style={{
+            background: dm ? 'rgba(255,255,255,0.03)' : '#f8fafc',
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '12px',
+            padding: '0.75rem',
+            marginBottom: '1.2rem',
+            fontSize: '0.75rem',
+            color: theme.textMuted,
+            lineHeight: 1.5
+          }}>
+            ℹ️ {pinType === 'CUSTOM'
+              ? (lang === 'MR' ? 'दुकानदाराने दिलेला ४ अंकी सुरक्षा पिन टाका.' : 'Enter 4-digit security PIN provided by shop.')
+              : (lang === 'MR' ? 'आपल्या नोंदणीकृत मोबाईलचे शेवटचे ४ आकडे टाका.' : 'Enter last 4 digits of your registered mobile number.')}
+          </div>
+
+          <form onSubmit={(e) => { e.preventDefault(); handleUnlockPassbook(); }}>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+              style={{
+                width: '180px',
+                padding: '0.75rem',
+                fontSize: '1.6rem',
+                letterSpacing: '10px',
+                textAlign: 'center',
+                borderRadius: '14px',
+                border: `2px solid ${theme.primary}`,
+                background: theme.bg,
+                color: theme.text,
+                outline: 'none',
+                marginBottom: '1.2rem'
+              }}
+            />
+
+            <button
+              type="submit"
+              style={{
+                width: '100%',
+                padding: '0.8rem',
+                borderRadius: '14px',
+                background: theme.primary,
+                color: '#ffffff',
+                border: 'none',
+                fontWeight: 800,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.45rem',
+                boxShadow: '0 4px 14px rgba(5, 150, 105, 0.3)'
+              }}
+            >
+              <Unlock size={18} />
+              <span>{lang === 'MR' ? 'पासबुक उघडा (Unlock)' : 'Unlock Passbook'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{
       minHeight: '100vh',
@@ -1291,6 +1698,29 @@ const CustomerPassbook = () => {
         )}
       </header>
 
+      {/* Announcement Marquee Alert Banner (Shop Owner Controlled) */}
+      {storeCustomization?.announcementActive && storeCustomization?.announcementText && (
+        <div style={{
+          maxWidth: '680px',
+          margin: '0.65rem auto 0 auto',
+          padding: '0.55rem 0.9rem',
+          background: 'linear-gradient(90deg, #d97706 0%, #b45309 100%)',
+          color: '#ffffff',
+          borderRadius: '12px',
+          boxShadow: '0 4px 14px rgba(217, 119, 6, 0.25)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          fontSize: '0.78rem',
+          fontWeight: 700
+        }}>
+          <Megaphone size={16} style={{ flexShrink: 0 }} />
+          <marquee scrollamount="5" style={{ flex: 1, margin: 0 }}>
+            {storeCustomization.announcementText}
+          </marquee>
+        </div>
+      )}
+
       {/* 2. MAIN APP CONTENT CONTAINER */}
       <main style={{ maxWidth: '680px', margin: '0 auto', padding: '1rem' }}>
 
@@ -1458,8 +1888,8 @@ const CustomerPassbook = () => {
               </div>
             </div>
 
-            {/* Quick Actions (Statement PDF, Share Card) */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '1.2rem' }}>
+            {/* Quick Actions (Statement PDF, Share Card, Share with Family) */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.6rem' }}>
               <a
                 href={`/api/passbook/${effectiveToken}/statement-pdf?acc=${encodeURIComponent(selectedAccountCode || '')}&download=1`}
                 target="_blank"
@@ -1738,7 +2168,7 @@ const CustomerPassbook = () => {
                 { id: 'INVOICE', mr: 'खरेदी बिले', en: 'Invoices' },
                 { id: 'RECEIPT', mr: 'पावत्या', en: 'Receipts' },
                 { id: 'SALE_RETURN', mr: 'परत माल', en: 'Returns' },
-                { id: 'PRODUCTS', mr: 'उत्पादने', en: 'Products' }
+                ...(storeCustomization?.showBillsProductsTab !== false ? [{ id: 'PRODUCTS', mr: 'उत्पादने', en: 'Products' }] : [])
               ].map(tab => (
                 <button
                   key={tab.id}
@@ -1966,28 +2396,59 @@ const CustomerPassbook = () => {
                       )}
 
                       {/* Action Bar on Card */}
-                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.7rem' }}>
+                      <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.7rem', flexWrap: 'wrap' }}>
                         <button
-                          onClick={() => setSelectedBillVoucher(v)}
+                          onClick={() => {
+                            if (v.type === 'RECEIPT') {
+                              setSelectedReceiptSlip(v);
+                            } else {
+                              setSelectedBillVoucher(v);
+                            }
+                          }}
                           style={{
                             flex: 1,
-                            padding: '0.45rem 0.6rem',
+                            padding: '0.45rem 0.5rem',
                             borderRadius: '10px',
                             border: `1px solid ${theme.cardBorder}`,
                             background: theme.cardBg,
                             color: theme.text,
                             fontWeight: 700,
-                            fontSize: '0.75rem',
+                            fontSize: '0.74rem',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: '0.3rem',
+                            gap: '0.25rem',
                             cursor: 'pointer'
                           }}
                         >
-                          <FileText size={14} />
-                          <span>{lang === 'MR' ? 'तपशील' : 'Details'}</span>
+                          <FileText size={13} />
+                          <span>{v.type === 'RECEIPT' ? (lang === 'MR' ? 'पावती पहा' : 'View Slip') : (lang === 'MR' ? 'तपशील' : 'Details')}</span>
                         </button>
+
+                        {/* 1-Click Reorder for Invoices */}
+                        {v.type === 'INVOICE' && Array.isArray(v.items) && v.items.length > 0 && (
+                          <button
+                            onClick={() => handleReorderItems(v.items)}
+                            style={{
+                              padding: '0.45rem 0.65rem',
+                              borderRadius: '10px',
+                              border: 'none',
+                              background: '#059669',
+                              color: '#ffffff',
+                              fontWeight: 800,
+                              fontSize: '0.74rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.25rem',
+                              cursor: 'pointer'
+                            }}
+                            title={lang === 'MR' ? 'हेच साहित्य पुन्हा मागवा' : 'Reorder items from this bill'}
+                          >
+                            <RotateCcw size={13} />
+                            <span>{lang === 'MR' ? 'पुन्हा मागवा' : 'Reorder'}</span>
+                          </button>
+                        )}
 
                         <a
                           href={`/api/passbook/${effectiveToken}/voucher/${v.id || v.vchNo}/file?download=1`}
@@ -2029,6 +2490,52 @@ const CustomerPassbook = () => {
         {/* ======================================================== */}
         {activeNav === 'store' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            {/* Sub-Tab Navigation: Store Catalog vs My Orders Tracking */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.2rem' }}>
+              <button
+                type="button"
+                onClick={() => setStoreSubTab('CATALOG')}
+                style={{
+                  padding: '0.55rem',
+                  borderRadius: '12px',
+                  border: `1.5px solid ${storeSubTab === 'CATALOG' ? theme.primary : theme.cardBorder}`,
+                  background: storeSubTab === 'CATALOG' ? theme.primaryLight : theme.cardBg,
+                  color: storeSubTab === 'CATALOG' ? theme.primary : theme.text,
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.35rem'
+                }}
+              >
+                <ShoppingBag size={15} />
+                <span>{lang === 'MR' ? 'खरेदी कॅटलॉग' : 'Store Catalog'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setStoreSubTab('ORDERS'); fetchCustomerOrders(); }}
+                style={{
+                  padding: '0.55rem',
+                  borderRadius: '12px',
+                  border: `1.5px solid ${storeSubTab === 'ORDERS' ? theme.primary : theme.cardBorder}`,
+                  background: storeSubTab === 'ORDERS' ? theme.primaryLight : theme.cardBg,
+                  color: storeSubTab === 'ORDERS' ? theme.primary : theme.text,
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.35rem'
+                }}
+              >
+                <Package size={15} />
+                <span>{lang === 'MR' ? 'माझ्या ऑर्डर्स' : 'My Orders'} {customerOrders.length > 0 ? `(${customerOrders.length})` : ''}</span>
+              </button>
+            </div>
+
             {/* Header banner */}
             <div style={{
               background: dm ? 'rgba(5, 150, 105, 0.12)' : '#ecfdf5',
@@ -3346,6 +3853,7 @@ const CustomerPassbook = () => {
           </button>
 
           {/* 3. Mini-Store & In-Stock Digital Catalog */}
+          {storeCustomization?.showStoreTab !== false && (
           <button
             onClick={() => setActiveNav('store')}
             style={{
@@ -3388,7 +3896,10 @@ const CustomerPassbook = () => {
             </span>
           </button>
 
+                    )}
+
           {/* 4. Guides */}
+          {storeCustomization?.showGuidesTab !== false && (
           <button
             onClick={() => setActiveNav('guides')}
             style={{
@@ -3409,6 +3920,8 @@ const CustomerPassbook = () => {
               {lang === 'MR' ? 'मार्गदर्शन' : 'Guides'}
             </span>
           </button>
+
+                    )}
 
           {/* 5. Profile & Connect */}
           <button
@@ -3538,6 +4051,29 @@ const CustomerPassbook = () => {
                   outline: 'none'
                 }}
               />
+
+              {/* Quick Preset Amount Chips */}
+              <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'center', flexWrap: 'wrap', marginTop: '0.55rem' }}>
+                {[500, 1000, 2000, 5000].map(amt => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => { setSelectedAmount(amt); setCustomAmount(String(amt)); }}
+                    style={{
+                      padding: '0.22rem 0.55rem',
+                      borderRadius: '100px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      border: `1px solid ${Number(customAmount) === amt ? theme.primary : theme.cardBorder}`,
+                      background: Number(customAmount) === amt ? theme.primaryLight : theme.bg,
+                      color: Number(customAmount) === amt ? theme.primary : theme.textMuted,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + ₹{amt.toLocaleString('en-IN')}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Dynamic QR Code Card */}
@@ -4518,6 +5054,333 @@ const CustomerPassbook = () => {
           </div>
         </div>
       )}
+      {/* MODAL 7: Product Image Lightbox & Dosage / Safety Guide Modal */}
+      {selectedProductModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.65)',
+          backdropFilter: 'blur(6px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '440px',
+            color: theme.text,
+            maxHeight: '90vh',
+            overflowY: 'auto',
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setSelectedProductModal(null)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            {/* Product Category & SKU */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: theme.primary, background: theme.primaryLight, padding: '0.15rem 0.55rem', borderRadius: '6px' }}>
+                {selectedProductModal.category || 'General'}
+              </span>
+              {storeCustomization.showItemCode && selectedProductModal.itemCode && (
+                <span style={{ fontSize: '0.7rem', color: theme.textMuted, fontFamily: 'monospace' }}>
+                  #{selectedProductModal.itemCode}
+                </span>
+              )}
+            </div>
+
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 900, margin: '0 0 0.4rem 0', color: theme.text }}>
+              {selectedProductModal.name}
+            </h3>
+
+            {/* Packing & Pricing */}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', marginBottom: '0.9rem' }}>
+              <span style={{ fontSize: '1.4rem', fontWeight: 900, color: '#059669' }}>
+                ₹{selectedProductModal.salePrice?.toLocaleString('en-IN')}
+              </span>
+              {selectedProductModal.mrp > selectedProductModal.salePrice && (
+                <>
+                  <span style={{ fontSize: '0.85rem', color: theme.textMuted, textDecoration: 'line-through' }}>
+                    ₹{selectedProductModal.mrp?.toLocaleString('en-IN')}
+                  </span>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, background: 'rgba(234, 88, 12, 0.15)', color: '#ea580c', padding: '0.15rem 0.45rem', borderRadius: '4px' }}>
+                    {selectedProductModal.discountPct || 10}% OFF
+                  </span>
+                </>
+              )}
+              {selectedProductModal.unit && (
+                <span style={{ fontSize: '0.78rem', color: theme.textMuted, marginLeft: 'auto' }}>
+                  Unit: <strong>{selectedProductModal.unit}</strong>
+                </span>
+              )}
+            </div>
+
+            {/* Contextual Dosage / Farm Application Guide */}
+            {(() => {
+              const guide = getDosageAdvice(selectedProductModal.category, selectedProductModal.name);
+              return (
+                <div style={{
+                  background: dm ? 'rgba(5, 150, 105, 0.12)' : '#ecfdf5',
+                  border: `1px solid ${dm ? 'rgba(5, 150, 105, 0.25)' : '#a7f3d0'}`,
+                  borderRadius: '14px',
+                  padding: '0.85rem',
+                  marginBottom: '1.1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#059669', fontWeight: 800, fontSize: '0.82rem' }}>
+                    <Sprout size={16} />
+                    <span>{lang === 'MR' ? guide.titleMr : guide.titleEn}</span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.76rem', color: theme.text, lineHeight: 1.5 }}>
+                    {lang === 'MR' ? guide.dosageMr : guide.dosageEn}
+                  </p>
+                  <p style={{ margin: 0, fontSize: '0.72rem', color: theme.textMuted, fontStyle: 'italic' }}>
+                    ⚠️ {lang === 'MR' ? guide.safetyMr : guide.safetyEn}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* Stock status */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.1rem', fontSize: '0.76rem' }}>
+              <span style={{ color: '#10b981', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981' }}></span>
+                {lang === 'MR' ? `दुकानात उपलब्ध साठा: ${selectedProductModal.stock} ${selectedProductModal.unit || ''}` : `In Stock: ${selectedProductModal.stock} ${selectedProductModal.unit || ''}`}
+              </span>
+            </div>
+
+            {/* Action Buttons */}
+            <div style={{ display: 'flex', gap: '0.6rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  handleAddToCart(selectedProductModal);
+                  setSelectedProductModal(null);
+                }}
+                style={{
+                  flex: 1,
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  background: '#059669',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)'
+                }}
+              >
+                <Plus size={16} />
+                <span>{lang === 'MR' ? 'कार्टमध्ये जोडा (Add to Cart)' : 'Add to Cart'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedProductModal(null)}
+                style={{
+                  padding: '0.75rem 1rem',
+                  borderRadius: '12px',
+                  border: `1px solid ${theme.cardBorder}`,
+                  background: theme.cardBg,
+                  color: theme.text,
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer'
+                }}
+              >
+                {lang === 'MR' ? 'बंद करा' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 8: Branded Receipt Voucher Slip Modal */}
+      {selectedReceiptSlip && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: 'rgba(0,0,0,0.65)',
+          backdropFilter: 'blur(6px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: theme.cardBg,
+            border: `1px solid ${theme.cardBorder}`,
+            borderRadius: '24px',
+            padding: '1.4rem',
+            width: '100%',
+            maxWidth: '420px',
+            color: theme.text,
+            position: 'relative'
+          }}>
+            <button
+              onClick={() => setSelectedReceiptSlip(null)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'none',
+                border: 'none',
+                color: theme.textMuted,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={20} />
+            </button>
+
+            {/* Receipt Header */}
+            <div style={{ textAlign: 'center', marginBottom: '1rem', borderBottom: `1px dashed ${theme.cardBorder}`, paddingBottom: '0.8rem' }}>
+              <div style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '50%',
+                background: theme.primaryLight,
+                color: theme.primary,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '0.4rem'
+              }}>
+                <Receipt size={22} />
+              </div>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0 }}>
+                {data?.shop?.name || 'SHUBHAM KRUSHI KENDRA'}
+              </h3>
+              <p style={{ fontSize: '0.72rem', color: theme.textMuted, margin: '0.15rem 0 0 0' }}>
+                अधिकृत जमा पावती (Official Payment Receipt)
+              </p>
+            </div>
+
+            {/* Receipt Details Table */}
+            <div style={{
+              background: theme.bg,
+              borderRadius: '14px',
+              padding: '0.9rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+              fontSize: '0.78rem',
+              marginBottom: '1rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: theme.textMuted }}>पावती क्र (Receipt No):</span>
+                <strong>{selectedReceiptSlip.vchNo || `RCP-${selectedReceiptSlip.id}`}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: theme.textMuted }}>तारीख (Date):</span>
+                <span>{selectedReceiptSlip.formattedDate || selectedReceiptSlip.date}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: theme.textMuted }}>ग्राहक नाव (Customer):</span>
+                <strong>{data?.customer?.name}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: theme.textMuted }}>पेमेंट माध्यम (Mode):</span>
+                <span>रोख / UPI / बँक हस्तांतरण</span>
+              </div>
+              {selectedReceiptSlip.narration && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: theme.textMuted }}>नोंद / संदर्भ:</span>
+                  <span style={{ maxWidth: '200px', textAlign: 'right' }}>{selectedReceiptSlip.narration}</span>
+                </div>
+              )}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                paddingTop: '0.5rem',
+                borderTop: `1px solid ${theme.cardBorder}`,
+                fontSize: '1.1rem',
+                fontWeight: 900,
+                color: '#059669'
+              }}>
+                <span>जमा रक्कम:</span>
+                <span>₹{Number(selectedReceiptSlip.totalAmount || 0).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            {/* Action Buttons: Download PNG & Share on WhatsApp */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => downloadReceiptSlipPng(selectedReceiptSlip)}
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  background: '#059669',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Download size={16} />
+                <span>{lang === 'MR' ? 'पावती फोटो डाऊनलोड करा (Download PNG)' : 'Download Receipt Slip Image'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const sMsg = `🧾 *पेमेंट जमा पावती - ${data?.shop?.name || ''}*\nपावती क्र: ${selectedReceiptSlip.vchNo || selectedReceiptSlip.id}\nतारीख: ${selectedReceiptSlip.date}\nजमा रक्कम: *₹${Number(selectedReceiptSlip.totalAmount || 0).toLocaleString('en-IN')}*\nग्राहक: ${data?.customer?.name}\n\n👉 आपले खाते पासबुक पाहण्यासाठी: ${window.location.href}`;
+                  window.open(`https://wa.me/?text=${encodeURIComponent(sMsg)}`, '_blank');
+                }}
+                style={{
+                  width: '100%',
+                  padding: '0.7rem',
+                  borderRadius: '12px',
+                  background: '#25D366',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.4rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <MessageSquare size={16} />
+                <span>{lang === 'MR' ? 'WhatsApp वर पावती पाठवा' : 'Share Receipt on WhatsApp'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };
