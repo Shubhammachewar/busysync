@@ -6,7 +6,7 @@ import {
   RotateCcw, Sparkles, Tag, ShieldCheck, Download, Printer,
   Database, Package, Box, Layers, CheckCircle2, AlertCircle,
   ArrowRightLeft, FileSpreadsheet, Copy, ExternalLink, Wand2,
-  SlidersHorizontal, ChevronDown, RefreshCw, Zap, Scan, QrCode
+  SlidersHorizontal, ChevronDown, RefreshCw, Zap, QrCode
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { 
@@ -579,10 +579,6 @@ export default function ScmCodeMappingComponent() {
   const [filterStatus, setFilterStatus] = useState('ALL'); // 'ALL', 'MAPPED', 'UNMAPPED'
   const [filterSize, setFilterSize] = useState('ALL');
 
-  // Fast Barcode Scanner state
-  const [barcodeQuery, setBarcodeInput] = useState('');
-  const barcodeInputRef = useRef(null);
-
   // Modal states
   const [showAddModal, setShowAddModal] = useState(false);
   const [newScmForm, setNewScmForm] = useState({
@@ -760,48 +756,6 @@ export default function ScmCodeMappingComponent() {
       .sort((a, b) => ((b.salesQty || b.openingStock || 0) - (a.salesQty || a.openingStock || 0)))
       .slice(0, 5);
   }, [busyItems, scmList]);
-
-  // USB / Bluetooth Barcode Scanner Handler
-  const handleBarcodeScan = (e) => {
-    if (e.key === 'Enter' || e.keyCode === 13) {
-      e.preventDefault();
-      const code = barcodeQuery.trim().toUpperCase();
-      if (!code) return;
-
-      const matchedBusyItem = busyItems.find(b => 
-        (b.barcode && b.barcode.toUpperCase() === code) ||
-        (b.itemCode && b.itemCode.toUpperCase() === code) ||
-        (b.name && b.name.toUpperCase().includes(code))
-      );
-
-      const matchedScm = scmList.find(s => 
-        (s.scmCode && s.scmCode.toUpperCase() === code) ||
-        (s.barcode && s.barcode.toUpperCase() === code)
-      );
-
-      if (matchedBusyItem && matchedScm) {
-        handleMapChange(matchedScm.scmCode, matchedBusyItem.itemCode);
-        toast.success(`⚡ Barcode Fast Linked: ${matchedScm.brandName} ➔ ${matchedBusyItem.name}`);
-        setBarcodeInput('');
-      } else if (matchedBusyItem) {
-        const bestScm = scmList.find(s => !s.mappedItemCode && s.brandName && matchedBusyItem.name.toUpperCase().includes(s.brandName.toUpperCase().split(' ')[0]));
-        if (bestScm) {
-          handleMapChange(bestScm.scmCode, matchedBusyItem.itemCode);
-          toast.success(`⚡ Auto-linked by Barcode: ${bestScm.brandName} ➔ ${matchedBusyItem.name}`);
-        } else {
-          setSearchTerm(matchedBusyItem.name);
-          toast.success(`Found item: ${matchedBusyItem.name}. Showing SCM options below.`);
-        }
-        setBarcodeInput('');
-      } else if (matchedScm) {
-        setSearchTerm(matchedScm.scmCode);
-        toast.success(`Found SCM code: ${matchedScm.scmCode}`);
-        setBarcodeInput('');
-      } else {
-        toast.error(`Barcode "${code}" not matched to any inventory item.`);
-      }
-    }
-  };
 
   // Pre-calculate fuzzy suggestions for all unmapped items
   const suggestionsMap = useMemo(() => {
@@ -1158,75 +1112,6 @@ export default function ScmCodeMappingComponent() {
               <Printer size={14} /> Print
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* ── USB / Bluetooth Barcode Scanner Fast Mapping Bar ── */}
-      <div style={{
-        background: 'var(--bg-secondary)',
-        border: '1.5px solid #3b82f6',
-        borderRadius: '0.85rem',
-        padding: '0.75rem 1.25rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '0.75rem',
-        boxShadow: '0 2px 8px rgba(59, 130, 246, 0.08)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <div style={{
-            width: 32,
-            height: 32,
-            borderRadius: '6px',
-            background: 'rgba(59, 130, 246, 0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#3b82f6'
-          }}>
-            <Scan size={18} />
-          </div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-primary)' }}>
-              ⚡ USB / Bluetooth Barcode Scanner Fast-Link
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-              Scan bottle barcode (EAN-13 / UPC / Item Code) with handheld scanner to immediately map
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1', maxWidth: 420 }}>
-          <input
-            ref={barcodeInputRef}
-            type="text"
-            placeholder="Scan bottle barcode & press Enter..."
-            value={barcodeQuery}
-            onChange={(e) => setBarcodeInput(e.target.value)}
-            onKeyDown={handleBarcodeScan}
-            style={{
-              width: '100%',
-              padding: '0.45rem 0.75rem',
-              borderRadius: '6px',
-              border: '1.5px solid #3b82f6',
-              background: 'var(--bg-primary)',
-              color: 'var(--text-primary)',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              outline: 'none',
-              fontFamily: 'monospace'
-            }}
-          />
-          {barcodeQuery && (
-            <button
-              onClick={() => handleBarcodeScan({ key: 'Enter', preventDefault: () => {} })}
-              className="btn btn-primary btn-sm"
-              style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', fontWeight: 800 }}
-            >
-              Match
-            </button>
-          )}
         </div>
       </div>
 
