@@ -11,7 +11,7 @@ import {
   WifiOff, Send, HelpCircle, Tag, Sprout, Home, Moon, Image as ImageIcon,
   Sparkles, BookOpen, Store, Search, Filter, ArrowLeftRight, Building, Award,
   ShoppingBag, Plus, Minus, Trash2, Truck, LayoutGrid, List, Eye, EyeOff, Settings,
-  Megaphone, Lock, Unlock, Camera, Package, RotateCcw, Info
+  Megaphone, Lock, Unlock, Camera, Package, RotateCcw, Info, Mic, MicOff, BarChart2, Star
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
@@ -113,6 +113,45 @@ const CustomerPassbook = () => {
 
   // 6g. UTR Screenshot Upload State
   const [utrScreenshot, setUtrScreenshot] = useState(null);
+
+  // 6h. Voice Search State
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+
+  const startVoiceSearch = (target = 'STORE') => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast.error(lang === 'MR' ? 'तुमच्या ब्राउझरमध्ये व्हॉइस सर्च उपलब्ध नाही' : (lang === 'HI' ? 'आपके ब्राउज़र में वॉइस सर्च उपलब्ध नहीं है' : 'Voice search is not supported in this browser'));
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = lang === 'MR' ? 'mr-IN' : (lang === 'HI' ? 'hi-IN' : 'en-IN');
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        setIsListeningVoice(true);
+        toast(lang === 'MR' ? '🎙️ बोला, ऐकत आहे...' : (lang === 'HI' ? '🎙️ बोलिए, सुन रहे हैं...' : '🎙️ Listening... speak now'), { icon: '🎙️' });
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        if (target === 'STORE') {
+          setStoreSearchQuery(transcript);
+        } else {
+          setBillsSearch(transcript);
+        }
+        toast.success(`🎙️ "${transcript}"`);
+      };
+
+      recognition.onerror = () => setIsListeningVoice(false);
+      recognition.onend = () => setIsListeningVoice(false);
+      recognition.start();
+    } catch (e) {
+      setIsListeningVoice(false);
+      toast.error('Voice search error');
+    }
+  };
 
   // 6c. Mini-Store Product Card Customization Configuration (Item Code, Stock, Price, Pack Size, Layout)
   const [storeCustomization, setStoreCustomization] = useState(() => {
@@ -398,6 +437,29 @@ const CustomerPassbook = () => {
     setShowStoreCartModal(true);
     toast.success(lang === 'MR' ? 'वस्तू पुन्हा कार्टमध्ये जोडल्या! 🛒' : 'Items added to cart for reorder! 🛒');
   };
+
+  // Dynamic Crop Season Expense Breakdown (Fertilizers, Seeds, Sprays, Other)
+  const seasonBreakdown = useMemo(() => {
+    if (!data?.vouchers) return { fert: 0, seed: 0, pest: 0, other: 0, total: 0 };
+    let fert = 0, seed = 0, pest = 0, other = 0;
+    const fertRegex = /खत|युरिया|urea|dap|potash|mop|ssp|npk|10:26:26|12:32:16|20:20:0|zinc|boron|magnesium|sulphur|fert|खाद|complex/i;
+    const seedRegex = /बियाणे|seed|soyabean|soya|cotton|bg ii|paddy|chana|wheat|maize|moong|urad|hybrid|बीज/i;
+    const pestRegex = /कीटक|औषध|तण|बुरशी|pest|insect|herb|fung|chlorpyri|glyphosate|atrazine|confidor|imidacloprid|coragen|कीटनाशक|दवा/i;
+
+    data.vouchers.forEach(v => {
+      if (v.type === 'INVOICE') {
+        const amt = Number(v.totalAmount) || 0;
+        const text = (v.items || []).map(i => `${i.itemName || ''}`).join(' ') + ' ' + (v.narration || '');
+        if (fertRegex.test(text)) fert += amt;
+        else if (seedRegex.test(text)) seed += amt;
+        else if (pestRegex.test(text)) pest += amt;
+        else other += amt;
+      }
+    });
+
+    const total = fert + seed + pest + other;
+    return { fert, seed, pest, other, total };
+  }, [data?.vouchers]);
 
   // 1-Click Share Passbook Summary with Family via WhatsApp
   const handleShareWithFamily = () => {
@@ -1587,17 +1649,41 @@ const CustomerPassbook = () => {
               </select>
             )}
 
-            {/* Language Switcher */}
+            {/* Sunlight Mode Toggle */}
             <button
-              onClick={() => setLang(l => l === 'MR' ? 'EN' : 'MR')}
+              type="button"
+              onClick={toggleDaylightMode}
+              title={lang === 'MR' ? 'सूर्यप्रकाश मोड (उन्हात स्वच्छ दिसण्यासाठी)' : (lang === 'HI' ? 'धूप मोड (तेज धूप में स्पष्टता)' : 'Sunlight High-Contrast Mode')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.2rem',
+                padding: '0.35rem 0.55rem',
+                borderRadius: '10px',
+                border: `1.5px solid ${daylightMode ? '#ea580c' : theme.cardBorder}`,
+                background: daylightMode ? '#fff7ed' : theme.cardBg,
+                color: daylightMode ? '#ea580c' : theme.textMuted,
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <Sun size={14} color={daylightMode ? '#ea580c' : undefined} />
+              <span>{daylightMode ? '☀️ ऑन' : '☀️'}</span>
+            </button>
+
+            {/* 3-Way Language Switcher (मराठी | हिंदी | English) */}
+            <button
+              type="button"
+              onClick={() => setLang(l => l === 'MR' ? 'HI' : (l === 'HI' ? 'EN' : 'MR'))}
               title="Change Language"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.2rem',
                 padding: '0.35rem 0.6rem',
-                fontSize: '0.75rem',
-                fontWeight: 700,
+                fontSize: '0.74rem',
+                fontWeight: 800,
                 borderRadius: '10px',
                 border: `1px solid ${theme.cardBorder}`,
                 background: theme.cardBg,
@@ -1606,7 +1692,7 @@ const CustomerPassbook = () => {
               }}
             >
               <Languages size={14} />
-              <span>{lang === 'MR' ? 'EN' : 'मराठी'}</span>
+              <span>{lang === 'MR' ? 'मराठी' : (lang === 'HI' ? 'हिंदी' : 'EN')}</span>
             </button>
 
             {/* Dark Mode Toggle */}
@@ -1800,6 +1886,42 @@ const CustomerPassbook = () => {
                   <span>{isPaidFull ? (lang === 'MR' ? 'बाकी निरंक' : 'Paid in Full') : (lang === 'MR' ? 'बाकी देणे' : 'Payment Due')}</span>
                 </div>
               </div>
+
+              {/* Crop Season Expense Breakdown Tile */}
+              {seasonBreakdown.total > 0 && (
+                <div style={{
+                  marginTop: '1rem',
+                  padding: '0.75rem',
+                  borderRadius: '14px',
+                  background: isPaidFull ? 'rgba(255,255,255,0.12)' : (dm ? '#131e32' : '#f8fafc'),
+                  border: `1px solid ${isPaidFull ? 'rgba(255,255,255,0.2)' : theme.cardBorder}`
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', fontWeight: 800 }}>
+                      <BarChart2 size={14} color={isPaidFull ? '#ffffff' : '#059669'} />
+                      <span>{lang === 'MR' ? 'हंगामी खरेदी विभागणी' : (lang === 'HI' ? 'मौसमी खरीद विवरण' : 'Seasonal Expense Breakdown')}</span>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, opacity: 0.9 }}>
+                      ₹{seasonBreakdown.total.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  {/* Multi-segment Color Bar */}
+                  <div style={{ display: 'flex', height: '6px', borderRadius: '10px', overflow: 'hidden', gap: '2px', marginBottom: '0.55rem' }}>
+                    {seasonBreakdown.fert > 0 && <div style={{ flex: seasonBreakdown.fert, background: '#10b981' }} />}
+                    {seasonBreakdown.seed > 0 && <div style={{ flex: seasonBreakdown.seed, background: '#3b82f6' }} />}
+                    {seasonBreakdown.pest > 0 && <div style={{ flex: seasonBreakdown.pest, background: '#f59e0b' }} />}
+                    {seasonBreakdown.other > 0 && <div style={{ flex: seasonBreakdown.other, background: '#94a3b8' }} />}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.25rem', fontSize: '0.68rem', textAlign: 'center' }}>
+                    <div>🌾 खते: <strong>₹{seasonBreakdown.fert.toLocaleString('en-IN')}</strong></div>
+                    <div>🌱 बियाणे: <strong>₹{seasonBreakdown.seed.toLocaleString('en-IN')}</strong></div>
+                    <div>🧪 औषधे: <strong>₹{seasonBreakdown.pest.toLocaleString('en-IN')}</strong></div>
+                    <div>📦 इतर: <strong>₹{seasonBreakdown.other.toLocaleString('en-IN')}</strong></div>
+                  </div>
+                </div>
+              )}
 
               {/* 3 Metric Stats (Opening Bal, Total Billed, Total Paid) */}
               <div style={{
@@ -2221,10 +2343,27 @@ const CustomerPassbook = () => {
                     outline: 'none'
                   }}
                 />
+                <button
+                  type="button"
+                  onClick={() => startVoiceSearch('BILLS')}
+                  style={{
+                    background: isListeningVoice ? 'rgba(239, 68, 68, 0.15)' : 'none',
+                    border: 'none',
+                    color: isListeningVoice ? '#ef4444' : theme.primary,
+                    cursor: 'pointer',
+                    padding: '0.2rem',
+                    borderRadius: '6px',
+                    display: 'flex',
+                    alignItems: 'center'
+                  }}
+                  title="Voice Search"
+                >
+                  <Mic size={15} />
+                </button>
                 {billsSearch && (
                   <button
                     onClick={() => setBillsSearch('')}
-                    style={{ background: 'none', border: 'none', color: theme.textMuted, cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', color: theme.textMuted, cursor: 'pointer', padding: '0.2rem' }}
                   >
                     <X size={14} />
                   </button>
@@ -2660,6 +2799,27 @@ const CustomerPassbook = () => {
                   boxSizing: 'border-box'
                 }}
               />
+              <button
+                type="button"
+                onClick={() => startVoiceSearch('STORE')}
+                style={{
+                  position: 'absolute',
+                  right: storeSearchQuery ? '2.1rem' : '0.65rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: isListeningVoice ? 'rgba(239, 68, 68, 0.15)' : 'transparent',
+                  border: 'none',
+                  color: isListeningVoice ? '#ef4444' : theme.primary,
+                  cursor: 'pointer',
+                  padding: '0.2rem',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+                title="Voice Search"
+              >
+                <Mic size={16} />
+              </button>
               {storeSearchQuery && (
                 <button
                   onClick={() => setStoreSearchQuery('')}

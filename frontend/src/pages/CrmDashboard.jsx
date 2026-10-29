@@ -3372,6 +3372,7 @@ _Sent automatically via BusySync._`;
                                 <th style={{ padding: '0.45rem 0.75rem' }}>Customer / Party</th>
                                 <th style={{ padding: '0.45rem 0.75rem' }}>Mobile</th>
                                 <th style={{ padding: '0.45rem 0.75rem', textAlign: 'right' }}>Dues Balance</th>
+                                <th style={{ padding: '0.45rem 0.5rem', textAlign: 'center' }}>WhatsApp</th>
                               </tr>
                             </thead>
                             <tbody>
