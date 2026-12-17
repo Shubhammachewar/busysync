@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { resolvePrimaryCompanyCode } = require('../../src/utils/companyHelper');
 
 // Try loading XLSX from backend or frontend node_modules
 let XLSX;
@@ -112,7 +113,8 @@ class AdvExportGenerator {
   /**
    * Loads complete company data from Prisma SQLite DB or local Data/ JSON fallback
    */
-  async loadCompanyData(companyCode = 'COMP0001') {
+  async loadCompanyData(companyCode = '') {
+    companyCode = await resolvePrimaryCompanyCode(this.prisma, companyCode);
     let company = null;
     let accounts = [];
     let items = [];
@@ -166,9 +168,9 @@ class AdvExportGenerator {
           const raw = JSON.parse(fs.readFileSync(companyJsonPath, 'utf8'));
           company = {
             companyCode,
-            name: raw.Name || raw.PrintName || 'SHUBHAM KRUSHI KENDRA',
-            gstin: raw.GSTNo || '27BETPM1437B1ZI',
-            address: raw.Address1 || 'BEHIND SAHKARI MILL'
+            name: raw.Name || raw.PrintName || `Company ${companyCode}`,
+            gstin: raw.GSTNo || '',
+            address: raw.Address1 || ''
           };
         } catch (_) {}
       }
@@ -194,12 +196,11 @@ class AdvExportGenerator {
     }
 
     if (!company) {
-      // Default to known metadata for COMP0001
       company = {
         companyCode,
-        name: 'SHUBHAM KRUSHI KENDRA',
-        gstin: '27BETPM1437B1ZI',
-        address: 'BEHIND SAHKARI MILL, MAHARASHTRA'
+        name: `Company ${companyCode}`,
+        gstin: '',
+        address: ''
       };
     }
 
@@ -558,8 +559,9 @@ class AdvExportGenerator {
   /**
    * Main entry point: Generates all export formats (Excel, CSV, XML) for a company
    */
-  async generateAll(companyCode = 'COMP0001', outputDir = null) {
-    const targetDir = outputDir || path.join(__dirname, 'output', companyCode);
+  async generateAll(companyCode = '', outputDir = null) {
+    companyCode = await resolvePrimaryCompanyCode(this.prisma, companyCode);
+    const targetDir = outputDir || path.join(__dirname, 'output', companyCode || 'DEFAULT');
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }

@@ -13,7 +13,7 @@ import QRCode from 'react-qr-code';
 import toast from 'react-hot-toast';
 import { useLicense } from '../contexts/LicenseContext';
 import SystemLockScreen from './SystemLockScreen';
-import OtaReleasePublisherCard from './OtaReleasePublisherCard';
+import { getFutureDateStr } from '../utils/fyHelper';
 
 const AVAILABLE_FEATURES = [
   // ── 1. Communication & WhatsApp ──
@@ -69,11 +69,11 @@ const ShipManagerPanel = () => {
   } = useLicense();
 
   // Ship Configuration State
-  const [clientName, setClientName] = useState('Krushak Agro Traders');
+  const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [targetHwid, setTargetHwid] = useState('');
   const [validityPreset, setValidityPreset] = useState('12'); // '1', '3', '6', '12', '36', 'LIFETIME', 'CUSTOM'
-  const [customExpiryDate, setCustomExpiryDate] = useState('2027-12-31');
+  const [customExpiryDate, setCustomExpiryDate] = useState(() => getFutureDateStr(1));
   const [disabledFeatureIds, setDisabledFeatureIds] = useState([]);
   const [maxUsers, setMaxUsers] = useState(5);
   const [licenseNotes, setLicenseNotes] = useState('');
@@ -707,7 +707,7 @@ const ShipManagerPanel = () => {
 
               {/* Sub-line Context */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div>Licensed Business: <strong style={{ color: 'var(--text-primary)' }}>{license?.clientName || 'Krushak Agro Traders'}</strong></div>
+                <div>Licensed Business: <strong style={{ color: 'var(--text-primary)' }}>{license?.clientName || 'Authorized Client'}</strong></div>
                 <div>Concurrent Terminals Allowed: <strong style={{ color: '#38bdf8' }}>{license?.maxUsers || 5} LAN Billing Counters</strong></div>
               </div>
             </div>
@@ -1131,7 +1131,7 @@ const ShipManagerPanel = () => {
               required
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              placeholder="e.g. Rathod Krushi Seva Kendra"
+              placeholder="e.g. Apex Enterprises / Retail Store"
               style={{
                 width: '100%',
                 padding: '0.65rem 0.85rem',
@@ -1217,7 +1217,7 @@ const ShipManagerPanel = () => {
               required
               value={targetHwid}
               onChange={(e) => setTargetHwid(e.target.value)}
-              placeholder="e.g. BS-MACH-7823-2A7C-0E91-158C or UNIVERSAL"
+              placeholder="e.g. BS-MACH-XXXX-XXXX-XXXX-XXXX or UNIVERSAL"
               style={{
                 width: '100%',
                 padding: '0.65rem 0.85rem',
@@ -1786,52 +1786,6 @@ const ShipManagerPanel = () => {
               <Key size={16} color="#059669" />
               {generatingKey ? 'Signing...' : 'Generate License Key & TXT'}
             </button>
-
-            {/* Package & Ship Archive */}
-            <button
-              onClick={handleBuildShipPackage}
-              disabled={packagingShip}
-              style={{
-                background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                border: 'none',
-                borderRadius: '0.65rem',
-                padding: '0.65rem 1.45rem',
-                color: '#fff',
-                fontSize: '0.88rem',
-                fontWeight: 700,
-                cursor: packagingShip ? 'wait' : 'pointer',
-                boxShadow: '0 4px 15px rgba(5, 150, 105, 0.4)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}
-            >
-              <Package size={16} />
-              {packagingShip ? 'Bundling & Compressing Archive...' : 'Generate Ship Archive (.zip / .rar)'}
-            </button>
-
-            {/* Build Single-File Setup .exe */}
-            <button
-              onClick={handleBuildSetupExe}
-              disabled={buildingSetupExe}
-              style={{
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                border: 'none',
-                borderRadius: '0.65rem',
-                padding: '0.65rem 1.45rem',
-                color: '#fff',
-                fontSize: '0.88rem',
-                fontWeight: 700,
-                cursor: buildingSetupExe ? 'wait' : 'pointer',
-                boxShadow: '0 4px 15px rgba(37, 99, 235, 0.4)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}
-            >
-              <Download size={16} />
-              {buildingSetupExe ? 'Compiling Inno Setup (.exe)...' : 'Build Setup Wizard (.exe)'}
-            </button>
           </div>
         </div>
       </div>
@@ -2020,7 +1974,7 @@ const ShipManagerPanel = () => {
                 Single-File Windows Setup (.exe) Ready!
               </h3>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
-                Branded Inno Setup installer for <strong>{setupExeResult.manifest?.clientName || clientName}</strong>. Installs to <code>C:\BusySync</code> with Desktop &amp; Start Menu shortcuts, and Firewall Port 3001 configured.
+                Branded Inno Setup installer for <strong>{setupExeResult.manifest?.clientName || clientName || 'Enterprise Client'}</strong>. Configures target folder, Desktop &amp; Start Menu shortcuts, and Firewall Port 3001.
               </p>
             </div>
           </div>
@@ -2034,7 +1988,7 @@ const ShipManagerPanel = () => {
 
             <div>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Target Installation Path</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.2rem' }}>C:\BusySync</div>
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.2rem' }}>{setupExeResult.manifest?.targetDirectory || 'Selected Install Folder'}</div>
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Admin Privileges &amp; Firewall Rule Included</div>
             </div>
 
@@ -3287,9 +3241,6 @@ const ShipManagerPanel = () => {
         )}
       </div>
 
-      {/* ── CARD 7: OTA RELEASE PUBLISHER & MASTER DISTRIBUTION SERVER ── */}
-      <OtaReleasePublisherCard />
-
       {/* ── REVOCATION CONFIRMATION MODAL ── */}
       {revokingEntry && (
         <div style={{
@@ -3398,10 +3349,10 @@ const ShipManagerPanel = () => {
       )}
       {/* ── WHATSAPP 1-CLICK RENEWAL REQUEST QR MODAL ── */}
       {showWhatsAppRenewalModal && (() => {
-        const supportPhone = '917020954451';
-        const clientTitle = license?.clientName || 'Shubham Krushi Kendra';
+        const supportPhone = String(clientPhone || '').replace(/\D/g, '');
+        const clientTitle = license?.clientName || 'Enterprise Client';
         const rawMessage = `Hi, please renew BusySync ERP license for Machine Code: ${hwid || 'BS-MACH'} (${clientTitle}).`;
-        const waLink = `https://wa.me/${supportPhone}?text=${encodeURIComponent(rawMessage)}`;
+        const waLink = supportPhone ? `https://wa.me/${supportPhone}?text=${encodeURIComponent(rawMessage)}` : `https://wa.me/?text=${encodeURIComponent(rawMessage)}`;
 
         return (
           <div style={{
@@ -3473,7 +3424,7 @@ const ShipManagerPanel = () => {
                 flexDirection: 'column',
                 gap: '0.4rem'
               }}>
-                <div><strong>Helpline WhatsApp:</strong> <code>+91 7020954451</code></div>
+                <div><strong>Vendor Contact:</strong> <code>{supportPhone || 'Configured Support Number'}</code></div>
                 <div><strong>Machine Code:</strong> <code>{hwid}</code></div>
                 <div style={{ fontStyle: 'italic', color: 'var(--text-tertiary)', borderTop: '1px solid var(--glass-border)', paddingTop: '0.4rem', marginTop: '0.2rem' }}>
                   "{rawMessage}"

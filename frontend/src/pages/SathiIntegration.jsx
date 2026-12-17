@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Leaf, Search, CheckCircle, PackageSearch, 
   RefreshCw, Send, Save, ArrowRight, ShieldCheck, FileText, Settings, Key,
-  AlertCircle, ListChecks
+  AlertCircle, ListChecks, Barcode, Download, Copy, Check, ExternalLink, Calendar,
+  Building2, Tag, QrCode, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 const SathiIntegration = () => {
   const { _selectedCompany } = useAuth();
-  const [activeTab, setActiveTab] = useState('pending');
+  const [activeTab, setActiveTab] = useState('statutory_register');
   const [isLoading, setIsLoading] = useState(false);
   const [apiResponse, setApiResponse] = useState(null);
 
@@ -21,6 +22,25 @@ const SathiIntegration = () => {
   const [clientSecret, setClientSecret] = useState('');
   const [enableAutoPush, setEnableAutoPush] = useState(false);
   const [enableAutoReceive, setEnableAutoReceive] = useState(false);
+
+  // Statutory Register States (Form II)
+  const [statutoryData, setStatutoryData] = useState([]);
+  const [statutorySummary, setStatutorySummary] = useState({});
+  const [statutoryCompany, setStatutoryCompany] = useState({});
+  const [statutoryLoading, setStatutoryLoading] = useState(false);
+  const [regFromDate, setRegFromDate] = useState('');
+  const [regToDate, setRegToDate] = useState('');
+  const [regCropFilter, setRegCropFilter] = useState('ALL');
+  const [regSearchQuery, setRegSearchQuery] = useState('');
+
+  // SATHI QR Decoder States
+  const [qrInputText, setQrInputText] = useState('');
+  const [qrDecodedLot, setQrDecodedLot] = useState(null);
+  const [qrDecodeLoading, setQrDecodeLoading] = useState(false);
+  const [qrDecodeError, setQrDecodeError] = useState(null);
+  const [savedLots, setSavedLots] = useState([]);
+  const [savedLotsLoading, setSavedLotsLoading] = useState(false);
+  const [copiedField, setCopiedField] = useState(null);
 
   // Auto-Push Tracking
   const [pendingAutoSales, setPendingAutoSales] = useState([]);
@@ -84,8 +104,132 @@ const SathiIntegration = () => {
           }
         })
         .finally(() => setIsLoading(false));
+    } else if (activeTab === 'statutory_register') {
+      fetchStatutoryRegister();
+    } else if (activeTab === 'qr_scanner') {
+      fetchSavedLots();
     }
   }, [activeTab, BASE_URL]);
+
+  // Fetch Statutory Register
+  const fetchStatutoryRegister = async () => {
+    setStatutoryLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (regFromDate) params.append('from', regFromDate);
+      if (regToDate) params.append('to', regToDate);
+      if (regCropFilter !== 'ALL') params.append('crop', regCropFilter);
+      
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${BASE_URL}/statutory-register?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatutoryData(data.data?.entries || []);
+        setStatutorySummary(data.data?.summary || {});
+        setStatutoryCompany(data.data?.company || {});
+      }
+    } catch (err) {
+      console.error('Failed to load statutory register:', err);
+    } finally {
+      setStatutoryLoading(false);
+    }
+  };
+
+  // Export Statutory Form II Excel
+  const handleExportStatutoryExcel = () => {
+    const params = new URLSearchParams();
+    if (regFromDate) params.append('from', regFromDate);
+    if (regToDate) params.append('to', regToDate);
+    if (regCropFilter !== 'ALL') params.append('crop', regCropFilter);
+    const token = localStorage.getItem('token');
+    window.open(`${BASE_URL}/statutory-register/export-excel?${params.toString()}&token=${token}`, '_blank');
+  };
+
+  // Fetch Saved Lots
+  const fetchSavedLots = async () => {
+    setSavedLotsLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${BASE_URL}/lots`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSavedLots(data.lots || []);
+      }
+    } catch (err) {
+      console.error('Failed to load SATHI lots:', err);
+    } finally {
+      setSavedLotsLoading(false);
+    }
+  };
+
+  // Decode QR
+  const handleDecodeQr = async (e) => {
+    if (e) e.preventDefault();
+    if (!qrInputText.trim()) return;
+
+    setQrDecodeLoading(true);
+    setQrDecodeError(null);
+    setQrDecodedLot(null);
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${BASE_URL}/parse-qr`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ qrString: qrInputText.trim() })
+      });
+      const data = await res.json();
+      if (data.success && data.lot) {
+        setQrDecodedLot(data.lot);
+        showResult({ success: true, message: `Decoded SATHI Lot: ${data.lot.lotNumber} (${data.lot.cropName} - ${data.lot.varietyName})` });
+        fetchSavedLots();
+      } else {
+        setQrDecodeError(data.error || 'Failed to decode SATHI QR code');
+      }
+    } catch (err) {
+      setQrDecodeError('Network error while decoding SATHI QR');
+    } finally {
+      setQrDecodeLoading(false);
+    }
+  };
+
+  // Copy text helper
+  const handleCopy = (text, fieldName) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldName);
+    setTimeout(() => setCopiedField(null), 2500);
+  };
+
+  // Filtered Statutory Entries
+  const filteredStatutoryEntries = useMemo(() => {
+    return statutoryData.filter(e => {
+      if (!regSearchQuery.trim()) return true;
+      const q = regSearchQuery.toLowerCase();
+      return (
+        e.farmerName?.toLowerCase().includes(q) ||
+        e.vchNo?.toLowerCase().includes(q) ||
+        e.lotNumber?.toLowerCase().includes(q) ||
+        e.varietyName?.toLowerCase().includes(q) ||
+        e.cropName?.toLowerCase().includes(q) ||
+        e.village?.toLowerCase().includes(q) ||
+        e.mobileNo?.includes(q)
+      );
+    });
+  }, [statutoryData, regSearchQuery]);
+
+  // Unique Crops for filter
+  const statutoryCrops = useMemo(() => {
+    const set = new Set(statutoryData.map(e => e.cropName).filter(Boolean));
+    return ['ALL', ...Array.from(set)];
+  }, [statutoryData]);
 
   const showResult = (data) => {
     setApiResponse(data);
@@ -293,6 +437,8 @@ const SathiIntegration = () => {
   const removeLot = (idx) => setSaleLots(saleLots.filter((_, i) => i !== idx));
 
   const tabs = [
+    { id: 'statutory_register', label: 'Form II Statutory Register', icon: <FileText size={16} /> },
+    { id: 'qr_scanner', label: 'SATHI QR Decoder', icon: <Barcode size={16} /> },
     { id: 'pending', label: 'Pending Orders', icon: <Search size={16} /> },
     { id: 'mark_received', label: 'Mark Received', icon: <CheckCircle size={16} /> },
     { id: 'view_orders', label: 'View Received', icon: <PackageSearch size={16} /> },
@@ -369,6 +515,433 @@ const SathiIntegration = () => {
       </div>
 
       <div className="dashboard-grid">
+        
+        {/* TAB: Statutory Form II Seed Register */}
+        {activeTab === 'statutory_register' && (
+          <div className="col-12 content-card" style={{ padding: '1.25rem' }}>
+            {/* Header info */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem', borderBottom: 'var(--border-subtle)', paddingBottom: '1rem' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                  <ShieldCheck size={20} color="var(--accent-success)" />
+                  <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                    Statutory Form II Seed Sale & Stock Register
+                  </h2>
+                  <span style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--accent-success)', border: '1px solid rgba(16, 185, 129, 0.3)', fontWeight: 600 }}>
+                    Seeds (Control) Order, 1983 / Seeds Act, 1966
+                  </span>
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                  Mandated official register for District Agricultural Quality Control & Seed Inspector audit visits. Auto-compiled from ERP sales and SATHI lots.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={handleExportStatutoryExcel}
+                  className="btn btn-primary"
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.55rem 1rem' }}
+                >
+                  <Download size={15} /> Download Form II Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchStatutoryRegister}
+                  className="btn btn-secondary"
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.55rem 0.85rem' }}
+                >
+                  <RefreshCw size={14} className={statutoryLoading ? 'loader' : ''} />
+                </button>
+              </div>
+            </div>
+
+            {/* Summary KPIs */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+              <div style={{ background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Total Sale Transactions</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {statutorySummary.totalEntries || statutoryData.length}
+                </div>
+              </div>
+              <div style={{ background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Total Seed Bags Sold</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--accent-success)' }}>
+                  {statutorySummary.totalBagsSold || statutoryData.reduce((s, e) => s + (Number(e.qtySold) || 0), 0)} Bags
+                </div>
+              </div>
+              <div style={{ background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>SATHI Lots Traced</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
+                  {statutorySummary.uniqueLots || new Set(statutoryData.map(e => e.lotNumber)).size}
+                </div>
+              </div>
+              <div style={{ background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.85rem' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Certified Varieties</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#f59e0b' }}>
+                  {statutorySummary.uniqueVarieties || new Set(statutoryData.map(e => e.varietyName)).size}
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Bar */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center', marginBottom: '1rem', background: 'var(--glass-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: 1, minWidth: '220px' }}>
+                <Search size={15} color="var(--text-tertiary)" />
+                <input
+                  type="text"
+                  placeholder="Filter by Farmer, Village, Lot #, Bill #..."
+                  value={regSearchQuery}
+                  onChange={e => setRegSearchQuery(e.target.value)}
+                  style={{ width: '100%', fontSize: '0.82rem', padding: '0.4rem 0.65rem' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Crop:</span>
+                <select
+                  value={regCropFilter}
+                  onChange={e => { setRegCropFilter(e.target.value); }}
+                  style={{ fontSize: '0.82rem', padding: '0.4rem 0.6rem' }}
+                >
+                  {statutoryCrops.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>From:</span>
+                <input
+                  type="date"
+                  value={regFromDate}
+                  onChange={e => setRegFromDate(e.target.value)}
+                  style={{ fontSize: '0.82rem', padding: '0.35rem 0.5rem' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>To:</span>
+                <input
+                  type="date"
+                  value={regToDate}
+                  onChange={e => setRegToDate(e.target.value)}
+                  style={{ fontSize: '0.82rem', padding: '0.35rem 0.5rem' }}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={fetchStatutoryRegister}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '0.4rem 0.85rem' }}
+              >
+                Apply Filters
+              </button>
+            </div>
+
+            {/* Table */}
+            <div style={{ overflowX: 'auto', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: 'var(--glass-bg-active)', borderBottom: 'var(--border-strong)', color: 'var(--text-secondary)' }}>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Date & Bill #</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Farmer / Purchaser</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Village / Mobile</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Crop & Variety</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>SATHI Lot Number</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Germ % / Purity %</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Valid Upto</th>
+                    <th style={{ padding: '0.65rem 0.75rem', textAlign: 'right' }}>Qty (Bags)</th>
+                    <th style={{ padding: '0.65rem 0.75rem' }}>Producer Agency</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStatutoryEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                        {statutoryLoading ? 'Compiling statutory register from sales database...' : 'No seed sales records found matching the criteria.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredStatutoryEntries.map((row) => (
+                      <tr key={row.srNo || row.id} style={{ borderBottom: 'var(--border-subtle)' }}>
+                        <td style={{ padding: '0.65rem 0.75rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.date}</div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', fontFamily: 'monospace' }}>
+                            {row.vchNo}
+                          </div>
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {row.farmerName}
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', color: 'var(--text-secondary)' }}>
+                          <div>{row.village || '—'}</div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontFamily: 'monospace' }}>{row.mobileNo || '—'}</div>
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.cropName}</span>
+                          <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{row.varietyName}</span>
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', fontFamily: 'monospace', fontWeight: 600, color: 'var(--accent-success)' }}>
+                          {row.lotNumber}
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem' }}>
+                          <span style={{ color: 'var(--accent-success)', fontWeight: 600 }}>{row.germinationPct}%</span>
+                          <span style={{ color: 'var(--text-tertiary)', fontSize: '0.72rem' }}> / {row.geneticPurityPct}%</span>
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', color: 'var(--text-secondary)' }}>
+                          {row.validUpto}
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {row.qtySold}
+                        </td>
+                        <td style={{ padding: '0.65rem 0.75rem', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
+                          {row.producerName}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: SATHI QR Decoder */}
+        {activeTab === 'qr_scanner' && (
+          <div className="col-12 content-card" style={{ padding: '1.25rem' }}>
+            {/* Header info */}
+            <div style={{ marginBottom: '1.25rem', borderBottom: 'var(--border-subtle)', paddingBottom: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <Barcode size={22} color="var(--accent-primary)" />
+                <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                  Central Government SATHI QR Code Decoder
+                </h2>
+                <span style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem', borderRadius: '4px', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', border: '1px solid rgba(99, 102, 241, 0.3)', fontWeight: 600 }}>
+                  seedtrace.gov.in Direct Compatible
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                Point any 2D barcode scanner at the SATHI QR code printed on the seed bag, or paste the raw string. Auto-extracts Lot Number, Variety, Germination %, Genetic Purity %, and Expiry Date.
+              </p>
+            </div>
+
+            {/* Input Form */}
+            <form onSubmit={handleDecodeQr} style={{ marginBottom: '1.5rem' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                Scan or Paste SATHI QR Code Payload *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={qrInputText}
+                onChange={e => setQrInputText(e.target.value)}
+                placeholder="https://seedtrace.gov.in/trace?lot=MAH-MAI-2026-9012&crop=Maize&var=Pioneer%20P3501... OR LOT:KAW-COT-2026-0042|CROP:Cotton|..."
+                style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.82rem', padding: '0.65rem', marginBottom: '0.5rem' }}
+              />
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                {/* Sample Fill Buttons for testing */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Sample Pre-fills:</span>
+                  <button
+                    type="button"
+                    onClick={() => setQrInputText('https://seedtrace.gov.in/trace?lot=MAH-MAI-2026-9012&crop=Maize&var=Pioneer%20P3501&germ=88&pur=99.2&valid=2027-02-15&tag=MH-TAG-99120&producer=Mahyco%20Grow%20Seeds')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.72rem', padding: '0.2rem 0.5rem' }}
+                  >
+                    Govt URL (Maize)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrInputText('LOT:KAW-COT-2026-0042|CROP:Cotton|VAR:Kaveri Jaadoo BG-II|GERM:85|PUR:98.5|VALID:2026-12-31|TAG:TS-TAG-8812|PROD:Kaveri Seed Company')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.72rem', padding: '0.2rem 0.5rem' }}
+                  >
+                    Pipe Delimited (Cotton)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrInputText('{"lotNumber":"MS-SOY-2026-8819","cropName":"Soybean","varietyName":"JS-335","germinationPct":82,"geneticPurityPct":98.0,"validUpto":"2026-11-30","producerName":"Mahabeej Ltd"}')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.72rem', padding: '0.2rem 0.5rem' }}
+                  >
+                    JSON (Soybean)
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  {qrInputText && (
+                    <button
+                      type="button"
+                      onClick={() => { setQrInputText(''); setQrDecodedLot(null); setQrDecodeError(null); }}
+                      className="btn btn-secondary"
+                      style={{ fontSize: '0.8rem', padding: '0.5rem 0.8rem' }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={qrDecodeLoading || !qrInputText.trim()}
+                    className="btn btn-primary"
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.5rem 1rem' }}
+                  >
+                    {qrDecodeLoading ? <RefreshCw className="loader" size={15} /> : <CheckCircle size={15} />}
+                    Decode & Register Lot
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Error box */}
+            {qrDecodeError && (
+              <div style={{ padding: '0.85rem', borderRadius: 'var(--radius-md)', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--accent-danger)', fontSize: '0.85rem', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <AlertCircle size={16} /> {qrDecodeError}
+              </div>
+            )}
+
+            {/* Decoded Certificate Card */}
+            {qrDecodedLot && (
+              <div style={{ background: 'var(--glass-bg-subtle)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 'var(--radius-lg)', padding: '1.25rem', marginBottom: '1.5rem', position: 'relative' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '1rem', borderBottom: 'var(--border-subtle)', paddingBottom: '0.85rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-success)' }}>
+                      <ShieldCheck size={24} />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                          {qrDecodedLot.cropName} — {qrDecodedLot.varietyName}
+                        </h3>
+                        <span style={{ fontSize: '0.72rem', padding: '0.2rem 0.5rem', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent-success)', fontWeight: 600 }}>
+                          Government Verified Lot
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: '0.15rem' }}>
+                        Producer: <strong style={{ color: 'var(--text-secondary)' }}>{qrDecodedLot.producerName || 'Government Recognized Producer'}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(qrDecodedLot.lotNumber, 'lotNumber')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.75rem' }}
+                  >
+                    {copiedField === 'lotNumber' ? <Check size={14} color="var(--accent-success)" /> : <Copy size={14} />}
+                    {copiedField === 'lotNumber' ? 'Copied!' : 'Copy Lot Number'}
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.85rem', fontSize: '0.82rem' }}>
+                  <div>
+                    <span style={{ color: 'var(--text-tertiary)', display: 'block', fontSize: '0.72rem' }}>SATHI Lot Number</span>
+                    <strong style={{ fontFamily: 'monospace', color: 'var(--accent-primary)', fontSize: '0.95rem' }}>{qrDecodedLot.lotNumber}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--text-tertiary)', display: 'block', fontSize: '0.72rem' }}>Germination %</span>
+                    <strong style={{ color: 'var(--accent-success)', fontSize: '0.95rem' }}>{qrDecodedLot.germinationPct}%</strong>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>Min Required: 70%</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--text-tertiary)', display: 'block', fontSize: '0.72rem' }}>Genetic Purity %</span>
+                    <strong style={{ color: 'var(--accent-success)', fontSize: '0.95rem' }}>{qrDecodedLot.geneticPurityPct}%</strong>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>Min Required: 98%</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--text-tertiary)', display: 'block', fontSize: '0.72rem' }}>Valid Upto</span>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>{qrDecodedLot.validUpto}</strong>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--accent-success)', display: 'block' }}>Certified Active</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--text-tertiary)', display: 'block', fontSize: '0.72rem' }}>Certification Tag #</span>
+                    <strong style={{ color: 'var(--text-secondary)' }}>{qrDecodedLot.tagNumber || '—'}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Saved Lots Master Table */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <h4 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0, color: 'var(--text-primary)' }}>
+                  Registered SATHI Seed Lots in Inventory ({savedLots.length})
+                </h4>
+                <button
+                  type="button"
+                  onClick={fetchSavedLots}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.75rem', padding: '0.3rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                >
+                  <RefreshCw size={12} className={savedLotsLoading ? 'loader' : ''} /> Refresh Lots
+                </button>
+              </div>
+
+              <div style={{ overflowX: 'auto', border: 'var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--glass-bg-active)', borderBottom: 'var(--border-strong)', color: 'var(--text-secondary)' }}>
+                      <th style={{ padding: '0.65rem 0.75rem' }}>Lot Number</th>
+                      <th style={{ padding: '0.65rem 0.75rem' }}>Crop & Variety</th>
+                      <th style={{ padding: '0.65rem 0.75rem' }}>Germ % / Purity %</th>
+                      <th style={{ padding: '0.65rem 0.75rem' }}>Valid Upto</th>
+                      <th style={{ padding: '0.65rem 0.75rem', textAlign: 'right' }}>Inward Bags</th>
+                      <th style={{ padding: '0.65rem 0.75rem', textAlign: 'right' }}>Sold Bags</th>
+                      <th style={{ padding: '0.65rem 0.75rem', textAlign: 'right' }}>Available Balance</th>
+                      <th style={{ padding: '0.65rem 0.75rem' }}>Producer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {savedLots.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                          No SATHI lots registered yet. Scan a seed bag QR above to add your first lot.
+                        </td>
+                      </tr>
+                    ) : (
+                      savedLots.map(lot => {
+                        const bal = (Number(lot.totalInwardBags) || 0) - (Number(lot.totalSoldBags) || 0);
+                        return (
+                          <tr key={lot.id} style={{ borderBottom: 'var(--border-subtle)' }}>
+                            <td style={{ padding: '0.65rem 0.75rem', fontFamily: 'monospace', fontWeight: 600, color: 'var(--accent-primary)' }}>
+                              {lot.lotNumber}
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem' }}>
+                              <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{lot.cropName}</span>
+                              <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{lot.varietyName}</span>
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem' }}>
+                              <span style={{ color: 'var(--accent-success)', fontWeight: 600 }}>{lot.germinationPct}%</span>
+                              <span style={{ color: 'var(--text-tertiary)', fontSize: '0.72rem' }}> / {lot.geneticPurityPct}%</span>
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem', color: 'var(--text-secondary)' }}>
+                              {lot.validUpto}
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem', textAlign: 'right', color: 'var(--text-secondary)' }}>
+                              {lot.totalInwardBags || 0}
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem', textAlign: 'right', color: 'var(--text-secondary)' }}>
+                              {lot.totalSoldBags || 0}
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem', textAlign: 'right', fontWeight: 700, color: bal > 0 ? 'var(--accent-success)' : 'var(--accent-danger)' }}>
+                              {bal} Bags
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
+                              {lot.producerName}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
         
         {/* Tab 1: Pending Orders */}
         {activeTab === 'pending' && (

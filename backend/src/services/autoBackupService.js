@@ -56,7 +56,7 @@ class AutoBackupService {
       enabled: true,
       scheduleTime: '21:00', // 9:00 PM Daily
       frequency: 'daily', // 'daily' | '12hours' | '6hours' | 'hourly'
-      primaryDestination: 'C:\\BusySync\\Backups',
+      primaryDestination: path.join(this.rootDir, 'backups'),
       secondaryDestination: '',
       retentionCount: 14,
       includeBusyMdb: true,

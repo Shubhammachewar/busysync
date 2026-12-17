@@ -599,7 +599,7 @@ export default function BulkPriceEditor({
                   <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
                   <input
                     type="text"
-                    placeholder="Search items by name or item code..."
+                    placeholder="Search items by name, group or category..."
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     style={{ width: '100%', paddingLeft: '2rem', fontSize: '0.82rem' }}
@@ -1066,7 +1066,7 @@ export default function BulkPriceEditor({
               <table className="page-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 85 }}>Code</th>
+                    <th style={{ width: 50, textAlign: 'center' }}>#</th>
                     <th style={{ minWidth: 220 }}>Customer / Party Name</th>
                     <th style={{ width: 140 }}>Group</th>
                     <th style={{ width: 120 }}>Contact</th>
@@ -1083,19 +1083,19 @@ export default function BulkPriceEditor({
                       </td>
                     </tr>
                   ) : (
-                    filteredAccounts.map(acc => {
+                    filteredAccounts.map((acc, idx) => {
                       const isEdited = modifiedAccountLinks[acc.masterCode] !== undefined;
                       const activePl = modifiedAccountLinks[acc.masterCode] || acc.defaultPriceList || 'STANDARD';
 
                       return (
                         <tr
-                          key={acc.masterCode}
+                          key={acc.masterCode || idx}
                           style={{
                             background: isEdited ? 'rgba(245, 158, 11, 0.08)' : 'transparent'
                           }}
                         >
-                          <td style={{ fontFamily: 'monospace', color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
-                            #{acc.masterCode}
+                          <td style={{ textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
+                            {idx + 1}
                           </td>
 
                           <td>

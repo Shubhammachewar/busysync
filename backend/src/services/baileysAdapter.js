@@ -45,6 +45,105 @@ class BaileysAdapter {
     this.reconnectTimer = null;
     this.saveCreds = null;
     this.reconnectAttempts = 0;
+    this.heartbeatTimer = null;
+    this._sendChain = Promise.resolve();
+    this._lastSendCompletedAt = 0;
+    this._burstTimestamps = [];
+    this._settingCache = { ts: 0, value: null };
+  }
+
+  _withSendLock(task) {
+    const next = this._sendChain.then(task, task);
+    this._sendChain = next.catch(() => {});
+    return next;
+  }
+
+  async _getGlobalAntiBanSetting() {
+    const now = Date.now();
+    if (this._settingCache && (now - this._settingCache.ts) < 15000 && this._settingCache.value !== undefined) {
+      return this._settingCache.value;
+    }
+    try {
+      const { getSharedPrisma } = require('../utils/prismaClient');
+      const prisma = getSharedPrisma();
+      const s = prisma ? await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null) : null;
+      this._settingCache = { ts: now, value: s };
+      return s;
+    } catch (_) {
+      this._settingCache = { ts: now, value: null };
+      return null;
+    }
+  }
+
+  async _enforceSendPacing(jid, options = {}) {
+    const isTest = Boolean(options?.isTest);
+    const isFollowup = Boolean(options?.isFollowupMedia);
+    const isInteractive = Boolean(options?.isInteractive);
+    const setting = await this._getGlobalAntiBanSetting();
+    const antiBanOn = setting?.antiBanEnabled ?? true;
+
+    const minGapMs = isFollowup
+      ? 1800
+      : (isTest ? 400 : (isInteractive ? 1500 : (antiBanOn ? 2500 : 1000)));
+    const elapsed = Date.now() - (this._lastSendCompletedAt || 0);
+    if (elapsed < minGapMs) {
+      const jitter = Math.floor(Math.random() * 450);
+      await new Promise(r => setTimeout(r, (minGapMs - elapsed) + jitter));
+    }
+
+    if (antiBanOn && !isTest && !isFollowup && !isInteractive) {
+      const now = Date.now();
+      const burstWindowMs = 180 * 1000;
+      this._burstTimestamps = (this._burstTimestamps || []).filter(ts => (now - ts) < burstWindowMs);
+      const burstLimit = Math.max(2, Number(setting?.burstProtectionLimit) || 5);
+      const coolOffSec = Math.max(15, Number(setting?.burstCoolOffSeconds) || 45);
+      if (this._burstTimestamps.length >= burstLimit) {
+        console.warn(`[BaileysAdapter] ⚠️ Anti-Burst Shield: ${this._burstTimestamps.length}/${burstLimit} msgs sent within 3m. Cooling off for ${coolOffSec}s...`);
+        await new Promise(r => setTimeout(r, coolOffSec * 1000));
+        this._burstTimestamps = [];
+      }
+    }
+
+    if (antiBanOn && !isTest && !options?.skipPresence && this.sock?.sendPresenceUpdate && !jid.includes('@newsletter') && !jid.includes('@broadcast')) {
+      try {
+        await this.sock.sendPresenceUpdate('composing', jid).catch(() => {});
+        await new Promise(r => setTimeout(r, isFollowup ? 400 : (650 + Math.floor(Math.random() * 450))));
+        await this.sock.sendPresenceUpdate('paused', jid).catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  _recordSendCompleted(options = {}) {
+    this._lastSendCompletedAt = Date.now();
+    if (!options?.isTest && !options?.isFollowupMedia) {
+      this._burstTimestamps.push(this._lastSendCompletedAt);
+    }
+  }
+
+  /**
+   * Proactive 45-second keep-alive heartbeat ping
+   * Automatically rehydrates silent socket dropouts without requiring QR re-scan
+   */
+  startSessionHeartbeat() {
+    this.stopSessionHeartbeat();
+    this.heartbeatTimer = setInterval(async () => {
+      if (this.status !== 'CONNECTED' || !this.sock) return;
+      try {
+        if (typeof this.sock.sendPresenceUpdate === 'function') {
+          await this.sock.sendPresenceUpdate('available');
+        }
+      } catch (err) {
+        console.warn('[BaileysAdapter] Heartbeat ping failed. Triggering silent session rehydration...', err.message);
+        this.scheduleReconnect(1000);
+      }
+    }, 45000);
+  }
+
+  stopSessionHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
   }
 
   formatJid(recipient) {
@@ -102,6 +201,332 @@ class BaileysAdapter {
     const groups = await this.getGroups();
     const channels = await this.getChannels();
     return [...channels, ...groups];
+  }
+
+  initLidCache() {
+    if (this._lidPhoneCache && this._lidPhoneCache.size > 0) return this._lidPhoneCache;
+    this._lidPhoneCache = new Map();
+    try {
+      if (fs.existsSync(this.authDir)) {
+        const files = fs.readdirSync(this.authDir);
+        for (const f of files) {
+          if (f.startsWith('lid-mapping-') && f.endsWith('_reverse.json')) {
+            const lidUser = f.replace('lid-mapping-', '').replace('_reverse.json', '');
+            try {
+              const pn = JSON.parse(fs.readFileSync(path.join(this.authDir, f), 'utf8'));
+              const digits = String(pn).replace(/\D/g, '');
+              if (digits) this._lidPhoneCache.set(lidUser, digits);
+            } catch (_) {}
+          } else if (f.startsWith('lid-mapping-') && f.endsWith('.json')) {
+            const pnUser = f.replace('lid-mapping-', '').replace('.json', '');
+            try {
+              const lid = JSON.parse(fs.readFileSync(path.join(this.authDir, f), 'utf8'));
+              const lidDigits = String(lid).replace(/\D/g, '');
+              const pnDigits = pnUser.replace(/\D/g, '');
+              if (lidDigits && pnDigits) this._lidPhoneCache.set(lidDigits, pnDigits);
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[BaileysAdapter] Error loading LID cache:', err.message);
+    }
+    return this._lidPhoneCache;
+  }
+
+  resolveParticipantPhone(p) {
+    if (!p) return { mobileNo: '', fullPhone: '', isLid: false, isValidPhone: false };
+
+    // 1. Check if p has phoneNumber (official Baileys contact property)
+    if (p.phoneNumber) {
+      const clean = String(p.phoneNumber).replace(/\D/g, '');
+      const valid10 = clean.length >= 10 ? clean.slice(-10) : clean;
+      if (valid10.length === 10 && /^[6-9]/.test(valid10)) {
+        return { mobileNo: valid10, fullPhone: clean, isLid: false, isValidPhone: true };
+      }
+    }
+
+    const jid = p.id || p.jid || '';
+    const cleanDigits = jid.replace(/@.*$/, '').split(':')[0].replace(/\D/g, '');
+
+    // 2. If JID is standard PN (@s.whatsapp.net or @c.us)
+    if (jid.includes('@s.whatsapp.net') || jid.includes('@c.us')) {
+      const valid10 = cleanDigits.slice(-10);
+      const isValid = valid10.length === 10 && /^[6-9]/.test(valid10);
+      return { mobileNo: valid10, fullPhone: cleanDigits, isLid: false, isValidPhone: isValid };
+    }
+
+    // 3. If JID is LID (@lid) or starts with LID domain
+    if (jid.includes('@lid') || cleanDigits.length > 12) {
+      if (!this._lidPhoneCache) this.initLidCache();
+      let resolvedPn = this._lidPhoneCache.get(cleanDigits);
+
+      // Check on disk if not in memory cache
+      if (!resolvedPn) {
+        const reverseFile = path.join(this.authDir, `lid-mapping-${cleanDigits}_reverse.json`);
+        try {
+          if (fs.existsSync(reverseFile)) {
+            const val = JSON.parse(fs.readFileSync(reverseFile, 'utf8'));
+            resolvedPn = String(val).replace(/\D/g, '');
+            if (resolvedPn) this._lidPhoneCache.set(cleanDigits, resolvedPn);
+          }
+        } catch (_) {}
+      }
+
+      // Check Baileys internal signalRepository lidMapping cache if available
+      if (!resolvedPn) {
+        try {
+          if (this.sock?.signalRepository?.lidMapping?.mappingCache) {
+            const cached = this.sock.signalRepository.lidMapping.mappingCache.get(`lid:${cleanDigits}`);
+            if (cached) {
+              resolvedPn = String(cached).replace(/\D/g, '');
+              if (resolvedPn) this._lidPhoneCache.set(cleanDigits, resolvedPn);
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (resolvedPn) {
+        const valid10 = resolvedPn.slice(-10);
+        const isValid = valid10.length === 10 && /^[6-9]/.test(valid10);
+        return { mobileNo: valid10, fullPhone: resolvedPn, isLid: true, isResolved: true, isValidPhone: isValid };
+      }
+
+      // If unresolved LID: do NOT slice fake tail digits as phone
+      return { mobileNo: '', fullPhone: jid, isLid: true, isResolved: false, isValidPhone: false, lidId: cleanDigits };
+    }
+
+    // Fallback standard digits
+    const valid10 = cleanDigits.slice(-10);
+    const isValid = valid10.length === 10 && /^[6-9]/.test(valid10);
+    return { mobileNo: valid10, fullPhone: cleanDigits, isLid: false, isValidPhone: isValid };
+  }
+
+  async getGroupParticipants(groupId) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      return { groupTitle: 'WhatsApp Group', participants: [] };
+    }
+    try {
+      let metadata = null;
+      if (typeof this.sock.groupMetadata === 'function') {
+        try {
+          metadata = await this.sock.groupMetadata(groupId);
+        } catch (_) {}
+      }
+
+      if (!metadata && typeof this.sock.groupFetchAllParticipating === 'function') {
+        try {
+          const all = await this.sock.groupFetchAllParticipating();
+          metadata = all ? all[groupId] : null;
+        } catch (_) {}
+      }
+
+      if (!metadata) {
+        return { groupTitle: 'WhatsApp Group', participants: [] };
+      }
+
+      const rawParts = Array.isArray(metadata.participants) ? metadata.participants : [];
+      const parts = rawParts.map(p => {
+        const jid = p.id || '';
+        const phoneInfo = this.resolveParticipantPhone(p);
+        const isAdmin = p.admin === 'admin';
+        const isSuperAdmin = p.admin === 'superadmin';
+        return {
+          id: jid,
+          user: phoneInfo.mobileNo || phoneInfo.fullPhone,
+          mobileNo: phoneInfo.mobileNo,
+          fullPhone: phoneInfo.fullPhone,
+          isLid: phoneInfo.isLid,
+          isValidPhone: phoneInfo.isValidPhone,
+          name: p.notify || p.name || '',
+          pushname: p.notify || p.name || '',
+          isAdmin,
+          isSuperAdmin,
+          role: isSuperAdmin ? 'SuperAdmin' : (isAdmin ? 'Admin' : 'Member')
+        };
+      });
+
+      return {
+        groupTitle: metadata.subject || 'WhatsApp Group',
+        participants: parts
+      };
+    } catch (err) {
+      console.warn(`[BaileysAdapter] getGroupParticipants failed for ${groupId}:`, err.message);
+      return { groupTitle: 'WhatsApp Group', participants: [] };
+    }
+  }
+
+  async getMultiGroupParticipants(groupIds = []) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      return {
+        selectedGroupsCount: 0,
+        totalMemberships: 0,
+        uniqueReach: 0,
+        duplicateCount: 0,
+        groups: [],
+        participants: []
+      };
+    }
+
+    try {
+      let allGroups = {};
+      if (typeof this.sock.groupFetchAllParticipating === 'function') {
+        allGroups = await this.sock.groupFetchAllParticipating();
+      }
+
+      const filterAll = !groupIds || groupIds.length === 0 || groupIds.includes('ALL');
+      const targetGids = Object.keys(allGroups).filter(gid => filterAll || groupIds.includes(gid));
+
+      const groupsSummary = [];
+      const participantMap = new Map();
+      let totalMemberships = 0;
+
+      for (const gid of targetGids) {
+        const g = allGroups[gid];
+        if (!g) continue;
+        const gTitle = g.subject || 'WhatsApp Group';
+        const rawParts = Array.isArray(g.participants) ? g.participants : [];
+
+        groupsSummary.push({
+          id: gid,
+          name: gTitle,
+          count: rawParts.length
+        });
+
+        for (const p of rawParts) {
+          totalMemberships++;
+          const jid = p.id || '';
+          const phoneInfo = this.resolveParticipantPhone(p);
+          const key = phoneInfo.mobileNo || jid;
+
+          const isAdmin = p.admin === 'admin';
+          const isSuperAdmin = p.admin === 'superadmin';
+          const role = isSuperAdmin ? 'SuperAdmin' : (isAdmin ? 'Admin' : 'Member');
+
+          if (!participantMap.has(key)) {
+            participantMap.set(key, {
+              id: jid,
+              mobileNo: phoneInfo.mobileNo,
+              fullPhone: phoneInfo.fullPhone,
+              isLid: phoneInfo.isLid,
+              isValidPhone: phoneInfo.isValidPhone,
+              user: phoneInfo.mobileNo || phoneInfo.fullPhone,
+              name: p.notify || p.name || '',
+              whatsappName: p.notify || p.name || '',
+              pushname: p.notify || p.name || '',
+              isAdmin,
+              isSuperAdmin,
+              role,
+              groups: [{ id: gid, name: gTitle, role }],
+              groupCount: 1
+            });
+          } else {
+            const existing = participantMap.get(key);
+            existing.groups.push({ id: gid, name: gTitle, role });
+            existing.groupCount++;
+            if (!existing.mobileNo && phoneInfo.mobileNo) {
+              existing.mobileNo = phoneInfo.mobileNo;
+              existing.fullPhone = phoneInfo.fullPhone;
+              existing.isValidPhone = true;
+            }
+            if (isSuperAdmin || (isAdmin && existing.role !== 'SuperAdmin')) {
+              existing.isAdmin = true;
+              existing.isSuperAdmin = isSuperAdmin;
+              existing.role = role;
+            }
+          }
+        }
+      }
+
+      const participants = Array.from(participantMap.values());
+      return {
+        selectedGroupsCount: groupsSummary.length,
+        totalMemberships,
+        uniqueReach: participants.length,
+        duplicateCount: Math.max(0, totalMemberships - participants.length),
+        groups: groupsSummary,
+        participants
+      };
+    } catch (err) {
+      console.warn('[BaileysAdapter] getMultiGroupParticipants failed:', err.message);
+      return {
+        selectedGroupsCount: 0,
+        totalMemberships: 0,
+        uniqueReach: 0,
+        duplicateCount: 0,
+        groups: [],
+        participants: []
+      };
+    }
+  }
+
+  async addToGroup(groupId, mobileNo) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      throw new Error('WhatsApp client is not connected');
+    }
+    const cleanDigits = String(mobileNo).replace(/\D/g, '');
+    const jid = cleanDigits.length === 10 ? `91${cleanDigits}@s.whatsapp.net` : `${cleanDigits}@s.whatsapp.net`;
+    try {
+      if (typeof this.sock.groupParticipantsUpdate !== 'function') {
+        throw new Error('groupParticipantsUpdate is not available on this WhatsApp socket');
+      }
+      const response = await this.sock.groupParticipantsUpdate(groupId, [jid], 'add');
+      if (Array.isArray(response) && response.length > 0) {
+        const item = response[0];
+        const status = String(item.status);
+        if (status === '403') {
+          throw new Error("This person's Privacy Settings prevent them from being added to groups by you.");
+        } else if (status === '409') {
+          throw new Error('This person is already a member of the group.');
+        } else if (status === '404') {
+          throw new Error('This person does not have a valid WhatsApp account.');
+        } else if (status !== '200') {
+          throw new Error(`WhatsApp rejected the addition (Code ${status}).`);
+        }
+      }
+      return true;
+    } catch (err) {
+      throw err;
+    }
+  }
+
+  async removeParticipantFromGroup(groupId, mobileNo) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      throw new Error('WhatsApp client is not connected');
+    }
+    const cleanDigits = String(mobileNo).replace(/\D/g, '');
+    const jid = cleanDigits.length === 10 ? `91${cleanDigits}@s.whatsapp.net` : `${cleanDigits}@s.whatsapp.net`;
+    if (typeof this.sock.groupParticipantsUpdate !== 'function') {
+      throw new Error('groupParticipantsUpdate is not available on this WhatsApp socket');
+    }
+    return await this.sock.groupParticipantsUpdate(groupId, [jid], 'remove');
+  }
+
+  async getGroupInviteLink(groupId) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      return null;
+    }
+    try {
+      if (typeof this.sock.groupInviteCode === 'function') {
+        const code = await this.sock.groupInviteCode(groupId);
+        return code ? `https://chat.whatsapp.com/${code}` : null;
+      }
+    } catch (err) {
+      console.warn(`[BaileysAdapter] getGroupInviteLink failed for ${groupId}:`, err.message);
+    }
+    return null;
+  }
+
+  async getGroupMetadata(groupId) {
+    if (this.status !== 'CONNECTED' || !this.sock) {
+      return null;
+    }
+    try {
+      if (typeof this.sock.groupMetadata === 'function') {
+        return await this.sock.groupMetadata(groupId);
+      }
+    } catch (_) {}
+    return null;
   }
 
   async initialize() {
@@ -187,6 +612,7 @@ class BaileysAdapter {
         }
 
         if (connection === 'close') {
+          this.stopSessionHeartbeat();
           const statusCode = lastDisconnect?.error?.output?.statusCode;
           const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401 || statusCode === 403;
           console.log(`[BaileysAdapter] Connection closed. StatusCode: ${statusCode}. LoggedOut: ${isLoggedOut}`);
@@ -247,6 +673,7 @@ class BaileysAdapter {
             platform: 'Baileys Socket'
           };
           console.log(`[BaileysAdapter] 🟢 Connected to WhatsApp as ${this.userInfo.pushname} (+${phone})! RAM usage: ~30MB`);
+          this.startSessionHeartbeat();
         }
       });
 
@@ -334,71 +761,80 @@ class BaileysAdapter {
   }
 
   async sendMessage(recipientPhone, messageText, options = {}) {
-    if (this.status !== 'CONNECTED' || !this.sock) {
-      throw new Error('Baileys WhatsApp gateway is not connected');
-    }
-    const jid = this.formatJid(recipientPhone);
-    if (!jid) throw new Error('Invalid recipient phone number');
+    return this._withSendLock(async () => {
+      if (this.status !== 'CONNECTED' || !this.sock) {
+        throw new Error('Baileys WhatsApp gateway is not connected');
+      }
+      const jid = this.formatJid(recipientPhone);
+      if (!jid) throw new Error('Invalid recipient phone number');
 
-    const result = await this.sock.sendMessage(jid, {
-      text: String(messageText || '')
+      await this._enforceSendPacing(jid, options);
+      const result = await this.sock.sendMessage(jid, {
+        text: String(messageText || '')
+      });
+      this._recordSendCompleted(options);
+      return { success: true, id: result?.key?.id, jid };
     });
-    return { success: true, id: result?.key?.id, jid };
   }
 
   async sendMediaMessage(recipientPhone, mediaPath, caption = '', type = 'SYSTEM', options = {}) {
-    if (this.status !== 'CONNECTED' || !this.sock) {
-      throw new Error('Baileys WhatsApp gateway is not connected');
-    }
-    const jid = this.formatJid(recipientPhone);
-    if (!jid) throw new Error('Invalid recipient phone number');
+    return this._withSendLock(async () => {
+      if (this.status !== 'CONNECTED' || !this.sock) {
+        throw new Error('Baileys WhatsApp gateway is not connected');
+      }
+      const jid = this.formatJid(recipientPhone);
+      if (!jid) throw new Error('Invalid recipient phone number');
 
-    let fileBuffer = null;
-    let fileName = 'broadcast.png';
-    let mimeType = 'image/png';
+      let fileBuffer = null;
+      let fileName = 'broadcast.png';
+      let mimeType = 'image/png';
 
-    if (Buffer.isBuffer(mediaPath)) {
-      fileBuffer = mediaPath;
-    } else if (typeof mediaPath === 'string' && mediaPath.startsWith('data:image')) {
-      const b64 = mediaPath.replace(/^data:image\/[a-zA-Z0-9\+\-\.]+;base64,/i, '');
-      fileBuffer = Buffer.from(b64, 'base64');
-    } else if (typeof mediaPath === 'string' && fs.existsSync(mediaPath)) {
-      fileBuffer = fs.readFileSync(mediaPath);
-      fileName = path.basename(mediaPath);
-      const ext = path.extname(mediaPath).toLowerCase();
-      if (ext === '.pdf') mimeType = 'application/pdf';
-      else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
-      else if (ext === '.png') mimeType = 'image/png';
-      else if (ext === '.xlsx') mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      else if (ext === '.csv') mimeType = 'text/csv';
-    } else if (typeof mediaPath === 'string' && mediaPath.length > 100) {
-      fileBuffer = Buffer.from(mediaPath.replace(/\s+/g, ''), 'base64');
-    } else {
-      throw new Error(`Media file not found or invalid format: ${mediaPath}`);
-    }
+      if (Buffer.isBuffer(mediaPath)) {
+        fileBuffer = mediaPath;
+      } else if (typeof mediaPath === 'string' && mediaPath.startsWith('data:image')) {
+        const b64 = mediaPath.replace(/^data:image\/[a-zA-Z0-9\+\-\.]+;base64,/i, '');
+        fileBuffer = Buffer.from(b64, 'base64');
+      } else if (typeof mediaPath === 'string' && fs.existsSync(mediaPath)) {
+        fileBuffer = fs.readFileSync(mediaPath);
+        fileName = path.basename(mediaPath);
+        const ext = path.extname(mediaPath).toLowerCase();
+        if (ext === '.pdf') mimeType = 'application/pdf';
+        else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
+        else if (ext === '.png') mimeType = 'image/png';
+        else if (ext === '.xlsx') mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        else if (ext === '.csv') mimeType = 'text/csv';
+      } else if (typeof mediaPath === 'string' && mediaPath.length > 100) {
+        fileBuffer = Buffer.from(mediaPath.replace(/\s+/g, ''), 'base64');
+      } else {
+        throw new Error(`Media file not found or invalid format: ${mediaPath}`);
+      }
 
-    let messagePayload;
-    if (mimeType.startsWith('image/')) {
-      messagePayload = {
-        image: fileBuffer,
-        caption: caption || '',
-        mimetype: mimeType
-      };
-    } else {
-      messagePayload = {
-        document: fileBuffer,
-        fileName,
-        mimetype: mimeType,
-        caption: caption || ''
-      };
-    }
+      let messagePayload;
+      if (mimeType.startsWith('image/')) {
+        messagePayload = {
+          image: fileBuffer,
+          caption: caption || '',
+          mimetype: mimeType
+        };
+      } else {
+        messagePayload = {
+          document: fileBuffer,
+          fileName,
+          mimetype: mimeType,
+          caption: caption || ''
+        };
+      }
 
-    const result = await this.sock.sendMessage(jid, messagePayload);
-    return { success: true, id: result?.key?.id, jid, fileName };
+      await this._enforceSendPacing(jid, options);
+      const result = await this.sock.sendMessage(jid, messagePayload);
+      this._recordSendCompleted(options);
+      return { success: true, id: result?.key?.id, jid, fileName };
+    });
   }
 
   async logout() {
     console.log('[BaileysAdapter] Logout requested.');
+    this.stopSessionHeartbeat();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     try {
       if (this.sock) {
@@ -448,6 +884,7 @@ class BaileysAdapter {
   }
 
   async destroy() {
+    this.stopSessionHeartbeat();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.sock) {
       try {

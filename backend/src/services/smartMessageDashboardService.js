@@ -1,5 +1,5 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const whatsappService = require('../services/whatsappService');
 const fs = require('fs');
 
@@ -8,14 +8,7 @@ class SmartMessageDashboardService {
     const totalAllLogs = await prisma.messageLog.count();
     const totalSentLogs = await prisma.messageLog.count({ where: { status: 'SENT' } });
     const totalFailedLogs = await prisma.messageLog.count({ where: { status: 'FAILED' } });
-    const totalBotLogs = await prisma.chatbotLog.count({
-      where: {
-        NOT: [
-          { mobileNo: '917020954451' },
-          { mobileNo: '7020954451' }
-        ]
-      }
-    });
+    const totalBotLogs = await prisma.chatbotLog.count();
     const totalPendingQueue = await prisma.scheduledMessage.count({ where: { status: 'PENDING' } });
 
     const startOfToday = new Date();
@@ -30,11 +23,7 @@ class SmartMessageDashboardService {
 
     const sentTodayBot = await prisma.chatbotLog.count({
       where: {
-        createdAt: { gte: startOfToday },
-        NOT: [
-          { mobileNo: '917020954451' },
-          { mobileNo: '7020954451' }
-        ]
+        createdAt: { gte: startOfToday }
       }
     });
 

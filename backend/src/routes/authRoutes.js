@@ -1,6 +1,6 @@
 const express = require('express');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const router = express.Router();
 const whatsappService = require('../services/whatsappService');
 const fs = require('fs');
@@ -12,8 +12,42 @@ const {
   verifyPassword,
   SUPPLIER_EXPIRES_IN_SECONDS
 } = require('../utils/tokenManager');
+const { getSupportPhone, getDefaultAdminPassword } = require('../config/appConfig');
+const { setCustomCompanyName, syncCompanyJsonName } = require('../utils/companyNameResolver');
 
 const SUPPLIER_SETTINGS_FILE = path.join(__dirname, '../../data/supplierPortalSettings.json');
+const USER_PROFILE_PREFS_FILE = path.join(__dirname, '../../data/user_profile_prefs.json');
+
+function readAppVersion() {
+  try {
+    const fePkg = path.join(__dirname, '../../../frontend/package.json');
+    if (fs.existsSync(fePkg)) return JSON.parse(fs.readFileSync(fePkg, 'utf8')).version || '1.3.1';
+    const bePkg = path.join(__dirname, '../../package.json');
+    if (fs.existsSync(bePkg)) return JSON.parse(fs.readFileSync(bePkg, 'utf8')).version || '1.0.0';
+  } catch (_) {}
+  return '1.3.1';
+}
+
+function readUserProfilePrefs() {
+  try {
+    if (fs.existsSync(USER_PROFILE_PREFS_FILE)) {
+      return JSON.parse(fs.readFileSync(USER_PROFILE_PREFS_FILE, 'utf8')) || {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+function writeUserProfilePref(userId, patch) {
+  if (!userId) return {};
+  try {
+    const all = readUserProfilePrefs();
+    all[userId] = { ...(all[userId] || {}), ...patch };
+    fs.writeFileSync(USER_PROFILE_PREFS_FILE, JSON.stringify(all, null, 2), 'utf8');
+    return all[userId];
+  } catch (_) {
+    return {};
+  }
+}
 
 // Ensure data folder and settings file exist
 const dataDir = path.join(__dirname, '../../data');
@@ -33,35 +67,73 @@ if (!fs.existsSync(SUPPLIER_SETTINGS_FILE)) {
 // In-memory OTP store for supplier login (phone -> { otp, expiresAt })
 const supplierOtps = new Map();
 
-// In-memory OTP store for demo presentation verification (phone -> { name, phone, otp, expiresAt })
-const demoOtps = new Map();
-const DEMO_LEADS_FILE = path.join(__dirname, '../../data/demo_leads.json');
-
-function saveDemoLead(lead) {
-  try {
-    let leads = [];
-    if (fs.existsSync(DEMO_LEADS_FILE)) {
-      leads = JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf-8'));
+// Database retry helper for resilience under lock contention (e.g. SQLite BDS sync writes)
+async function withDbRetry(fn, retries = 3, delayMs = 150) {
+  let lastErr = null;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const isBusy = (err.message && (err.message.includes('locked') || err.message.includes('busy') || err.message.includes('SQLITE_BUSY'))) || err.code === 'P2034';
+      if (isBusy && i < retries - 1) {
+        await new Promise(r => setTimeout(r, delayMs * (i + 1)));
+        continue;
+      }
+      throw err;
     }
-    const cleanTen = String(lead.phone || '').slice(-10);
-    const existingIdx = leads.findIndex(l => String(l.phone || '').slice(-10) === cleanTen);
-    if (existingIdx >= 0) {
-      leads[existingIdx] = { ...leads[existingIdx], ...lead, updatedAt: new Date().toISOString() };
-    } else {
-      leads.unshift({ ...lead, createdAt: new Date().toISOString() });
-    }
-    fs.writeFileSync(DEMO_LEADS_FILE, JSON.stringify(leads, null, 2));
-  } catch (err) {
-    console.warn('[DemoLead] Could not save demo lead:', err.message);
   }
+  throw lastErr;
 }
 
-// Ensure at least one default admin account exists
+// Ensure at least one default admin account exists and tables are self-healed
 async function ensureDefaultUser() {
   try {
-    const userCount = await prisma.user.count();
-    if (userCount === 0) {
-      const defaultPasswordHash = hashPasswordSecure('admin123');
+    // 1. Ensure essential auth and company tables exist (self-healing for fresh/dist installations)
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "User" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "username" TEXT NOT NULL UNIQUE,
+        "password" TEXT NOT NULL,
+        "name" TEXT NOT NULL,
+        "role" TEXT NOT NULL DEFAULT 'ADMIN',
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Company" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyCode" TEXT NOT NULL UNIQUE,
+        "name" TEXT NOT NULL,
+        "address" TEXT,
+        "gstin" TEXT,
+        "industryType" TEXT DEFAULT 'GENERAL',
+        "industryLicenses" TEXT DEFAULT '{}',
+        "itemMfgSourceMapping" TEXT,
+        "itemCategorySourceMapping" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "FinancialYear" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT NOT NULL,
+        "startDate" DATETIME NOT NULL,
+        "endDate" DATETIME NOT NULL,
+        "folderName" TEXT NOT NULL,
+        "path" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY ("companyId") REFERENCES "Company" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    const existingAdmin = await prisma.user.findUnique({ where: { username: 'admin' } });
+    if (!existingAdmin) {
+      const initialPassword = getDefaultAdminPassword() || 'admin123';
+      const defaultPasswordHash = hashPasswordSecure(initialPassword);
       await prisma.user.create({
         data: {
           username: 'admin',
@@ -70,10 +142,10 @@ async function ensureDefaultUser() {
           role: 'ADMIN'
         }
       });
-      console.log('AUTH: Created default admin account (username: admin, pass: admin123)');
+      console.log('AUTH: Created initial admin account (username: admin). Please change the default password after signing in.');
     }
   } catch (err) {
-    console.error('AUTH: Error ensuring default user:', err.message);
+    console.error('AUTH: Error ensuring default user/tables:', err.message);
   }
 }
 
@@ -86,19 +158,8 @@ function enrichCompanySoftware(comp) {
   const upperCode = String(comp.companyCode || '').toUpperCase().trim();
   const checkStr = `${comp.name || ''} ${comp.companyCode || ''}`.toUpperCase();
 
-  const isLiquorPattern = /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(checkStr) || upperCode === 'COMP0002' || upperCode === 'COMP0003';
-  let industryType = comp.industryType;
-  if (isLiquorPattern) {
-    industryType = 'LIQUOR';
-  } else if (/JEWEL|GOLD|SILVER|ORNAMENT|BULLION/i.test(checkStr)) {
-    industryType = 'JEWELLERY';
-  } else if (/HARDW|STEEL|PAINT|PLYWOOD|CEMENT/i.test(checkStr)) {
-    industryType = 'HARDWARE';
-  } else if (/PHARMA|CHEMIST|DRUG|MEDIC/i.test(checkStr)) {
-    industryType = 'PHARMA';
-  } else if (!industryType) {
-    industryType = /KRUSHI|AGRI|KENDRA|SEED/i.test(checkStr) ? 'AGRI' : 'GENERAL';
-  }
+  const VALID_INDUSTRIES = ['AGRI'];
+  const industryType = 'AGRI';
 
   let software = 'BUSY';
   let softwareLabel = 'BUSY ERP';
@@ -114,7 +175,7 @@ function enrichCompanySoftware(comp) {
   }
   return {
     ...comp,
-    industryType: isLiquorPattern ? 'LIQUOR' : (comp.industryType || industryType || 'GENERAL'),
+    industryType,
     software,
     softwareLabel,
     softwareLetter
@@ -127,16 +188,23 @@ function enrichCompanySoftware(comp) {
  */
 router.post('/login', async (req, res) => {
   try {
-    await ensureDefaultUser();
-    const { username, password, companyId } = req.body;
+    await ensureDefaultUser().catch(e => console.warn('[AUTH] ensureDefaultUser notice:', e.message));
+
+    const body = (req && req.body) ? req.body : {};
+    const rawUsername = body.username !== undefined ? body.username : '';
+    const rawPassword = body.password !== undefined ? body.password : '';
+    const companyId = body.companyId ? String(body.companyId).trim() : null;
+
+    const username = (typeof rawUsername === 'string' ? rawUsername : String(rawUsername)).trim().toLowerCase();
+    const password = typeof rawPassword === 'string' ? rawPassword : String(rawPassword);
 
     if (!username || !password) {
       return res.status(400).json({ success: false, error: 'Username and password are required.' });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { username: username.trim().toLowerCase() }
-    });
+    const user = await withDbRetry(() => prisma.user.findUnique({
+      where: { username }
+    }));
 
     if (!user) {
       return res.status(401).json({ success: false, error: 'Invalid username or password.' });
@@ -160,8 +228,8 @@ router.post('/login', async (req, res) => {
       }
     }
 
-    // Fetch all companies from DB
-    const companies = await prisma.company.findMany({
+    // Fetch all companies from DB with retry
+    const companies = await withDbRetry(() => prisma.company.findMany({
       include: {
         financialYears: {
           orderBy: { startDate: 'desc' },
@@ -169,34 +237,30 @@ router.post('/login', async (req, res) => {
         }
       },
       orderBy: { name: 'asc' }
+    })).catch(compErr => {
+      console.warn('[AUTH] Warning fetching companies in login:', compErr.message);
+      return [];
     });
 
     const isDemoUser = user.role === 'DEMO' || user.username === 'demo';
-    let filteredCompanies = companies;
+    if (isDemoUser) {
+      return res.status(403).json({ success: false, error: 'Demo mode has been disabled. Please sign in with a licensed account.' });
+    }
+    let filteredCompanies = Array.isArray(companies) ? companies : [];
     let selectedCompany = null;
 
-    if (isDemoUser) {
-      let demoComp = companies.find(c => c.companyCode === 'DEMO_CORP');
-      if (!demoComp) {
-        const { ensureDemoSandboxData } = require('../utils/demoSandboxSeed');
-        demoComp = await ensureDemoSandboxData();
+    filteredCompanies = filteredCompanies.filter(c => c && c.companyCode !== 'DEMO_CORP');
+    if (companyId) {
+      selectedCompany = filteredCompanies.find(c => c && (c.id === companyId || c.companyCode === companyId));
+    }
+    if (!selectedCompany) {
+      const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
+      if (syncSettings?.targetCompanyCode) {
+        selectedCompany = filteredCompanies.find(c => c && c.companyCode === syncSettings.targetCompanyCode);
       }
-      selectedCompany = demoComp;
-      filteredCompanies = [demoComp];
-    } else {
-      filteredCompanies = companies.filter(c => c.companyCode !== 'DEMO_CORP');
-      if (companyId) {
-        selectedCompany = filteredCompanies.find(c => c.id === companyId || c.companyCode === companyId);
-      }
-      if (!selectedCompany) {
-        const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
-        if (syncSettings?.targetCompanyCode) {
-          selectedCompany = filteredCompanies.find(c => c.companyCode === syncSettings.targetCompanyCode);
-        }
-      }
-      if (!selectedCompany && filteredCompanies.length > 0) {
-        selectedCompany = filteredCompanies[0];
-      }
+    }
+    if (!selectedCompany && filteredCompanies.length > 0) {
+      selectedCompany = filteredCompanies[0];
     }
 
     // Issue signed stateless JWT
@@ -209,23 +273,39 @@ router.post('/login', async (req, res) => {
       isDemo: isDemoUser
     };
     const token = signToken(tokenPayload);
+    const prefs = writeUserProfilePref(user.id, { lastLoginAt: new Date().toISOString() });
 
     return res.json({
       success: true,
       token,
+      appVersion: readAppVersion(),
       user: {
         id: user.id,
         username: user.username,
         name: user.name,
         role: user.role,
-        isDemo: isDemoUser
+        isDemo: isDemoUser,
+        mobile: prefs.mobile || '',
+        preferredLang: prefs.preferredLang || 'EN',
+        lastLoginAt: prefs.lastLoginAt || null,
+        appVersion: readAppVersion()
       },
       company: selectedCompany ? enrichCompanySoftware(selectedCompany) : null,
       companies: filteredCompanies.map(enrichCompanySoftware)
     });
   } catch (err) {
     console.error('Login error:', err);
-    return res.status(500).json({ success: false, error: 'Internal server error during login.' });
+    const isBusy = err.message && (err.message.includes('locked') || err.message.includes('busy') || err.message.includes('SQLITE_BUSY'));
+    if (isBusy) {
+      return res.status(503).json({
+        success: false,
+        error: 'Database is currently busy with sync. Please retry logging in momentarily.'
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: `Login failed: ${err.message || 'Internal server error during login.'}`
+    });
   }
 });
 
@@ -279,20 +359,27 @@ router.get('/me', async (req, res) => {
     const authHeader = req.headers.authorization;
     const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
 
-    // Fetch all companies
-    const companies = await prisma.company.findMany({
+    // Fetch all companies with retry & graceful fallback
+    const companies = await withDbRetry(() => prisma.company.findMany({
       include: {
         financialYears: {
           orderBy: { startDate: 'desc' }
         }
       },
       orderBy: { name: 'asc' }
+    })).catch(err => {
+      console.warn('[AUTH] Notice fetching companies in /me:', err.message);
+      return [];
     });
 
     if (token) {
       const decoded = verifyToken(token);
       if (decoded && decoded.userId) {
-        let selectedCompany = companies.find(c => c.id === decoded.selectedCompanyId);
+        const reqCompId = req.headers['x-company-id'] || req.query.companyId || decoded.selectedCompanyId;
+        let selectedCompany = companies.find(c => c.id === reqCompId || c.companyCode === reqCompId);
+        if (!selectedCompany && decoded.selectedCompanyId) {
+          selectedCompany = companies.find(c => c.id === decoded.selectedCompanyId || c.companyCode === decoded.selectedCompanyId);
+        }
         if (!selectedCompany) {
           const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
           if (syncSettings?.targetCompanyCode) {
@@ -325,13 +412,22 @@ router.get('/me', async (req, res) => {
           });
         };
 
+        const userRow = await prisma.user.findUnique({ where: { id: decoded.userId } }).catch(() => null);
+        const prefs = readUserProfilePrefs()[decoded.userId] || {};
+        const appVersion = readAppVersion();
+
         return res.json({
           authenticated: true,
+          appVersion,
           user: {
             id: decoded.userId,
-            username: decoded.username,
-            name: decoded.name,
-            role: decoded.role
+            username: userRow?.username || decoded.username,
+            name: userRow?.name || decoded.name,
+            role: userRow?.role || decoded.role,
+            mobile: prefs.mobile || '',
+            preferredLang: prefs.preferredLang || 'EN',
+            lastLoginAt: prefs.lastLoginAt || null,
+            appVersion
           },
           company: selectedCompany ? attachIndustry(selectedCompany) : null,
           companies: companies.map(attachIndustry)
@@ -375,9 +471,23 @@ router.get('/me', async (req, res) => {
  * GET /api/auth/companies
  * List all companies in the system with their Financial Years and Voucher counts
  */
+let cachedCompaniesPayload = null;
+let cachedCompaniesTime = 0;
+const COMPANIES_CACHE_TTL = 15000; // 15 seconds fast in-memory cache to eliminate repetitive DB voucher count scans
+
+function invalidateCompaniesCache() {
+  cachedCompaniesTime = 0;
+  cachedCompaniesPayload = null;
+}
+
 router.get('/companies', async (req, res) => {
   try {
-    const companies = await prisma.company.findMany({
+    const now = Date.now();
+    if (cachedCompaniesPayload && (now - cachedCompaniesTime < COMPANIES_CACHE_TTL)) {
+      return res.json(cachedCompaniesPayload);
+    }
+
+    const companies = await withDbRetry(() => prisma.company.findMany({
       include: {
         financialYears: {
           include: {
@@ -389,6 +499,9 @@ router.get('/companies', async (req, res) => {
         }
       },
       orderBy: { name: 'asc' }
+    })).catch(err => {
+      console.warn('[AUTH] Notice fetching companies list:', err.message);
+      return [];
     });
 
     const syncSettings = await prisma.syncSettings.findFirst().catch(() => null);
@@ -406,16 +519,9 @@ router.get('/companies', async (req, res) => {
       console.warn('Could not query raw Company industryType:', e.message);
     }
 
-    const formatted = companies.map(c => {
-      const totalVouchers = c.financialYears.reduce((sum, fy) => sum + (fy._count?.vouchers || 0), 0);
-      let resolvedName = c.name;
-      if (c.companyCode === 'COMP0001' && (!c.name || c.name === 'Company COMP0001')) {
-        resolvedName = 'Shubham Krushi Kendra';
-      } else if (c.companyCode === 'COMP0002' && (!c.name || c.name === 'Company COMP0002')) {
-        resolvedName = 'G AND COUNTRY LIQUAR';
-      } else if (c.companyCode === 'COMP0003' && (!c.name || c.name === 'Company COMP0003')) {
-        resolvedName = 'G AND COUNTRY LIQUAR -NEW';
-      }
+    const formatted = (companies || []).map(c => {
+      const totalVouchers = (c.financialYears || []).reduce((sum, fy) => sum + (fy._count?.vouchers || 0), 0);
+      let resolvedName = c.name || c.companyCode || 'Company';
 
       const rawInd = indMap[c.id] || indMap[c.companyCode] || {};
       const enriched = enrichCompanySoftware({
@@ -435,9 +541,9 @@ router.get('/companies', async (req, res) => {
         softwareLetter: enriched.softwareLetter,
         address: c.address,
         gstin: c.gstin,
-        totalFinancialYears: c.financialYears.length,
+        totalFinancialYears: (c.financialYears || []).length,
         totalVouchers,
-        financialYears: c.financialYears.map(fy => ({
+        financialYears: (c.financialYears || []).map(fy => ({
           id: fy.id,
           folderName: fy.folderName,
           startDate: fy.startDate,
@@ -455,9 +561,12 @@ router.get('/companies', async (req, res) => {
     });
 
     // Exclude synthetic DEMO_CORP sandbox from normal production company discovery
-    const productionCompanies = formatted.filter(c => c.companyCode !== 'DEMO_CORP');
+    const productionCompanies = formatted.filter(c => c && c.companyCode !== 'DEMO_CORP');
 
-    return res.json({ success: true, companies: productionCompanies });
+    const payload = { success: true, companies: productionCompanies };
+    cachedCompaniesPayload = payload;
+    cachedCompaniesTime = Date.now();
+    return res.json(payload);
   } catch (err) {
     console.error('Fetch companies error:', err);
     return res.status(500).json({ success: false, error: 'Failed to fetch companies list.' });
@@ -488,18 +597,47 @@ router.post('/select-company', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Company not found.' });
     }
 
-    // Issue updated token with new selectedCompanyId if request was authenticated
+    // Auto-update BDS Watcher to the newly selected company immediately
+    try {
+      const bdsWatcherService = require('../services/bdsWatcherService');
+      bdsWatcherService.switchCompany(company.companyCode).catch(e => {
+        console.warn('[AuthRoute] BDS watcher company switch notice:', e.message);
+      });
+    } catch (wErr) {
+      console.warn('[AuthRoute] BDS watcher require notice:', wErr.message);
+    }
+
+    // Persist active target company in SyncSettings
+    await prisma.syncSettings.upsert({
+      where: { id: 'default' },
+      update: { targetCompanyCode: company.companyCode, companyName: company.name },
+      create: { id: 'default', targetCompanyCode: company.companyCode, companyName: company.name }
+    }).catch(() => {});
+
+    // Clear backend caches immediately to avoid stale cross-company data leakage
+    try {
+      const { clearCompanyResolutionCache } = require('../utils/companyHelper');
+      clearCompanyResolutionCache();
+    } catch (_) {}
+    invalidateCompaniesCache();
+    try {
+      const { clearOutstandingCache } = require('../utils/outstandingHelper');
+      if (typeof clearOutstandingCache === 'function') clearOutstandingCache();
+    } catch (_) {}
+
+    // Issue updated token with new selectedCompanyId
     const authHeader = req.headers.authorization;
-    let newToken = null;
+    let userPayload = { userId: 'admin', username: 'admin', role: 'ADMIN', name: 'Administrator' };
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const decoded = verifyToken(authHeader.slice(7).trim());
-      if (decoded) {
-        newToken = signToken({
-          ...decoded,
-          selectedCompanyId: company.id
-        });
-      }
+      if (decoded) userPayload = { ...decoded };
     }
+    const newToken = signToken({
+      ...userPayload,
+      selectedCompanyId: company.id,
+      companyId: company.id,
+      companyCode: company.companyCode
+    });
 
     // Fetch raw industry info for selected company
     let rawInd = {};
@@ -547,11 +685,22 @@ router.post('/update-company-name', async (req, res) => {
       return res.status(400).json({ success: false, error: 'companyId is required.' });
     }
 
+    const cleanName = name.trim();
     const updated = await prisma.company.update({
       where: { id: companyId },
-      data: { name: name.trim() },
+      data: { name: cleanName },
       include: { financialYears: true }
     });
+
+    if (updated?.companyCode) {
+      setCustomCompanyName(updated.companyCode, cleanName);
+      syncCompanyJsonName(updated.companyCode, cleanName);
+      await prisma.syncSettings.updateMany({
+        where: { id: 'default', targetCompanyCode: updated.companyCode },
+        data: { companyName: cleanName }
+      }).catch(() => {});
+    }
+    invalidateCompaniesCache();
 
     return res.json({ success: true, company: updated });
   } catch (err) {
@@ -576,44 +725,59 @@ router.post('/company/industry', async (req, res) => {
     });
 
     if (!company) {
-      company = await prisma.company.findFirst();
+      return res.status(404).json({ success: false, error: `Company "${companyId}" not found.` });
     }
 
-    if (!company) {
-      return res.status(404).json({ success: false, error: 'Company not found.' });
+    // Auto-update BDS Watcher to the newly selected company immediately
+    try {
+      const bdsWatcherService = require('../services/bdsWatcherService');
+      bdsWatcherService.switchCompany(company.companyCode).catch(e => {
+        console.warn('[AuthRoute] BDS watcher company switch notice:', e.message);
+      });
+    } catch (wErr) {
+      console.warn('[AuthRoute] BDS watcher require notice:', wErr.message);
+    }
+
+    const normInd = String(industryType).toUpperCase().trim();
+    const VALID_INDUSTRIES = ['AGRI'];
+    if (!VALID_INDUSTRIES.includes(normInd)) {
+      return res.status(400).json({ success: false, error: `Invalid industryType: ${normInd}` });
     }
 
     try {
+      await prisma.company.update({
+        where: { id: company.id },
+        data: { industryType: normInd }
+      }).catch(err => console.warn('[Company Industry] Prisma update notice:', err.message));
+
       await prisma.$executeRawUnsafe(
         'UPDATE Company SET industryType = ? WHERE id = ? OR companyCode = ?',
-        String(industryType),
+        normInd,
         company.id,
         company.companyCode
       );
-      // Synchronize cloned liquor instances if COMP0002 or COMP0003
-      if (company.companyCode === 'COMP0002' || company.companyCode === 'COMP0003') {
-        await prisma.$executeRawUnsafe(
-          'UPDATE Company SET industryType = ? WHERE companyCode IN ("COMP0002", "COMP0003")',
-          String(industryType)
-        );
-      }
     } catch (dbErr) {
       console.warn('[Company Industry] SQLite update notice:', dbErr.message);
     }
+
+    // Invalidate company cache immediately so subsequent calls return fresh industryType
+    invalidateCompaniesCache();
 
     const updated = await prisma.company.findUnique({
       where: { id: company.id },
       include: { financialYears: true }
     });
 
+    const enriched = enrichCompanySoftware({
+      ...updated,
+      industryType: normInd
+    });
+
     return res.json({
       success: true,
-      message: `Industry updated to ${industryType}`,
-      company: {
-        ...updated,
-        industryType
-      },
-      industryType
+      message: `Industry updated to ${normInd}`,
+      company: enriched,
+      industryType: normInd
     });
   } catch (err) {
     console.error('Update company industry error:', err);
@@ -621,13 +785,22 @@ router.post('/company/industry', async (req, res) => {
   }
 });
 
+let cachedSupplierSettings = null;
+let cachedSupplierSettingsTime = 0;
+
 /**
  * GET /api/auth/supplier/settings
  */
 router.get('/supplier/settings', (req, res) => {
   try {
+    const now = Date.now();
+    if (cachedSupplierSettings && (now - cachedSupplierSettingsTime < 60000)) {
+      return res.json(cachedSupplierSettings);
+    }
     const data = fs.readFileSync(SUPPLIER_SETTINGS_FILE, 'utf-8');
-    return res.json(JSON.parse(data));
+    cachedSupplierSettings = JSON.parse(data);
+    cachedSupplierSettingsTime = now;
+    return res.json(cachedSupplierSettings);
   } catch {
     return res.status(500).json({ error: 'Failed to read settings.' });
   }
@@ -639,6 +812,8 @@ router.get('/supplier/settings', (req, res) => {
 router.post('/supplier/settings', (req, res) => {
   try {
     const newSettings = req.body;
+    cachedSupplierSettings = newSettings;
+    cachedSupplierSettingsTime = Date.now();
     fs.writeFileSync(SUPPLIER_SETTINGS_FILE, JSON.stringify(newSettings, null, 2));
     return res.json({ success: true });
   } catch {
@@ -740,271 +915,8 @@ router.post('/supplier/verify-otp', async (req, res) => {
   }
 });
 
-/**
- * POST /api/auth/demo/send-otp
- * Body: { name, phone }
- */
-router.post('/demo/send-otp', async (req, res) => {
-  try {
-    const { name, phone } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, error: 'Please enter your full name.' });
-    }
-    if (!phone) {
-      return res.status(400).json({ success: false, error: 'WhatsApp mobile number is required.' });
-    }
-
-    const cleanDigits = String(phone).replace(/\D/g, '');
-    const tenDigits = cleanDigits.slice(-10);
-    if (tenDigits.length !== 10) {
-      return res.status(400).json({ success: false, error: 'Please enter a valid 10-digit Indian WhatsApp mobile number.' });
-    }
-
-    const fullPhone = `91${tenDigits}`;
-
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    // Store in-memory with 5 min expiration
-    demoOtps.set(tenDigits, {
-      name: name.trim(),
-      phone: fullPhone,
-      otp,
-      expiresAt: Date.now() + 5 * 60 * 1000
-    });
-
-    // Save lead in backend/data/demo_leads.json
-    saveDemoLead({
-      name: name.trim(),
-      phone: fullPhone,
-      tenDigits,
-      otp,
-      verified: false,
-      lastOtpSentAt: new Date().toISOString()
-    });
-
-    const message = `*BusySync Live Product Tour*\n\nHello *${name.trim()}*,\nYour verification code to access the interactive demo is: *${otp}*\n\nValid for 5 minutes. Do not share this OTP with anyone.\n\n_BusySync Enterprise Suite_`;
-
-    console.log(`[DEMO VERIFICATION OTP] Code for ${name.trim()} (+91 ${tenDigits}) is: ${otp}`);
-
-    try {
-      await whatsappService.sendMessage(fullPhone, message);
-    } catch (waErr) {
-      console.warn('[Demo OTP] WhatsApp send failed:', waErr.message);
-      if (whatsappService.status !== 'CONNECTED') {
-        return res.status(503).json({
-          success: false,
-          error: 'WhatsApp service is currently offline or pairing. Please ensure WhatsApp is linked or try again shortly.'
-        });
-      }
-      return res.status(500).json({
-        success: false,
-        error: 'Failed to deliver OTP to WhatsApp: ' + waErr.message
-      });
-    }
-
-    return res.json({
-      success: true,
-      message: `OTP sent successfully to +91 ${tenDigits} via WhatsApp`,
-      phone: tenDigits
-    });
-  } catch (err) {
-    console.error('Demo send-otp error:', err);
-    return res.status(500).json({ success: false, error: 'Internal server error sending demo OTP.' });
-  }
-});
-
-/**
- * POST /api/auth/demo/verify-otp
- * Body: { phone, otp }
- */
-router.post('/demo/verify-otp', async (req, res) => {
-  try {
-    const { phone, otp } = req.body;
-    if (!phone || !otp) {
-      return res.status(400).json({ success: false, error: 'Mobile number and verification OTP are required.' });
-    }
-
-    const cleanDigits = String(phone).replace(/\D/g, '');
-    const tenDigits = cleanDigits.slice(-10);
-
-    const record = demoOtps.get(tenDigits);
-    if (!record) {
-      return res.status(400).json({ success: false, error: 'No verification code requested for this number or it has expired.' });
-    }
-
-    if (Date.now() > record.expiresAt) {
-      demoOtps.delete(tenDigits);
-      return res.status(400).json({ success: false, error: 'Verification code has expired. Please request a new code.' });
-    }
-
-    if (record.otp !== String(otp).trim()) {
-      return res.status(400).json({ success: false, error: 'Invalid verification code. Please check and try again.' });
-    }
-
-    // OTP Verified! Remove from active store
-    demoOtps.delete(tenDigits);
-
-    // Update lead record
-    saveDemoLead({
-      name: record.name,
-      phone: record.phone,
-      tenDigits,
-      verified: true,
-      verifiedAt: new Date().toISOString()
-    });
-
-    // Schedule automated WhatsApp follow-up (10 minutes after verification)
-    setTimeout(async () => {
-      try {
-        if (whatsappService && whatsappService.status === 'CONNECTED') {
-          const followUpMsg = `*BusySync Enterprise Suite*\n\nHello *${record.name}*,\nThank you for exploring our 1-Year Live Demo Tour!\n\nWould you like a quick 10-minute remote setup on your Busy / Tally PC to see your own data with zero cloud risks?\n\nReply *YES* to connect directly with our technical team.\n\n_BusySync Support Team_\n📞 +91 9423789445`;
-          await whatsappService.sendMessage(record.phone, followUpMsg);
-          console.log(`[DEMO AUTO FOLLOW-UP] Dispatched to ${record.phone}`);
-        }
-      } catch (err) {
-        console.warn('[DEMO AUTO FOLLOW-UP] Could not send follow-up:', err.message);
-      }
-    }, 10 * 60 * 1000);
-
-    // Ensure demo account exists
-    let demoUser = await prisma.user.findUnique({
-      where: { username: 'demo' }
-    });
-
-    if (!demoUser) {
-      demoUser = await prisma.user.create({
-        data: {
-          username: 'demo',
-          password: hashPasswordSecure('demo'),
-          name: record.name || 'Product Demo Guest',
-          role: 'DEMO'
-        }
-      });
-    } else if (record.name && demoUser.name !== record.name) {
-      await prisma.user.update({
-        where: { id: demoUser.id },
-        data: { name: record.name }
-      }).catch(() => {});
-      demoUser.name = record.name;
-    }
-
-    // Fetch or create DEMO_CORP sandbox company exclusively
-    const { ensureDemoSandboxData } = require('../utils/demoSandboxSeed');
-    let demoComp = await prisma.company.findUnique({
-      where: { companyCode: 'DEMO_CORP' },
-      include: {
-        financialYears: {
-          orderBy: { startDate: 'desc' },
-          take: 1
-        }
-      }
-    });
-
-    if (!demoComp) {
-      demoComp = await ensureDemoSandboxData();
-    }
-
-    const enrichedDemo = enrichCompanySoftware(demoComp);
-
-    // Issue signed JWT token strictly bound to DEMO_CORP
-    const token = signToken({
-      userId: demoUser.id,
-      username: demoUser.username,
-      name: record.name || demoUser.name,
-      role: 'DEMO',
-      selectedCompanyId: demoComp.id,
-      isDemo: true
-    });
-
-    return res.json({
-      success: true,
-      token,
-      user: {
-        id: demoUser.id,
-        username: demoUser.username,
-        name: record.name || demoUser.name,
-        role: 'DEMO',
-        isDemo: true
-      },
-      company: enrichedDemo,
-      companies: [enrichedDemo],
-      message: 'Demo verification successful'
-    });
-  } catch (err) {
-    console.error('Demo verify-otp error:', err);
-    return res.status(500).json({ success: false, error: 'Internal server error verifying demo OTP.' });
-  }
-});
-
-/**
- * POST /api/auth/demo/switch-industry
- * Body: { industryType: 'AGRI' | 'LIQUOR' | 'GENERAL' }
- */
-router.post('/demo/switch-industry', async (req, res) => {
-  try {
-    const { industryType } = req.body;
-    const allowed = ['AGRI', 'LIQUOR', 'GENERAL'];
-    const chosen = allowed.includes(String(industryType).toUpperCase()) ? String(industryType).toUpperCase() : 'GENERAL';
-
-    await prisma.$executeRawUnsafe(
-      'UPDATE Company SET industryType = ? WHERE companyCode = "DEMO_CORP"',
-      chosen
-    );
-
-    const demoComp = await prisma.company.findUnique({
-      where: { companyCode: 'DEMO_CORP' },
-      include: { financialYears: true }
-    });
-
-    return res.json({
-      success: true,
-      message: `Demo industry switched to ${chosen}`,
-      company: enrichCompanySoftware({
-        ...demoComp,
-        industryType: chosen
-      })
-    });
-  } catch (err) {
-    console.error('Demo switch industry error:', err);
-    return res.status(500).json({ success: false, error: 'Failed to switch demo industry' });
-  }
-});
-
-/**
- * GET /api/auth/demo/leads
- * Returns all prospective leads captured via demo tour verification
- * Strictly restricted to verified administrator/master users.
- */
-router.get('/demo/leads', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization || req.headers['x-access-token'];
-    let token = null;
-    if (authHeader && typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      token = authHeader.slice(7).trim();
-    } else if (authHeader) {
-      token = String(authHeader).trim();
-    }
-    const decoded = token ? verifyToken(token) : null;
-    if (!decoded || decoded.role === 'DEMO' || decoded.isDemo || decoded.username === 'demo') {
-      return res.status(403).json({
-        success: false,
-        error: 'AccessDenied',
-        message: 'Demo leads register is confidential and restricted to system administrators.'
-      });
-    }
-
-    let leads = [];
-    if (fs.existsSync(DEMO_LEADS_FILE)) {
-      leads = JSON.parse(fs.readFileSync(DEMO_LEADS_FILE, 'utf-8'));
-    }
-    // Sort by latest createdAt desc
-    leads.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-    return res.json({ success: true, count: leads.length, leads });
-  } catch (err) {
-    console.error('Fetch demo leads error:', err);
-    return res.status(500).json({ success: false, error: 'Failed to fetch demo leads' });
-  }
+router.use('/demo', (req, res) => {
+  return res.status(410).json({ success: false, error: 'Demo mode has been permanently removed.' });
 });
 
 /**
@@ -1063,5 +975,139 @@ router.post('/supplier/login-pin', async (req, res) => {
     return res.status(500).json({ error: 'Failed to process login.' });
   }
 });
+
+/**
+ * PUT /api/auth/profile
+ * Update current user's display name, optional username, mobile number & language preference
+ */
+router.put('/profile', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const tokenStr = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const decoded = tokenStr ? verifyToken(tokenStr) : null;
+    if (!decoded || !decoded.userId) {
+      return res.status(401).json({ success: false, error: 'Please sign in with your account to update your profile.' });
+    }
+
+    const body = req.body || {};
+    const cleanName = String(body.name || '').trim();
+    const cleanUsername = String(body.username || decoded.username || '').trim().toLowerCase();
+    const cleanMobile = String(body.mobile || '').replace(/\D/g, '').slice(-10);
+    const preferredLang = ['EN', 'MR', 'HI'].includes(String(body.preferredLang || '').toUpperCase())
+      ? String(body.preferredLang).toUpperCase()
+      : 'EN';
+
+    if (!cleanName) {
+      return res.status(400).json({ success: false, error: 'Display name cannot be empty.' });
+    }
+    if (!cleanUsername || cleanUsername.length < 2) {
+      return res.status(400).json({ success: false, error: 'Username must be at least 2 characters.' });
+    }
+    if (body.mobile && cleanMobile.length > 0 && cleanMobile.length !== 10) {
+      return res.status(400).json({ success: false, error: 'Mobile number must be 10 digits.' });
+    }
+
+    const dbUser = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!dbUser) {
+      return res.status(404).json({ success: false, error: 'User account not found.' });
+    }
+
+    if (cleanUsername !== dbUser.username) {
+      const taken = await prisma.user.findUnique({ where: { username: cleanUsername } });
+      if (taken && taken.id !== dbUser.id) {
+        return res.status(400).json({ success: false, error: `Username "${cleanUsername}" is already in use.` });
+      }
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { name: cleanName, username: cleanUsername }
+    });
+
+    const prefs = writeUserProfilePref(updatedUser.id, {
+      mobile: cleanMobile,
+      preferredLang
+    });
+
+    const newToken = signToken({
+      userId: updatedUser.id,
+      username: updatedUser.username,
+      name: updatedUser.name,
+      role: updatedUser.role,
+      selectedCompanyId: decoded.selectedCompanyId || null,
+      isDemo: false
+    });
+    const appVersion = readAppVersion();
+
+    return res.json({
+      success: true,
+      token: newToken,
+      appVersion,
+      user: {
+        id: updatedUser.id,
+        username: updatedUser.username,
+        name: updatedUser.name,
+        role: updatedUser.role,
+        mobile: prefs.mobile || '',
+        preferredLang: prefs.preferredLang || 'EN',
+        lastLoginAt: prefs.lastLoginAt || null,
+        appVersion
+      },
+      message: 'Profile updated successfully!'
+    });
+  } catch (err) {
+    console.error('[Auth Profile PUT Error]:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update user profile.' });
+  }
+});
+
+/**
+ * PUT /api/auth/change-password
+ * Verify current password and set a new password
+ */
+router.put('/change-password', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const tokenStr = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const decoded = tokenStr ? verifyToken(tokenStr) : null;
+    if (!decoded || !decoded.userId) {
+      return res.status(401).json({ success: false, error: 'Please sign in with your account to change password.' });
+    }
+
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, error: 'Current password and new password are required.' });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters.' });
+    }
+
+    const dbUser = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!dbUser) {
+      return res.status(404).json({ success: false, error: 'User account not found.' });
+    }
+
+    const verification = verifyPassword(String(currentPassword), dbUser.password);
+    if (!verification.valid) {
+      return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
+    }
+
+    if (String(currentPassword) === String(newPassword)) {
+      return res.status(400).json({ success: false, error: 'New password must be different from current password.' });
+    }
+
+    await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { password: hashPasswordSecure(String(newPassword)) }
+    });
+
+    return res.json({ success: true, message: 'Password updated successfully!' });
+  } catch (err) {
+    console.error('[Auth Change Password Error]:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update password.' });
+  }
+});
+
+router.invalidateCompaniesCache = invalidateCompaniesCache;
 
 module.exports = router;

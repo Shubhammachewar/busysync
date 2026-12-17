@@ -17,6 +17,8 @@ try {
   } catch  {}
 }
 
+const spintaxAi = require('./spintaxAi');
+
 function cleanValue(val) {
   if (!val) return '';
   return String(val).replace(/[*_~`]/g, '').trim();
@@ -937,11 +939,11 @@ function formatBusyMessage(rawText, settings = {}, options = {}) {
   }
 
   const formatStyle = (settings.busyMessageFormat || 'MARATHI').toUpperCase();
-  const shopName = settings.busyShopName || 'शुभम कृषी केंद्र, सौंदड';
-  const shopPhone = settings.busyShopPhone || '8928313708';
+  const shopName = (settings.busyShopName || settings.companyName || options.companyName || options.shopName || '').trim();
+  const shopPhone = (settings.busyShopPhone || settings.phone || options.phone || options.shopPhone || '').trim();
   const upiId = settings.busyUpiId || '';
   const includeUpi = settings.busyIncludeUpi !== false;
-  const rawTagline = settings.busyTagline || '#दर्जेदार कृषी उत्पादने आणि खात्रीशीर सल्ला';
+  const rawTagline = settings.busyTagline || settings.tagline || '';
   const tagline = rawTagline ? (rawTagline.startsWith('#') ? rawTagline : `#${rawTagline}`) : '';
   const customNote = settings.busyCustomNote || '';
 
@@ -1349,38 +1351,78 @@ function formatBusyMessage(rawText, settings = {}, options = {}) {
   let passbookSection = '';
   let ledgerPdfSection = '';
 
-  const includePassbook = settings.busyIncludePassbook !== false;
-  if (includePassbook && passbookService && targetPhone) {
+  const includePassbook = settings.busyIncludePassbook !== false && settings.enableDigitalPassbook !== false;
+  const includeLedgerPdf = settings.enableLedgerPdfSharing !== false &&
+    settings.busyStatementPdfEnabled !== false &&
+    settings.busyIncludeStatementPdf !== false &&
+    settings.includeStatementPdf !== false &&
+    options.includeLedgerPdf !== false;
+
+  if ((includePassbook || includeLedgerPdf) && passbookService && targetPhone) {
     try {
       const cleanPhone = passbookService.normalizePhone(targetPhone);
       if (cleanPhone && cleanPhone.length === 10) {
         const token = passbookService.generatePassbookToken(cleanPhone);
         if (token) {
-          const baseUrl = (settings.busyPassbookBaseUrl || settings.passbookBaseUrl || options.baseUrl || 'http://localhost:3000').replace(/\/+$/, '');
-          passbookLink = `${baseUrl}/p/${token}`;
-          statementPdfLink = `${baseUrl}/api/passbook/${token}/statement-pdf`;
+          const rawBase = (settings.busyPassbookBaseUrl || settings.passbookBaseUrl || options.baseUrl || 'https://passbook.busysync.in').trim();
+          const baseUrl = (rawBase.includes('localhost') || rawBase.includes('127.0.0.1') || !rawBase.startsWith('http'))
+            ? 'https://passbook.busysync.in'
+            : rawBase.replace(/\/+$/, '');
+
+          if (includePassbook) {
+            passbookLink = `${baseUrl}/p/${token}`;
+          }
+          if (includeLedgerPdf) {
+            statementPdfLink = `${baseUrl}/api/passbook/${token}/statement-pdf`;
+          }
+
+          let pbLine = '';
+          let pdfLine = '';
 
           if (formatStyle === 'BUSY_EXACT') {
-            passbookSection = docType === 'RECEIPT'
-              ? `\nDigital Passbook & Account Details:\n${passbookLink}\n\nDetailed Account Ledger (PDF):\n${statementPdfLink}\n`
-              : `\nDigital Passbook & Bill Copies:\n${passbookLink}\n\nDetailed Account Ledger (PDF):\n${statementPdfLink}\n`;
-            ledgerPdfSection = `\nDetailed Account Ledger (PDF):\n${statementPdfLink}\n`;
+            if (passbookLink) {
+              pbLine = docType === 'RECEIPT'
+                ? `Digital Passbook & Account Details:\n${passbookLink}`
+                : `Digital Passbook & Bill Copies:\n${passbookLink}`;
+            }
+            if (statementPdfLink) {
+              pdfLine = `Detailed Account Ledger (PDF):\n${statementPdfLink}`;
+              ledgerPdfSection = `\nDetailed Account Ledger (PDF):\n${statementPdfLink}\n`;
+            }
           } else if (formatStyle === 'MARATHI') {
-            passbookSection = docType === 'RECEIPT'
-              ? `\n📱 *आपले डिजिटल पासबुक:*\n👉 ${passbookLink}\n\n📄 *सविस्तर खाते उतारा (Detailed Ledger PDF):*\n👉 ${statementPdfLink}\n`
-              : `\n📱 *आपले डिजिटल पासबुक व जुनी सर्व बिले:*\n👉 ${passbookLink}\n\n📄 *सविस्तर खाते उतारा (Detailed Ledger PDF):*\n👉 ${statementPdfLink}\n`;
-            ledgerPdfSection = `\n📄 *सविस्तर खाते उतारा डाउनलोड करा (Detailed Ledger PDF):*\n👉 ${statementPdfLink}\n`;
+            if (passbookLink) {
+              pbLine = docType === 'RECEIPT'
+                ? `📱 *आपले डिजिटल पासबुक:*\n👉 ${passbookLink}`
+                : `📱 *आपले डिजिटल पासबुक व जुनी सर्व बिले:*\n👉 ${passbookLink}`;
+            }
+            if (statementPdfLink) {
+              pdfLine = `📄 *सविस्तर खाते उतारा (Detailed Ledger PDF):*\n👉 ${statementPdfLink}`;
+              ledgerPdfSection = `\n📄 *सविस्तर खाते उतारा डाउनलोड करा (Detailed Ledger PDF):*\n👉 ${statementPdfLink}\n`;
+            }
           } else if (formatStyle === 'BILINGUAL') {
-            passbookSection = docType === 'RECEIPT'
-              ? `\n📱 *Digital Passbook / डिजिटल पासबुक:*\n👉 ${passbookLink}\n\n📄 *Detailed Account Ledger PDF / खाते उतारा:*\n👉 ${statementPdfLink}\n`
-              : `\n📱 *Digital Passbook & Bills / डिजिटल पासबुक:*\n👉 ${passbookLink}\n\n📄 *Detailed Account Ledger PDF / खाते उतारा:*\n👉 ${statementPdfLink}\n`;
-            ledgerPdfSection = `\n📄 *Detailed Account Ledger PDF / खाते उतारा:*\n👉 ${statementPdfLink}\n`;
+            if (passbookLink) {
+              pbLine = docType === 'RECEIPT'
+                ? `📱 *Digital Passbook / डिजिटल पासबुक:*\n👉 ${passbookLink}`
+                : `📱 *Digital Passbook & Bills / डिजिटल पासबुक:*\n👉 ${passbookLink}`;
+            }
+            if (statementPdfLink) {
+              pdfLine = `📄 *Detailed Account Ledger PDF / खाते उतारा:*\n👉 ${statementPdfLink}`;
+              ledgerPdfSection = `\n📄 *Detailed Account Ledger PDF / खाते उतारा:*\n👉 ${statementPdfLink}\n`;
+            }
           } else {
-            passbookSection = docType === 'RECEIPT'
-              ? `\n📱 *View Digital Passbook & Account:*\n👉 ${passbookLink}\n\n📄 *Detailed Account Ledger PDF:*\n👉 ${statementPdfLink}\n`
-              : `\n📱 *View Digital Passbook & Bills:*\n👉 ${passbookLink}\n\n📄 *Detailed Account Ledger PDF:*\n👉 ${statementPdfLink}\n`;
-            ledgerPdfSection = `\n📄 *Download Detailed Account Ledger PDF:*\n👉 ${statementPdfLink}\n`;
+            if (passbookLink) {
+              pbLine = docType === 'RECEIPT'
+                ? `📱 *View Digital Passbook & Account:*\n👉 ${passbookLink}`
+                : `📱 *View Digital Passbook & Bills:*\n👉 ${passbookLink}`;
+            }
+            if (statementPdfLink) {
+              pdfLine = `📄 *Detailed Account Ledger PDF:*\n👉 ${statementPdfLink}`;
+              ledgerPdfSection = `\n📄 *Download Detailed Account Ledger PDF:*\n👉 ${statementPdfLink}\n`;
+            }
           }
+
+          const activeParts = [pbLine, pdfLine].filter(Boolean);
+          passbookSection = activeParts.length > 0 ? `\n${activeParts.join('\n\n')}\n` : '';
         }
       }
     } catch  {}
@@ -1505,6 +1547,15 @@ function formatBusyMessage(rawText, settings = {}, options = {}) {
 
   // Clean up excessive blank lines
   formatted = formatted.replace(/\n{3,}/g, '\n\n').trim();
+
+  // Smart Anti-Ban Spintax AI resolution: dynamically varies greetings and phrase signatures
+  if (settings.spintaxEnabled !== false) {
+    formatted = spintaxAi.processSpintax(formatted, {
+      spintaxEnabled: true,
+      spintaxAiEnabled: settings.spintaxAiEnabled !== false,
+      addSalt: false
+    });
+  }
 
   return formatted;
 }

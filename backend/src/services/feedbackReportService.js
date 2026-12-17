@@ -5,6 +5,8 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const whatsappService = require('./whatsappService');
 const tunnelService = require('./tunnelService');
+const { getSupportPhone } = require('../config/appConfig');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 class FeedbackReportService {
   constructor() {
@@ -54,7 +56,7 @@ class FeedbackReportService {
   }
 
   async getConfig() {
-    let devPhone = '8928313708';
+    let devPhone = getSupportPhone();
     let autoSend = false;
 
     try {
@@ -65,13 +67,15 @@ class FeedbackReportService {
       }
     } catch (_) {}
 
-    let companyName = 'Shubham Krushi Kendra';
-    let companyCode = 'COMP0001';
+    let companyName = 'Enterprise Client';
+    let companyCode = '';
     try {
-      const comp = await prisma.company.findFirst();
+      const comp = await prisma.company.findFirst({ where: { companyCode: { not: 'DEMO_CORP' } } });
       if (comp) {
         companyName = comp.name || companyName;
         companyCode = comp.companyCode || companyCode;
+      } else {
+        companyCode = await resolvePrimaryCompanyCode(prisma);
       }
     } catch (_) {}
 
@@ -98,9 +102,8 @@ class FeedbackReportService {
   }
 
   async saveConfig({ developerPhone, autoSendOnCriticalError }) {
-    let cleanPhone = String(developerPhone || '8928313708').replace(/\D/g, '');
+    let cleanPhone = String(developerPhone || getSupportPhone() || '').replace(/\D/g, '');
     if (cleanPhone.length > 10 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
-    if (!cleanPhone) cleanPhone = '8928313708';
 
     const autoVal = autoSendOnCriticalError ? 1 : 0;
     const now = new Date().toISOString();
@@ -178,8 +181,8 @@ class FeedbackReportService {
 
   async getTelemetryContext() {
     const mem = process.memoryUsage();
-    let companyName = 'Shubham Krushi Kendra';
-    let companyCode = 'COMP0001';
+    let companyName = 'Enterprise Client';
+    let companyCode = '';
     let gstin = '';
     let vouchersCount = 0;
     let accountsCount = 0;
@@ -199,13 +202,14 @@ class FeedbackReportService {
       ]);
     } catch (_) {}
 
-    let shopPhone = '8928313708';
+    let shopPhone = '';
     try {
       const waSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
       if (waSetting && waSetting.busyShopPhone) shopPhone = waSetting.busyShopPhone;
+      else if (comp && (comp.phone || comp.mobileNo)) shopPhone = comp.phone || comp.mobileNo;
     } catch (_) {}
 
-    let activeBaseUrl = 'http://localhost:3001';
+    let activeBaseUrl = process.env.SERVER_BASE_URL || `http://localhost:${process.env.PORT || 3001}`;
     let tunnelStatusStr = 'OFFLINE';
     try {
       const tunnelStatus = await tunnelService.getStatus();
@@ -286,10 +290,12 @@ class FeedbackReportService {
     this.ensureTablesAndDir();
 
     const config = await this.getConfig();
-    let targetPhone = developerPhone || config.developerPhone || '8928313708';
+    let targetPhone = developerPhone || config.developerPhone || getSupportPhone() || '';
     targetPhone = String(targetPhone).replace(/\D/g, '');
     if (targetPhone.length > 10 && targetPhone.startsWith('91')) targetPhone = targetPhone.slice(2);
-    if (!targetPhone) targetPhone = '8928313708';
+    if (!targetPhone) {
+      throw new Error('Support / Developer WhatsApp number is not configured.');
+    }
 
     const id = `FB-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const timestamp = new Date();

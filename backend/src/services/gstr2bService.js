@@ -232,8 +232,9 @@ class Gstr2bService {
   async reconcile({ gstr2bInvoices = [], startDate, endDate, month, fyId } = {}) {
     // 1. Fetch Company Settings
     const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopGstin = (syncSettings.shopGstin || '27BETPM1437B1ZI').trim().toUpperCase();
-    const shopName = syncSettings.shopName || syncSettings.companyName || 'Shubham Krushi Kendra';
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopGstin = (syncSettings.shopGstin || defaultComp?.gstin || '').trim().toUpperCase();
+    const shopName = syncSettings.shopName || syncSettings.companyName || defaultComp?.name || 'Our Company';
 
     // 2. Resolve Date Range
     let start, end;
@@ -731,8 +732,9 @@ class Gstr2bService {
     }
 
     const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopName = syncSettings.shopName || syncSettings.companyName || 'Shubham Krushi Kendra';
-    const shopGstin = syncSettings.shopGstin || '27BETPM1437B1ZI';
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopName = syncSettings.shopName || syncSettings.companyName || defaultComp?.name || 'Our Company';
+    const shopGstin = syncSettings.shopGstin || defaultComp?.gstin || '';
 
     const message = `*URGENT: GST Input Tax Credit (ITC) Filing Reminder*
 

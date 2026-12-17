@@ -6,6 +6,7 @@ import {
   Receipt, Eye, QrCode, CreditCard
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import UiTipBanner from '../UiTipBanner';
 
@@ -137,8 +138,9 @@ const PartyWhatsAppModal = ({
 
   const fmt = (v) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0);
 
-  const storeName = data?.storeProfile?.shopName || 'SHUBHAM KRISHI KENDRA';
-  const storePhone = data?.storeProfile?.shopPhone || '7020954451';
+  const { selectedCompany } = useAuth();
+  const storeName = data?.storeProfile?.shopName || selectedCompany?.name || 'Our Store';
+  const storePhone = data?.storeProfile?.shopPhone || selectedCompany?.phone || '';
   const customerName = data?.account?.name || 'Customer';
   const rawBalance = data?.kpis?.amountReceivable || 0;
   const unpaidBills = data?.unpaidBills || [];
@@ -174,21 +176,28 @@ const PartyWhatsAppModal = ({
   const balanceStr = fmt(activeBalance).replace('₹', '').trim();
   const passbookUrl = useMemo(() => {
     let pUrl = data?.account?.passbookUrl;
+    // Base public URL for live customer passbooks (strictly never localhost)
+    const liveBase = (data?.account?.passbookBaseUrl || 'https://passbook.busysync.in').replace(/\/+$/, '');
+
     if (pUrl && !pUrl.includes('/api/adv/party-ledger-html')) {
-      return pUrl.startsWith('http') ? pUrl : `${window.location.origin}${pUrl.startsWith('/') ? '' : '/'}${pUrl}`;
+      if (pUrl.startsWith('http') && !pUrl.includes('localhost') && !pUrl.includes('127.0.0.1')) {
+        return pUrl;
+      }
+      const cleanPath = pUrl.replace(/^https?:\/\/[^/]+/, '');
+      return `${liveBase}${cleanPath.startsWith('/') ? '' : '/'}${cleanPath}`;
     }
     if (data?.account?.passbookToken) {
-      return `${window.location.origin}/p/${data.account.passbookToken}`;
+      return `${liveBase}/p/${data.account.passbookToken}`;
     }
     const clean = (data?.account?.cleanPhone || data?.account?.mobileNo || '').replace(/\D/g, '').slice(-10);
     if (clean && clean.length === 10) {
-      return `${window.location.origin}/p/${clean}`;
+      return `${liveBase}/p/${clean}`;
     }
     if (data?.account?.masterCode) {
-      return `${window.location.origin}/p?acc=${encodeURIComponent(data.account.masterCode)}`;
+      return `${liveBase}/p?acc=${encodeURIComponent(data.account.masterCode)}`;
     }
-    return window.location.origin;
-  }, [data?.account?.passbookUrl, data?.account?.passbookToken, data?.account?.cleanPhone, data?.account?.mobileNo, data?.account?.masterCode]);
+    return `${liveBase}/p`;
+  }, [data?.account?.passbookUrl, data?.account?.passbookBaseUrl, data?.account?.passbookToken, data?.account?.cleanPhone, data?.account?.mobileNo, data?.account?.masterCode]);
 
   // Human-readable Period Scope Text
   const periodText = useMemo(() => {
@@ -337,9 +346,9 @@ const PartyWhatsAppModal = ({
   }, [data?.timeline, activeBalance, statementScope]);
 
   // 1-Tap UPI Deep Link Generation
-  const upiId = data?.storeProfile?.upiId || '8928313708@okaxis';
+  const upiId = (data?.storeProfile?.upiId || '').trim();
   const upiSection = useMemo(() => {
-    if (!includeUpi || activeBalance <= 0) return '';
+    if (!includeUpi || activeBalance <= 0 || !upiId) return '';
     const cleanUpi = upiId.trim();
     const cleanShop = storeName.replace(/[^a-zA-Z0-9 ]/g, '').trim();
     const upiLink = `upi://pay?pa=${cleanUpi}&pn=${encodeURIComponent(cleanShop)}&am=${Math.round(activeBalance)}&cu=INR&tn=${encodeURIComponent(customerName.slice(0, 20) + ' Ledger Settlement')}`;

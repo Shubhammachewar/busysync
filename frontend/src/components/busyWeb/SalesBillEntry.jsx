@@ -3,12 +3,13 @@ import toast from 'react-hot-toast';
 import { 
   FileText, Plus, Trash2, CheckCircle2, User, Phone, 
   Calendar, Check, ChevronDown, Package, DollarSign, Tag, Eye,
-  UserPlus, Printer, Send
+  UserPlus, Printer, Send, Layers
 } from 'lucide-react';
 import PartyLedgerPeekModal from './PartyLedgerPeekModal';
 import QuickAddPartyModal from './QuickAddPartyModal';
 import QuickAddItemModal from './QuickAddItemModal';
 import InvoiceSlipModal from './InvoiceSlipModal';
+import BillSundryDrawer, { STANDARD_SUNDRIES } from './BillSundryDrawer';
 
 export default function SalesBillEntry({ 
   accounts = [], 
@@ -18,6 +19,7 @@ export default function SalesBillEntry({
   onPreviewXml 
 }) {
   const [selectedParty, setSelectedParty] = useState(null);
+  const [partyCreditShield, setPartyCreditShield] = useState(null);
   const [showPartyLedgerModal, setShowPartyLedgerModal] = useState(false);
   const [showAddPartyModal, setShowAddPartyModal] = useState(false);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
@@ -41,6 +43,8 @@ export default function SalesBillEntry({
   const [discountPercent, setDiscountPercent] = useState('');
   const [freightCharges, setFreightCharges] = useState('');
   const [autoRoundOff, setAutoRoundOff] = useState(true);
+  const [billSundries, setBillSundries] = useState([]);
+  const [showSundryDrawer, setShowSundryDrawer] = useState(false);
   const [isTaxInclusive, setIsTaxInclusive] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successBill, setSuccessBill] = useState(null);
@@ -101,7 +105,7 @@ export default function SalesBillEntry({
     }
   };
 
-  const handleSelectParty = (party) => {
+  const handleSelectParty = async (party) => {
     setSelectedParty(party);
     setPartySearch(party.name);
     setMobileNo(party.mobileNo || '');
@@ -111,6 +115,23 @@ export default function SalesBillEntry({
     // Auto load price list associated with this account
     const associatedList = party.defaultPriceList || party.priceList || (party.parentGrp?.toLowerCase().includes('company') ? 'WHOLESALE' : party.parentGrp?.toLowerCase().includes('retail') ? 'RETAIL' : 'STANDARD');
     applyPriceList(associatedList, `Loaded ${associatedList} Price List for ${party.name}`);
+
+    // Check Vyapaar Credit Score & Bad Debt Shield
+    try {
+      const codeOrName = party.masterCode || party.name;
+      if (codeOrName) {
+        const res = await fetch(`/api/dashboards/credit-score/check/${encodeURIComponent(codeOrName)}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        });
+        const json = await res.json();
+        if (json.success && json.data) {
+          setPartyCreditShield(json.data);
+          if (json.data.isLocked) {
+            toast.error(json.data.warningMessage || 'Bad debt risk! Customer is locked.');
+          }
+        }
+      }
+    } catch (_) {}
   };
 
   const handleAddLine = () => {
@@ -235,6 +256,19 @@ export default function SalesBillEntry({
     }, 0);
   }, [billLines]);
 
+  const totalQty = useMemo(() => {
+    return billLines.reduce((sum, line) => {
+      return sum + (parseFloat(line.qty) || 0);
+    }, 0);
+  }, [billLines]);
+
+  // Check customer turnover for TCS Sec 206C(1H) trigger (>₹50 Lakhs)
+  const isTcsApplicable = useMemo(() => {
+    if (!selectedParty) return false;
+    const turnover = parseFloat(selectedParty.yearlyTurnover) || parseFloat(selectedParty.totalSales) || parseFloat(selectedParty.turnover) || 0;
+    return turnover > 5000000;
+  }, [selectedParty]);
+
   const computedDiscount = useMemo(() => {
     const pct = parseFloat(discountPercent) || 0;
     if (pct > 0) {
@@ -244,9 +278,35 @@ export default function SalesBillEntry({
   }, [subtotal, discountPercent, discountAmt]);
 
   const freightAmt = parseFloat(freightCharges) || 0;
-  const rawNetTotal = Math.max(0, subtotal - computedDiscount + freightAmt);
+
+  // Active Bill Sundries calculations (excluding duplicate quick fields if covered)
+  const sundryAdditions = useMemo(() => {
+    return billSundries
+      .filter(s => s.isAddition)
+      .reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0);
+  }, [billSundries]);
+
+  const sundryDeductions = useMemo(() => {
+    return billSundries
+      .filter(s => !s.isAddition)
+      .reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0);
+  }, [billSundries]);
+
+  const rawNetTotal = Math.max(0, subtotal - computedDiscount + freightAmt + sundryAdditions - sundryDeductions);
   const roundOffDiff = autoRoundOff ? (Math.round(rawNetTotal) - rawNetTotal) : 0;
   const totalAmount = autoRoundOff ? Math.round(rawNetTotal) : rawNetTotal;
+
+  const handleApplySundries = (appliedSundries, roundOffState) => {
+    setBillSundries(appliedSundries);
+    if (typeof roundOffState === 'boolean') {
+      setAutoRoundOff(roundOffState);
+    }
+  };
+
+  const handleRemoveSundry = (codeOrId) => {
+    setBillSundries(prev => prev.filter(s => s.code !== codeOrId && s.id !== codeOrId));
+    toast.success('Removed bill sundry');
+  };
 
   // Global Busy Keyboard Shortcuts: F2 Save, F3 Add Master, F9 Delete Row
   useEffect(() => {
@@ -312,6 +372,42 @@ export default function SalesBillEntry({
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
       const compCode = selectedCompany?.companyCode || selectedCompany?.code;
 
+      const consolidatedSundries = [...billSundries];
+
+      if (computedDiscount > 0 && !consolidatedSundries.some(s => (s.name || '').toUpperCase().includes('DISCOUNT'))) {
+        consolidatedSundries.push({
+          code: 1197,
+          name: 'Discount',
+          isAddition: false,
+          calcType: discountPercent ? 'PERCENT_SUBTOTAL' : 'ABSOLUTE',
+          rate: parseFloat(discountPercent) || 0,
+          amount: computedDiscount
+        });
+      }
+
+      if (freightAmt > 0 && !consolidatedSundries.some(s => (s.name || '').toUpperCase().includes('FREIGHT'))) {
+        consolidatedSundries.push({
+          code: 1196,
+          name: 'Freight & Forwarding Charges',
+          isAddition: true,
+          calcType: 'ABSOLUTE',
+          rate: 0,
+          amount: freightAmt
+        });
+      }
+
+      if (autoRoundOff && Math.abs(roundOffDiff) > 0.0001 && !consolidatedSundries.some(s => (s.name || '').toUpperCase().includes('ROUND'))) {
+        const isPositive = roundOffDiff > 0;
+        consolidatedSundries.push({
+          code: isPositive ? 1194 : 1195,
+          name: isPositive ? 'Rounded Off (+)' : 'Rounded Off (-)',
+          isAddition: isPositive,
+          calcType: 'ABSOLUTE',
+          rate: 0,
+          amount: Math.abs(roundOffDiff)
+        });
+      }
+
       const payload = {
         partyCode: selectedParty?.masterCode || '',
         partyName: selectedParty?.name || partySearch.trim(),
@@ -337,6 +433,7 @@ export default function SalesBillEntry({
         paymentMode,
         cashAmt: paymentMode === 'CASH' ? totalAmount : (paymentMode === 'SPLIT' ? parseFloat(cashTendered) || 0 : 0),
         bankAmt: paymentMode === 'UPI' ? totalAmount : (paymentMode === 'SPLIT' ? parseFloat(upiTendered) || 0 : 0),
+        billSundries: consolidatedSundries,
         companyId: selectedCompany?.id,
         companyCode: compCode
       };
@@ -363,7 +460,8 @@ export default function SalesBillEntry({
           address: payload.address,
           gstin: selectedParty?.gstNo || selectedParty?.gstin || '',
           freightAmt: parseFloat(freightCharges) || 0,
-          roundOff: autoRoundOff ? roundOffDifference : 0,
+          roundOff: autoRoundOff ? roundOffDiff : 0,
+          billSundries: data.billSundries || payload.billSundries || [],
           whatsAppSent: data.whatsAppSent,
           itemCount: validLines.length,
           items: payload.items,
@@ -382,6 +480,9 @@ export default function SalesBillEntry({
         setNarration('');
         setBillLines([{ id: Date.now(), itemCode: '', name: '', batchNo: '', expiryDate: '', qty: 1, price: 0, mrp: 0, unit: 'PCS', hsnCode: '' }]);
         setDiscountAmt(0);
+        setDiscountPercent('');
+        setFreightCharges('');
+        setBillSundries([]);
         setPaymentMode('CREDIT');
         setCashTendered('');
         setUpiTendered('');
@@ -606,11 +707,29 @@ export default function SalesBillEntry({
                               {p.mobileNo ? `📞 ${p.mobileNo}` : ''} {p.address ? `• ${p.address.slice(0, 30)}` : ''}
                             </div>
                           </div>
-                          <span className="badge badge-neutral" style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem' }}>
-                            #{p.masterCode}
-                          </span>
+                          {p.parentGrp && (
+                            <span className="badge badge-neutral" style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem' }}>
+                              {p.parentGrp}
+                            </span>
+                          )}
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {partyCreditShield && (
+                    <div style={{ marginTop: '0.4rem', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.74rem' }}>
+                      <span style={{
+                        padding: '2px 8px', borderRadius: '4px', fontWeight: 700,
+                        background: partyCreditShield.tier === 'PRIME' ? 'rgba(16,185,129,0.15)' : partyCreditShield.tier === 'STANDARD' ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.15)',
+                        color: partyCreditShield.tier === 'PRIME' ? '#10b981' : partyCreditShield.tier === 'STANDARD' ? '#f59e0b' : '#ef4444',
+                        border: `1px solid ${partyCreditShield.tier === 'PRIME' ? '#10b981' : partyCreditShield.tier === 'STANDARD' ? '#f59e0b' : '#ef4444'}`
+                      }}>
+                        🛡️ {partyCreditShield.creditScore}/900 ({partyCreditShield.tier})
+                      </span>
+                      <span style={{ color: 'var(--text-tertiary)' }}>
+                        Dues: ₹{Math.round(partyCreditShield.balance || 0).toLocaleString('en-IN')} / Limit: ₹{Math.round(partyCreditShield.effectiveLimit || 0).toLocaleString('en-IN')}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1073,6 +1192,123 @@ export default function SalesBillEntry({
                   </span>
                 </div>
 
+                {/* TCS Sec 206C(1H) TurnOver Trigger Notice */}
+                {isTcsApplicable && !billSundries.some(s => (s.name || '').toUpperCase().includes('TCS')) && (
+                  <div 
+                    onClick={() => setShowSundryDrawer(true)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.45rem 0.6rem',
+                      background: 'rgba(234, 179, 8, 0.12)',
+                      border: '1px solid rgba(234, 179, 8, 0.35)',
+                      borderRadius: '6px',
+                      fontSize: '0.74rem',
+                      color: '#facc15',
+                      cursor: 'pointer'
+                    }}
+                    title="Customer cumulative turnover exceeds ₹50 Lakhs. Click to auto-apply Section 206C(1H) TCS @ 0.1%."
+                  >
+                    <span>⚡</span>
+                    <span><strong>TCS Sec 206C(1H) Eligible:</strong> Turnover &gt; ₹50L. Click to apply TCS.</span>
+                  </div>
+                )}
+
+                {/* Active Bill Sundries Chips */}
+                {billSundries.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingTop: '0.25rem', borderTop: '1px dashed var(--glass-border-subtle, rgba(255,255,255,0.08))' }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Active Bill Sundries ({billSundries.length})
+                    </div>
+                    {billSundries.map(s => {
+                      const isAdd = s.isAddition !== false;
+                      return (
+                        <div 
+                          key={s.code || s.id || s.name}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '0.35rem 0.55rem',
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            borderRadius: '4px',
+                            fontSize: '0.76rem',
+                            borderLeft: `3px solid ${isAdd ? '#10b981' : '#f59e0b'}`
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <span style={{ fontWeight: 600 }}>{s.name}</span>
+                            {parseFloat(s.rate) > 0 && (
+                              <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                                ({s.rate}{s.calcType === 'PER_UNIT' ? '/u' : '%'})
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <span style={{ fontWeight: 700, color: isAdd ? '#10b981' : '#f59e0b' }}>
+                              {isAdd ? '+' : '-'}₹{(parseFloat(s.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSundry(s.code || s.id)}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: '#ef4444',
+                                cursor: 'pointer',
+                                padding: '0.1rem',
+                                display: 'flex',
+                                alignItems: 'center'
+                              }}
+                              title="Remove this sundry"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Open Drawer Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowSundryDrawer(true)}
+                  className="btn btn-ghost btn-sm"
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    padding: '0.45rem',
+                    borderRadius: '6px',
+                    background: 'rgba(99, 102, 241, 0.08)',
+                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    color: '#818cf8',
+                    fontWeight: 600,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    marginTop: '0.2rem'
+                  }}
+                >
+                  <Layers size={13} /> + Bill Sundries (TCS, Freight, Packing, Insurance)
+                  {billSundries.length > 0 && (
+                    <span style={{
+                      background: '#6366f1',
+                      color: '#fff',
+                      borderRadius: '999px',
+                      padding: '0.05rem 0.4rem',
+                      fontSize: '0.68rem',
+                      fontWeight: 700
+                    }}>
+                      {billSundries.length}
+                    </span>
+                  )}
+                </button>
+
                 <div style={{
                   borderTop: 'var(--border-subtle)',
                   paddingTop: '0.65rem',
@@ -1132,6 +1368,27 @@ export default function SalesBillEntry({
                     </button>
                   ))}
                 </div>
+
+                {/* Bad Debt Shield Alert on Credit Mode */}
+                {paymentMode === 'CREDIT' && partyCreditShield && (partyCreditShield.isLocked || partyCreditShield.isBreached) && (
+                  <div style={{
+                    marginTop: '0.45rem',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: 'var(--radius-sm)',
+                    background: partyCreditShield.isLocked ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                    border: partyCreditShield.isLocked ? '1px solid #ef4444' : '1px solid #f59e0b',
+                    color: partyCreditShield.isLocked ? '#fca5a5' : '#fde047',
+                    fontSize: '0.74rem'
+                  }}>
+                    <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+                      <span>{partyCreditShield.isLocked ? '🛑 BAD DEBT SHIELD: LOCKOUT' : '⚠️ CREDIT LIMIT BREACH'}</span>
+                      <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: '#000', color: '#fff' }}>
+                        Score: {partyCreditShield.creditScore}
+                      </span>
+                    </div>
+                    <div>{partyCreditShield.warningMessage}</div>
+                  </div>
+                )}
 
                 {/* Split Tender Inputs */}
                 {paymentMode === 'SPLIT' && (
@@ -1292,6 +1549,19 @@ export default function SalesBillEntry({
         onClose={() => setShowSlipModal(false)}
         billData={lastCreatedBillData}
         selectedCompany={selectedCompany}
+      />
+
+      {/* ── BILL SUNDRY DRAWER (TCS, FREIGHT, PACKING, INSURANCE) ── */}
+      <BillSundryDrawer
+        isOpen={showSundryDrawer}
+        onClose={() => setShowSundryDrawer(false)}
+        subtotal={subtotal}
+        totalQty={totalQty}
+        selectedParty={selectedParty}
+        activeSundries={billSundries}
+        onApplySundries={handleApplySundries}
+        autoRoundOff={autoRoundOff}
+        onToggleAutoRoundOff={setAutoRoundOff}
       />
 
     </div>

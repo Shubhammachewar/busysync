@@ -3,12 +3,13 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const BusyReader = require('../src/services/busyReader');
+const { getDefaultBusyDataFolder, getDefaultBusyPassword } = require('../src/config/appConfig');
 const path = require('path');
 
 async function syncBillSundries() {
   console.log('🚀 Starting Bill Sundry Sync across Financial Years...');
-  const reader = new BusyReader('C:\\Busy Data');
-  const password = process.env.BUSY_MDB_PASSWORD || 'ILoveMyINDIA';
+  const reader = new BusyReader(getDefaultBusyDataFolder());
+  const password = getDefaultBusyPassword();
 
   const fys = await prisma.financialYear.findMany();
   console.log(`Found ${fys.length} Financial Years in database.`);

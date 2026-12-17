@@ -350,13 +350,9 @@ class BusyFormatDbService {
       };
     });
 
-    // Detect typical Busy win location on machine
-    const typicalBusyFormatDirs = [
-      'C:\\BusyWin\\Format',
-      'C:\\BusyWin\\Templates',
-      'D:\\BusyWin\\Format'
-    ];
-    const detectedBusyFormatDir = typicalBusyFormatDirs.find(d => fs.existsSync(d)) || 'C:\\BusyWin\\Format';
+    // Detect typical Busy win location on machine dynamically
+    const { getDefaultBusyFormatFolder } = require('../config/appConfig');
+    const detectedBusyFormatDir = getDefaultBusyFormatFolder();
 
     return {
       success: true,

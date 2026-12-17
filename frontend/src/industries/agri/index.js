@@ -11,7 +11,7 @@ export { CropSchedulerComponent, SathiTraceabilityComponent };
 export const agriProfile = {
   code: 'AGRI',
   label: 'Agriculture & Agro-Inputs',
-  shortLabel: 'Agro / Krushak',
+  shortLabel: 'Agri Inputs',
   icon: '🌾',
   themeColor: '#10b981',
   bgTint: 'rgba(16, 185, 129, 0.12)',
@@ -24,18 +24,18 @@ export const agriProfile = {
     { name: 'Form O & A2 Audit', desc: 'Fertilizer & Insecticide official quality inspection registers', icon: '📑' }
   ],
   terminology: {
-    customer: 'Farmer / Krushak',
+    customer: 'Farmer / Grower',
     customerPlural: 'Farmers',
     item: 'Agro Product / Chemical',
     cycle: 'Season (Kharif / Rabi)'
   },
   defaultLicenses: [
-    { id: 'insecticideLicence', label: 'Insecticide Licence No.', shortLabel: 'INS LIC', placeholder: 'e.g. LCID1120221510GON', show: true },
-    { id: 'seedLicence', label: 'Seed Licence No.', shortLabel: 'SEED LIC', placeholder: 'e.g. LCSD0620221352GON', show: true },
-    { id: 'fertilizerLicence', label: 'Fertilizer Licence No.', shortLabel: 'FERT LIC', placeholder: 'e.g. LCFRD1120221551GON', show: true },
-    { id: 'wholesaleFertilizerLicence', label: 'Wholesale Fertilizer Licence No.', shortLabel: 'WS FERT LIC', placeholder: 'e.g. LCFWD0320240090GON', show: true },
-    { id: 'mfmsIdRetail', label: 'mFMS ID Retail', shortLabel: 'mFMS RETAIL', placeholder: 'e.g. 478353', show: true },
-    { id: 'mfmsIdWholesale', label: 'mFMS ID Wholesale', shortLabel: 'mFMS WS', placeholder: 'e.g. 1589505', show: true }
+    { id: 'insecticideLicence', label: 'Insecticide Licence No.', shortLabel: 'INS LIC', placeholder: 'Enter Insecticide Licence No.', show: true },
+    { id: 'seedLicence', label: 'Seed Licence No.', shortLabel: 'SEED LIC', placeholder: 'Enter Seed Licence No.', show: true },
+    { id: 'fertilizerLicence', label: 'Fertilizer Licence No.', shortLabel: 'FERT LIC', placeholder: 'Enter Fertilizer Licence No.', show: true },
+    { id: 'wholesaleFertilizerLicence', label: 'Wholesale Fertilizer Licence No.', shortLabel: 'WS FERT LIC', placeholder: 'Enter Wholesale Licence No.', show: true },
+    { id: 'mfmsIdRetail', label: 'mFMS ID Retail', shortLabel: 'mFMS RETAIL', placeholder: 'Enter mFMS Retail ID', show: true },
+    { id: 'mfmsIdWholesale', label: 'mFMS ID Wholesale', shortLabel: 'mFMS WS', placeholder: 'Enter mFMS Wholesale ID', show: true }
   ]
 };
 

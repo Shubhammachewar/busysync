@@ -2,6 +2,8 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { getSharedPrisma } = require('../utils/prismaClient');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 const router = express.Router();
 
@@ -331,6 +333,59 @@ router.post('/fetchVoucherDetailsByBuyerCode', async (req, res) => {
 router.post('/createSathiSaleOrder', async (req, res) => {
   // Expected body: buyerCode, ownerCode, locationCode, sellerRole, isRetailSell, buyerRole, discountType, discount, saleType, selfTransfer, spaCode, lotTypeStockDetails, villageName
   await makeSathiCall('/createSathiSaleOrder', req.body, res);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATUTORY FORM II SEED SALE REGISTER & SATHI QR CODE SCANNER (Seeds Act 1966)
+// ─────────────────────────────────────────────────────────────────────────────
+const sathiStatutoryService = require('../services/sathiStatutoryService');
+
+// 6. Decode SATHI QR Code on Seed Bag
+router.post('/parse-qr', async (req, res) => {
+  try {
+    const { qrString, companyCode } = req.body;
+    const resolvedCode = await resolvePrimaryCompanyCode(getSharedPrisma(), companyCode);
+    const result = sathiStatutoryService.parseSathiQr(qrString, resolvedCode);
+    res.json(result);
+  } catch (err) {
+    console.error('Error parsing SATHI QR code:', err);
+    res.status(400).json({ success: false, error: err.message || 'Invalid SATHI QR format' });
+  }
+});
+
+// 7. Get All Registered SATHI Lots
+router.get('/lots', async (req, res) => {
+  try {
+    const companyCode = await resolvePrimaryCompanyCode(getSharedPrisma(), req.query.companyCode);
+    const lots = await sathiStatutoryService.getLots(companyCode);
+    res.json({ success: true, lots });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8. Generate Statutory Form II Seed Sales & Stock Register
+router.get('/statutory-register', async (req, res) => {
+  try {
+    const register = await sathiStatutoryService.getStatutoryRegister(req.query);
+    res.json(register);
+  } catch (err) {
+    console.error('Error fetching statutory seed register:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to generate register' });
+  }
+});
+
+// 9. 1-Click Download Official Form II Excel for Agriculture Inspectors
+router.get('/statutory-register/export-excel', async (req, res) => {
+  try {
+    const buffer = await sathiStatutoryService.exportFormIiExcel(req.query);
+    res.setHeader('Content-Disposition', 'attachment; filename="FORM_II_STATUTORY_SEED_REGISTER.xlsx"');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
+  } catch (err) {
+    console.error('Error exporting statutory register excel:', err);
+    res.status(500).json({ error: err.message || 'Export failed' });
+  }
 });
 
 module.exports = router;

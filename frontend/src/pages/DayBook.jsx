@@ -2,11 +2,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLedger } from '../contexts/LedgerContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
+import { roundCurrency } from '../utils/precisionMath';
 import {
   BookOpen, Calendar, Filter, Search, Download, RefreshCw,
   TrendingUp, TrendingDown, ArrowLeftRight, Banknote, CreditCard, Receipt, FileText,
   ArrowUpRight, ArrowDownLeft, Eye, ChevronLeft, ChevronRight, X, ArrowUpDown,
-  Printer, Scale, Layers, Tag, ChevronDown, ChevronUp
+  Printer, Scale, Layers, Tag, ChevronDown, ChevronUp, Sparkles, BarChart2, ArrowRight
 } from 'lucide-react';
 
 const TYPE_ORDER = [
@@ -62,8 +63,21 @@ const getFlowCategory = (type) => {
 };
 
 const DayBook = () => {
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }, []);
 
+  // ── Mode Switcher ─────────────────────────────────────────────────────
+  // 'DAYWISE_SALES': Aggregated Full Day Sales view with period selector
+  // 'DETAILED': Existing individual voucher journal view
+  const [viewMode, setViewMode] = useState('DAYWISE_SALES');
+  const [drilledFromDaywise, setDrilledFromDaywise] = useState(false);
+
+  // ── Detailed Journal States ───────────────────────────────────────────
   const [date, setDate] = useState(todayStr);
   const [rangeMode, setRangeMode] = useState(false);
   const [startDate, setStartDate] = useState(todayStr);
@@ -79,13 +93,33 @@ const DayBook = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  // ── Day-Wise Full Day Sales States ───────────────────────────────────
+  const [daywiseActivePreset, setDaywiseActivePreset] = useState('THIS_MONTH');
+  const [daywiseStartDate, setDaywiseStartDate] = useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}-01`;
+  });
+  const [daywiseEndDate, setDaywiseEndDate] = useState(todayStr);
+  const [daywiseData, setDaywiseData] = useState(null);
+  const [daywiseLoading, setDaywiseLoading] = useState(false);
+  const [daywiseSearch, setDaywiseSearch] = useState('');
+  const [daywiseSortBy, setDaywiseSortBy] = useState('DATE_DESC'); // DATE_DESC, DATE_ASC, AMT_DESC, AMT_ASC, BILLS_DESC, BILLS_ASC
+
   const { openVoucher, openPartyLedger } = useLedger();
 
-  // Helper date shifts
+  // Helper date shifts with local date safety (avoids UTC offset day leaps)
   const shiftDate = (currentDateStr, days) => {
-    const d = new Date(currentDateStr);
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
+    if (!currentDateStr) return '';
+    const parts = currentDateStr.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return currentDateStr;
+    const [y, m, d] = parts;
+    const dateObj = new Date(y, m - 1, d + days);
+    const ry = dateObj.getFullYear();
+    const rm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const rd = String(dateObj.getDate()).padStart(2, '0');
+    return `${ry}-${rm}-${rd}`;
   };
 
   const goToPrevDay = () => {
@@ -121,11 +155,45 @@ const DayBook = () => {
       setEndDate(today);
     } else if (preset === 'THIS_MONTH') {
       setRangeMode(true);
-      const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-      setStartDate(firstOfMonth);
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      setStartDate(`${y}-${m}-01`);
       setEndDate(today);
     } else if (preset === 'CUSTOM_RANGE') {
       setRangeMode(true);
+    }
+  };
+
+  // Preset handler for Day-Wise Full Day Sales
+  const handleDaywisePresetChange = (preset) => {
+    setDaywiseActivePreset(preset);
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+
+    if (preset === 'TODAY') {
+      setDaywiseStartDate(today);
+      setDaywiseEndDate(today);
+    } else if (preset === 'YESTERDAY') {
+      const yest = shiftDate(today, -1);
+      setDaywiseStartDate(yest);
+      setDaywiseEndDate(yest);
+    } else if (preset === 'LAST_7_DAYS') {
+      setDaywiseStartDate(shiftDate(today, -6));
+      setDaywiseEndDate(today);
+    } else if (preset === 'THIS_MONTH') {
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      setDaywiseStartDate(`${y}-${m}-01`);
+      setDaywiseEndDate(today);
+    } else if (preset === 'LAST_30_DAYS') {
+      setDaywiseStartDate(shiftDate(today, -29));
+      setDaywiseEndDate(today);
+    } else if (preset === 'THIS_FY') {
+      const currentYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+      setDaywiseStartDate(`${currentYear}-04-01`);
+      setDaywiseEndDate(today);
+    } else if (preset === 'CUSTOM_RANGE') {
+      // Keep dates as user selected
     }
   };
 
@@ -133,25 +201,31 @@ const DayBook = () => {
     fetchDayBook();
   }, [date, rangeMode, startDate, endDate, typeFilter]);
 
+  useEffect(() => {
+    if (viewMode === 'DAYWISE_SALES') {
+      fetchDaywiseSales();
+    }
+  }, [viewMode, daywiseStartDate, daywiseEndDate]);
+
   async function fetchDayBook() {
     setLoading(true);
     try {
       const host = window.location.hostname;
       const params = new URLSearchParams();
 
+      const selectedFyId = sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId');
+      if (selectedFyId && selectedFyId !== 'all' && selectedFyId !== 'ALL') {
+        params.set('financialYearId', selectedFyId);
+      }
       if (rangeMode) {
         params.set('startDate', startDate);
         params.set('endDate', endDate);
-        const selectedFyId = localStorage.getItem('selectedFyId');
-        if (selectedFyId && selectedFyId !== 'all' && selectedFyId !== 'ALL') {
-          params.set('financialYearId', selectedFyId);
-        }
       } else {
         params.set('date', date);
       }
       if (typeFilter !== 'ALL') params.set('type', typeFilter);
 
-      const res = await fetch(`http://${host}:3001/api/dashboards/day-book?${params.toString()}`);
+      const res = await fetch(`/api/dashboards/day-book?${params.toString()}`);
       const json = await res.json();
       setData(json);
     } catch (err) {
@@ -159,6 +233,31 @@ const DayBook = () => {
       setData(null);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function fetchDaywiseSales() {
+    setDaywiseLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('startDate', daywiseStartDate);
+      params.set('endDate', daywiseEndDate);
+      const selectedFyId = sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId');
+      if (selectedFyId && selectedFyId !== 'all' && selectedFyId !== 'ALL') {
+        params.set('financialYearId', selectedFyId);
+      }
+      const res = await fetch(`/api/dashboards/daywise-sales?${params.toString()}`);
+      const json = await res.json();
+      if (json && json.success) {
+        setDaywiseData(json);
+      } else {
+        setDaywiseData(null);
+      }
+    } catch (err) {
+      console.error('[DayWiseSales] fetch error:', err);
+      setDaywiseData(null);
+    } finally {
+      setDaywiseLoading(false);
     }
   }
 
@@ -180,6 +279,86 @@ const DayBook = () => {
       month: 'short',
       year: 'numeric'
     });
+  };
+
+  // Filter & Sort for Day-Wise Full Day Sales
+  const filteredDaywiseRows = useMemo(() => {
+    const list = daywiseData?.daywiseSales || [];
+    let result = list;
+
+    if (daywiseSearch.trim()) {
+      const q = daywiseSearch.toLowerCase().trim();
+      result = result.filter(d =>
+        d.date.toLowerCase().includes(q) ||
+        (d.formattedDate || '').toLowerCase().includes(q) ||
+        (d.dayOfWeek || '').toLowerCase().includes(q) ||
+        String(d.saleAmount).includes(q) ||
+        String(d.billCount).includes(q)
+      );
+    }
+
+    return [...result].sort((a, b) => {
+      if (daywiseSortBy === 'DATE_DESC') return b.date.localeCompare(a.date);
+      if (daywiseSortBy === 'DATE_ASC') return a.date.localeCompare(b.date);
+      if (daywiseSortBy === 'AMT_DESC') return (b.saleAmount || 0) - (a.saleAmount || 0);
+      if (daywiseSortBy === 'AMT_ASC') return (a.saleAmount || 0) - (b.saleAmount || 0);
+      if (daywiseSortBy === 'BILLS_DESC') return (b.billCount || 0) - (a.billCount || 0);
+      if (daywiseSortBy === 'BILLS_ASC') return (a.billCount || 0) - (b.billCount || 0);
+      return 0;
+    });
+  }, [daywiseData, daywiseSearch, daywiseSortBy]);
+
+  const daywiseSummary = daywiseData?.summary || {
+    totalPeriodSales: 0,
+    totalInvoices: 0,
+    activeDaysCount: 0,
+    avgDailySale: 0,
+    avgBillValue: 0,
+    totalCashSales: 0,
+    totalCreditSales: 0,
+    peakDay: null
+  };
+
+  const handleDaywiseExport = () => {
+    if (!filteredDaywiseRows.length) return;
+    const headers = ['Date', 'Day', 'Full Day Sale Amount', 'Invoices Count', 'Average Bill Value'];
+    const rows = filteredDaywiseRows.map(d => [
+      `"${d.formattedDate || d.date}"`,
+      `"${d.dayOfWeek || ''}"`,
+      d.saleAmount,
+      d.billCount,
+      d.avgBillAmount
+    ]);
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DayWise_Sales_${daywiseStartDate}_to_${daywiseEndDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDaywisePdf = () => {
+    const token = localStorage.getItem('busysync_token') || sessionStorage.getItem('token') || '';
+    const companyId = sessionStorage.getItem('selectedCompanyId') || localStorage.getItem('selectedCompanyId') || '';
+    const fyId = sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId') || '';
+    const params = new URLSearchParams();
+    if (daywiseStartDate) params.set('startDate', daywiseStartDate);
+    if (daywiseEndDate) params.set('endDate', daywiseEndDate);
+    if (companyId) params.set('companyId', companyId);
+    if (fyId && fyId !== 'all' && fyId !== 'ALL') params.set('financialYearId', fyId);
+    if (token) params.set('token', token);
+    window.open(`/api/dashboards/daywise-sales/pdf?${params.toString()}`, '_blank');
+  };
+
+  const handleDrilldownToDay = (targetDate) => {
+    setDate(targetDate);
+    setRangeMode(false);
+    setActivePreset('CUSTOM_DAY');
+    setTypeFilter('SALES');
+    setDrilledFromDaywise(true);
+    setViewMode('DETAILED');
   };
 
   // Filter & Sort Rows
@@ -229,22 +408,22 @@ const DayBook = () => {
     let grossTurnover = 0;
 
     rows.forEach(r => {
-      const amt = r.amount || 0;
-      grossTurnover += amt;
+      const amt = Number(r.amount) || 0;
+      grossTurnover = roundCurrency(grossTurnover + amt);
       const cat = getFlowCategory(r.type);
       if (cat === 'INFLOW') {
-        totalInflow += amt;
+        totalInflow = roundCurrency(totalInflow + amt);
         inflowCount++;
       } else if (cat === 'OUTFLOW') {
-        totalOutflow += amt;
+        totalOutflow = roundCurrency(totalOutflow + amt);
         outflowCount++;
       } else {
-        transferVolume += amt;
+        transferVolume = roundCurrency(transferVolume + amt);
         transferCount++;
       }
     });
 
-    const netDifferential = totalInflow - totalOutflow;
+    const netDifferential = roundCurrency(totalInflow - totalOutflow);
 
     return {
       totalInflow,
@@ -298,189 +477,874 @@ const DayBook = () => {
       {/* ── System Header ────────────────────────────────────────────── */}
       <div className="page-header" style={{ flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
         <div className="page-header-left">
-          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <BookOpen size={26} color="var(--accent-primary)" />
-            Day Book &amp; Daily Journal
-          </h1>
-          <p className="page-subtitle">
-            Real-time daily transaction audit, cash &amp; bank entries, sales, purchases, and vouchers journal.
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+            <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', margin: 0 }}>
+              <BookOpen size={26} color="var(--accent-primary)" />
+              Day Book &amp; Daily Journal
+            </h1>
+
+            {/* Mode Switcher Tabs */}
+            <div style={{
+              display: 'inline-flex',
+              background: 'var(--bg-secondary)',
+              borderRadius: '9999px',
+              padding: '0.22rem',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
+            }}>
+              <button
+                onClick={() => { setViewMode('DAYWISE_SALES'); setDrilledFromDaywise(false); }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.35rem 0.9rem',
+                  borderRadius: '9999px',
+                  fontSize: '0.8rem',
+                  fontWeight: viewMode === 'DAYWISE_SALES' ? 700 : 500,
+                  background: viewMode === 'DAYWISE_SALES' ? 'var(--accent-primary)' : 'transparent',
+                  color: viewMode === 'DAYWISE_SALES' ? '#fff' : 'var(--text-secondary)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: viewMode === 'DAYWISE_SALES' ? '0 2px 8px rgba(59, 130, 246, 0.35)' : 'none',
+                  transition: 'all var(--transition-fast)'
+                }}
+              >
+                <TrendingUp size={14} />
+                <span>Day-Wise Full Day Sales</span>
+                <span style={{
+                  fontSize: '0.65rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '9999px',
+                  background: viewMode === 'DAYWISE_SALES' ? 'rgba(255,255,255,0.25)' : 'rgba(16, 185, 129, 0.15)',
+                  color: viewMode === 'DAYWISE_SALES' ? '#fff' : '#10b981',
+                  fontWeight: 800
+                }}>
+                  NEW
+                </span>
+              </button>
+
+              <button
+                onClick={() => setViewMode('DETAILED')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.35rem 0.9rem',
+                  borderRadius: '9999px',
+                  fontSize: '0.8rem',
+                  fontWeight: viewMode === 'DETAILED' ? 700 : 500,
+                  background: viewMode === 'DETAILED' ? 'var(--accent-primary)' : 'transparent',
+                  color: viewMode === 'DETAILED' ? '#fff' : 'var(--text-secondary)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: viewMode === 'DETAILED' ? '0 2px 8px rgba(59, 130, 246, 0.35)' : 'none',
+                  transition: 'all var(--transition-fast)'
+                }}
+              >
+                <FileText size={14} />
+                <span>Detailed Journal</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="page-subtitle" style={{ marginTop: '0.35rem' }}>
+            {viewMode === 'DAYWISE_SALES'
+              ? 'Aggregated full day sales revenue, bill counts, cash vs credit split, and daily trends over selectable time periods.'
+              : 'Real-time daily transaction audit, cash & bank entries, sales, purchases, and vouchers journal.'}
           </p>
         </div>
 
         {/* Global Controls & Actions */}
         <div className="page-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          
-          {/* Quick Date Range Preset Buttons */}
-          <div style={{
-            display: 'flex',
-            background: 'var(--bg-secondary)',
-            border: 'var(--border-subtle)',
-            borderRadius: 'var(--radius-md)',
-            padding: '0.2rem',
-            gap: '0.2rem'
-          }}>
-            {[
-              { id: 'TODAY', label: 'Today' },
-              { id: 'YESTERDAY', label: 'Yesterday' },
-              { id: 'LAST_7_DAYS', label: '7 Days' },
-              { id: 'THIS_MONTH', label: 'This Month' },
-              { id: 'CUSTOM_RANGE', label: 'Custom' }
-            ].map(p => (
-              <button
-                key={p.id}
-                onClick={() => handlePresetChange(p.id)}
-                style={{
-                  padding: '0.35rem 0.75rem',
-                  fontSize: '0.78rem',
-                  fontWeight: activePreset === p.id ? 700 : 500,
-                  color: activePreset === p.id ? '#fff' : 'var(--text-secondary)',
-                  background: activePreset === p.id ? 'var(--accent-primary)' : 'transparent',
-                  border: 'none',
-                  borderRadius: 'var(--radius-sm)',
-                  cursor: 'pointer',
-                  transition: 'all var(--transition-fast)'
-                }}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          {viewMode === 'DAYWISE_SALES' ? (
+            <>
+              {/* Day-Wise Period Presets */}
+              <div style={{
+                display: 'flex',
+                background: 'var(--bg-secondary)',
+                border: 'var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.2rem',
+                gap: '0.2rem',
+                flexWrap: 'wrap'
+              }}>
+                {[
+                  { id: 'TODAY', label: 'Today' },
+                  { id: 'YESTERDAY', label: 'Yesterday' },
+                  { id: 'LAST_7_DAYS', label: '7 Days' },
+                  { id: 'THIS_MONTH', label: 'This Month' },
+                  { id: 'LAST_30_DAYS', label: 'Last 30 Days' },
+                  { id: 'THIS_FY', label: 'This FY' },
+                  { id: 'CUSTOM_RANGE', label: 'Custom' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    onClick={() => handleDaywisePresetChange(p.id)}
+                    style={{
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.78rem',
+                      fontWeight: daywiseActivePreset === p.id ? 700 : 500,
+                      color: daywiseActivePreset === p.id ? '#fff' : 'var(--text-secondary)',
+                      background: daywiseActivePreset === p.id ? 'var(--accent-primary)' : 'transparent',
+                      border: 'none',
+                      borderRadius: 'var(--radius-sm)',
+                      cursor: 'pointer',
+                      transition: 'all var(--transition-fast)'
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
 
-          {/* Date Selector Navigation */}
-          {!rangeMode ? (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              background: 'var(--bg-secondary)',
-              border: 'var(--border-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '0.2rem 0.35rem',
-              gap: '0.3rem'
-            }}>
-              <button
-                onClick={goToPrevDay}
-                title="Previous Day"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '0.3rem 0.45rem', height: 'auto', borderRadius: 'var(--radius-sm)' }}
-              >
-                <ChevronLeft size={15} />
-              </button>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {/* Day-Wise Date Picker Range */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: 'var(--bg-secondary)',
+                border: 'var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.3rem 0.65rem'
+              }}>
                 <Calendar size={14} color="var(--text-tertiary)" />
                 <input
                   type="date"
-                  value={date}
+                  value={daywiseStartDate}
                   onChange={e => {
-                    setDate(e.target.value);
-                    setActivePreset('CUSTOM_DAY');
+                    setDaywiseStartDate(e.target.value);
+                    setDaywiseActivePreset('CUSTOM_RANGE');
                   }}
                   style={{
                     background: 'transparent',
                     border: 'none',
                     color: 'var(--text-primary)',
-                    fontSize: '0.82rem',
+                    fontSize: '0.8rem',
                     fontWeight: 600,
                     outline: 'none',
-                    padding: '0.2rem 0.3rem',
-                    cursor: 'pointer'
+                    padding: '0.1rem 0.2rem'
+                  }}
+                />
+                <span style={{ color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>to</span>
+                <input
+                  type="date"
+                  value={daywiseEndDate}
+                  onChange={e => {
+                    setDaywiseEndDate(e.target.value);
+                    setDaywiseActivePreset('CUSTOM_RANGE');
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    outline: 'none',
+                    padding: '0.1rem 0.2rem'
                   }}
                 />
               </div>
 
               <button
-                onClick={goToNextDay}
-                title="Next Day"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '0.3rem 0.45rem', height: 'auto', borderRadius: 'var(--radius-sm)' }}
+                onClick={fetchDaywiseSales}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Refresh Day-Wise Sales"
               >
-                <ChevronRight size={15} />
+                <RefreshCw size={14} className={daywiseLoading ? 'spin' : ''} /> Refresh
               </button>
-            </div>
+
+              <button
+                onClick={handleDaywiseExport}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Download Day-Wise Sales CSV"
+              >
+                <Download size={14} /> CSV
+              </button>
+
+              <button
+                onClick={handleDaywisePdf}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Open Official Day-Wise Sales Statement PDF"
+              >
+                <FileText size={14} /> PDF
+              </button>
+
+              <button
+                onClick={handlePrint}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Print Sales Report"
+              >
+                <Printer size={14} /> Print
+              </button>
+            </>
           ) : (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              background: 'var(--bg-secondary)',
-              border: 'var(--border-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '0.3rem 0.65rem'
-            }}>
-              <Calendar size={14} color="var(--text-tertiary)" />
-              <input
-                type="date"
-                value={startDate}
-                onChange={e => {
-                  setStartDate(e.target.value);
-                  setActivePreset('CUSTOM_RANGE');
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  outline: 'none',
-                  padding: '0.1rem 0.2rem'
-                }}
-              />
-              <span style={{ color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>to</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={e => {
-                  setEndDate(e.target.value);
-                  setActivePreset('CUSTOM_RANGE');
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  outline: 'none',
-                  padding: '0.1rem 0.2rem'
-                }}
-              />
-            </div>
+            <>
+              {/* Detailed Mode Quick Date Range Preset Buttons */}
+              <div style={{
+                display: 'flex',
+                background: 'var(--bg-secondary)',
+                border: 'var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '0.2rem',
+                gap: '0.2rem'
+              }}>
+                {[
+                  { id: 'TODAY', label: 'Today' },
+                  { id: 'YESTERDAY', label: 'Yesterday' },
+                  { id: 'LAST_7_DAYS', label: '7 Days' },
+                  { id: 'THIS_MONTH', label: 'This Month' },
+                  { id: 'CUSTOM_RANGE', label: 'Custom' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    onClick={() => handlePresetChange(p.id)}
+                    style={{
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.78rem',
+                      fontWeight: activePreset === p.id ? 700 : 500,
+                      color: activePreset === p.id ? '#fff' : 'var(--text-secondary)',
+                      background: activePreset === p.id ? 'var(--accent-primary)' : 'transparent',
+                      border: 'none',
+                      borderRadius: 'var(--radius-sm)',
+                      cursor: 'pointer',
+                      transition: 'all var(--transition-fast)'
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Date Selector Navigation */}
+              {!rangeMode ? (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: 'var(--bg-secondary)',
+                  border: 'var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '0.2rem 0.35rem',
+                  gap: '0.3rem'
+                }}>
+                  <button
+                    onClick={goToPrevDay}
+                    title="Previous Day"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '0.3rem 0.45rem', height: 'auto', borderRadius: 'var(--radius-sm)' }}
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Calendar size={14} color="var(--text-tertiary)" />
+                    <input
+                      type="date"
+                      value={date}
+                      onChange={e => {
+                        setDate(e.target.value);
+                        setActivePreset('CUSTOM_DAY');
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        outline: 'none',
+                        padding: '0.2rem 0.3rem',
+                        cursor: 'pointer'
+                      }}
+                    />
+                  </div>
+
+                  <button
+                    onClick={goToNextDay}
+                    title="Next Day"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '0.3rem 0.45rem', height: 'auto', borderRadius: 'var(--radius-sm)' }}
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              ) : (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  background: 'var(--bg-secondary)',
+                  border: 'var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '0.3rem 0.65rem'
+                }}>
+                  <Calendar size={14} color="var(--text-tertiary)" />
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={e => {
+                      setStartDate(e.target.value);
+                      setActivePreset('CUSTOM_RANGE');
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      outline: 'none',
+                      padding: '0.1rem 0.2rem'
+                    }}
+                  />
+                  <span style={{ color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>to</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={e => {
+                      setEndDate(e.target.value);
+                      setActivePreset('CUSTOM_RANGE');
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      outline: 'none',
+                      padding: '0.1rem 0.2rem'
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <button
+                onClick={fetchDayBook}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Refresh Day Book"
+              >
+                <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+              </button>
+
+              <button
+                onClick={handleExport}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Download CSV"
+              >
+                <Download size={14} /> CSV
+              </button>
+
+              <button
+                onClick={handlePrint}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+                title="Print Day Book"
+              >
+                <Printer size={14} /> Print
+              </button>
+            </>
           )}
-
-          {/* Action Buttons */}
-          <button
-            onClick={fetchDayBook}
-            className="btn btn-secondary btn-sm"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-            title="Refresh Day Book"
-          >
-            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
-          </button>
-
-          <button
-            onClick={handleExport}
-            className="btn btn-secondary btn-sm"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-            title="Download CSV"
-          >
-            <Download size={14} /> CSV
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="btn btn-secondary btn-sm"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-            title="Print Day Book"
-          >
-            <Printer size={14} /> Print
-          </button>
         </div>
       </div>
 
-      {/* ── Executive 4-Card System KPI Grid ───────────────────────────── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: '1.25rem',
+      {/* ─────────────────────────────────────────────────────────────── */}
+      {/* ── DAY-WISE FULL DAY SALES VIEW ────────────────────────────── */}
+      {/* ─────────────────────────────────────────────────────────────── */}
+      {viewMode === 'DAYWISE_SALES' && (
+        <>
+          {/* ── Executive 5-Card Period Sales KPI Grid ─────────────────── */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '1.25rem',
+            marginBottom: '1.5rem'
+          }}>
+            {/* Card 1: Total Period Sales */}
+            <div className="glass-panel" style={{ padding: '1.25rem', borderLeft: '4px solid #10b981' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Period Total Sales
+                  </span>
+                  <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#10b981', lineHeight: 1.2, marginTop: '0.2rem' }}>
+                    {fmt(daywiseSummary.totalPeriodSales, true)}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
+                    Across <strong>{daywiseSummary.activeDaysCount || 0}</strong> Active Selling Days
+                  </span>
+                </div>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 'var(--radius-md)',
+                  background: 'rgba(16, 185, 129, 0.15)',
+                  color: '#10b981',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <TrendingUp size={22} />
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Average Daily Sales */}
+            <div className="glass-panel" style={{ padding: '1.25rem', borderLeft: '4px solid #3b82f6' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Average Daily Sale
+                  </span>
+                  <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#3b82f6', lineHeight: 1.2, marginTop: '0.2rem' }}>
+                    {fmt(daywiseSummary.avgDailySale, true)}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
+                    Mean daily full day sales revenue
+                  </span>
+                </div>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 'var(--radius-md)',
+                  background: 'rgba(59, 130, 246, 0.15)',
+                  color: '#3b82f6',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Scale size={22} />
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Invoices / Bills Issued */}
+            <div className="glass-panel" style={{ padding: '1.25rem', borderLeft: '4px solid #8b5cf6' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Total Invoices Issued
+                  </span>
+                  <span style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.2, marginTop: '0.2rem' }}>
+                    {daywiseSummary.totalInvoices || 0} <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Bills</span>
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
+                    Avg Ticket: <strong>{fmt(daywiseSummary.avgBillValue, true)}</strong> / bill
+                  </span>
+                </div>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 'var(--radius-md)',
+                  background: 'rgba(139, 92, 246, 0.15)',
+                  color: '#8b5cf6',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Receipt size={22} />
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Peak Sale Day */}
+            <div className="glass-panel" style={{ padding: '1.25rem', borderLeft: '4px solid #f59e0b' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Peak Sales Day
+                  </span>
+                  <span style={{ fontSize: '1.45rem', fontWeight: 800, color: '#f59e0b', lineHeight: 1.2, marginTop: '0.2rem' }}>
+                    {daywiseSummary.peakDay ? fmt(daywiseSummary.peakDay.saleAmount, true) : '—'}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
+                    {daywiseSummary.peakDay ? `${daywiseSummary.peakDay.formattedDate} (${daywiseSummary.peakDay.billCount} bills)` : 'No sales recorded'}
+                  </span>
+                </div>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 'var(--radius-md)',
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  color: '#f59e0b',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <Sparkles size={22} />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Main Day-Wise Sales Table Card ─────────────────────────── */}
+          <div className="content-card">
+            {/* Content Card Header */}
+            <div className="content-card-header" style={{
+              padding: '1.1rem 1.5rem',
+              borderBottom: 'var(--border-subtle)',
+              background: 'var(--glass-bg-subtle)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '1rem'
+            }}>
+              {/* Title & Count Badge */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <TrendingUp size={18} color="var(--accent-primary)" />
+                  Day-Wise Full Day Sales Statement
+                </h3>
+                <span style={{
+                  fontSize: '0.76rem',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--bg-primary)',
+                  padding: '0.2rem 0.6rem',
+                  borderRadius: 'var(--radius-sm)',
+                  border: 'var(--border-subtle)',
+                  fontWeight: 600
+                }}>
+                  {daywiseLoading ? 'Fetching...' : `${filteredDaywiseRows.length} Days`}
+                </span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                  Period Sum: <strong style={{ color: '#10b981' }}>{fmt(daywiseSummary.totalPeriodSales, true)}</strong>
+                </span>
+              </div>
+
+              {/* Sort Dropdown & Search Input */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                {/* Sort Dropdown */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <ArrowUpDown size={14} color="var(--text-tertiary)" />
+                  <select
+                    value={daywiseSortBy}
+                    onChange={e => setDaywiseSortBy(e.target.value)}
+                    style={{
+                      background: 'var(--bg-primary)',
+                      border: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: '0.38rem 0.65rem',
+                      fontSize: '0.78rem',
+                      outline: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="DATE_DESC">Date (Newest First)</option>
+                    <option value="DATE_ASC">Date (Oldest First)</option>
+                    <option value="AMT_DESC">Sale Amount (High to Low)</option>
+                    <option value="AMT_ASC">Sale Amount (Low to High)</option>
+                    <option value="BILLS_DESC">Invoices (Most to Least)</option>
+                    <option value="BILLS_ASC">Invoices (Least to Most)</option>
+                  </select>
+                </div>
+
+                {/* Search Input */}
+                <div style={{ position: 'relative' }}>
+                  <Search
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      left: '0.65rem',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-tertiary)'
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Search date, day, amount…"
+                    value={daywiseSearch}
+                    onChange={e => setDaywiseSearch(e.target.value)}
+                    style={{
+                      paddingLeft: '2.1rem',
+                      paddingRight: daywiseSearch ? '2rem' : '0.75rem',
+                      paddingTop: '0.42rem',
+                      paddingBottom: '0.42rem',
+                      background: 'var(--bg-primary)',
+                      border: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      borderRadius: 'var(--radius-md)',
+                      fontSize: '0.8rem',
+                      outline: 'none',
+                      width: 210,
+                      transition: 'border-color var(--transition-fast)'
+                    }}
+                  />
+                  {daywiseSearch && (
+                    <button
+                      onClick={() => setDaywiseSearch('')}
+                      style={{
+                        position: 'absolute',
+                        right: '0.5rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: 0
+                      }}
+                      title="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Day-Wise Table */}
+            <div style={{ overflowX: 'auto' }}>
+              <table className="page-table">
+                <thead>
+                  <tr>
+                    <th style={{ paddingLeft: '1.5rem', width: 60, textAlign: 'center' }}>#</th>
+                    <th style={{ width: 170 }}>Date &amp; Day</th>
+                    <th style={{ textAlign: 'right', width: 180 }}>Full Day Sale Amount</th>
+                    <th style={{ textAlign: 'center', width: 130 }}>Invoices / Bills</th>
+                    <th style={{ textAlign: 'right', width: 150 }}>Avg Bill Value</th>
+                    <th style={{ textAlign: 'center', width: 160, paddingRight: '1.5rem' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* Loading State */}
+                  {daywiseLoading && (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '4rem 1.5rem' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', color: 'var(--text-secondary)' }}>
+                          <div className="loader" style={{ width: 28, height: 28 }} />
+                          <span style={{ fontSize: '0.875rem' }}>Calculating Day-Wise Sales across selected period…</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+
+                  {/* Empty State */}
+                  {!daywiseLoading && filteredDaywiseRows.length === 0 && (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '4rem 1.5rem' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', color: 'var(--text-tertiary)' }}>
+                          <TrendingUp size={36} strokeWidth={1.5} color="var(--text-tertiary)" />
+                          <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            No sales vouchers recorded in this period
+                          </div>
+                          <div style={{ fontSize: '0.8rem', maxWidth: 380 }}>
+                            {daywiseSearch
+                              ? `No day matches the search "${daywiseSearch}". Try clearing the search query.`
+                              : `No sales entries found between ${daywiseStartDate} and ${daywiseEndDate}. Select a broader date period like "This Month" or "Last 30 Days".`}
+                          </div>
+                          {daywiseSearch && (
+                            <button
+                              onClick={() => setDaywiseSearch('')}
+                              className="btn btn-secondary btn-sm"
+                              style={{ marginTop: '0.5rem' }}
+                            >
+                              Reset Search
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+
+                  {/* Day-Wise Rows */}
+                  {!daywiseLoading && filteredDaywiseRows.map((row, idx) => {
+                    const isToday = row.date === todayStr;
+                    const isPeak = daywiseSummary.peakDay && row.date === daywiseSummary.peakDay.date;
+
+                    return (
+                      <tr key={row.date} className="hover-row">
+                        {/* Index */}
+                        <td style={{ paddingLeft: '1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
+                          {idx + 1}
+                        </td>
+
+                        {/* Date & Day */}
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                              {row.formattedDate || row.date}
+                            </span>
+                            <span style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              padding: '0.12rem 0.45rem',
+                              borderRadius: '4px',
+                              background: 'var(--bg-secondary)',
+                              color: 'var(--text-secondary)',
+                              border: '1px solid var(--border-subtle)'
+                            }}>
+                              {row.dayOfWeek}
+                            </span>
+                            {isToday && (
+                              <span style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 800,
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '9999px',
+                                background: 'rgba(16, 185, 129, 0.15)',
+                                color: '#10b981'
+                              }}>
+                                TODAY
+                              </span>
+                            )}
+                            {isPeak && (
+                              <span style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 800,
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '9999px',
+                                background: 'rgba(245, 158, 11, 0.15)',
+                                color: '#f59e0b',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 2
+                              }} title="Highest sale amount in this period">
+                                <Sparkles size={10} /> PEAK
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Full Day Sale Amount */}
+                        <td style={{
+                          textAlign: 'right',
+                          fontWeight: 800,
+                          fontSize: '1.02rem',
+                          color: '#10b981',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {fmt(row.saleAmount, true)}
+                        </td>
+
+                        {/* Invoices / Bills */}
+                        <td style={{ textAlign: 'center' }}>
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            padding: '0.2rem 0.65rem',
+                            borderRadius: '9999px',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            background: 'rgba(59, 130, 246, 0.12)',
+                            color: '#3b82f6',
+                            border: '1px solid rgba(59, 130, 246, 0.25)'
+                          }}>
+                            <Receipt size={12} />
+                            {row.billCount} {row.billCount === 1 ? 'Bill' : 'Bills'}
+                          </span>
+                        </td>
+
+                        {/* Average Bill Value */}
+                        <td style={{
+                          textAlign: 'right',
+                          fontSize: '0.85rem',
+                          color: 'var(--text-secondary)',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {fmt(row.avgBillAmount, true)}
+                        </td>
+
+                        {/* Action: Drill-down to that day's individual vouchers */}
+                        <td style={{ textAlign: 'center', paddingRight: '1.5rem' }}>
+                          <button
+                            onClick={() => handleDrilldownToDay(row.date)}
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.3rem 0.65rem',
+                              fontSize: '0.74rem',
+                              fontWeight: 600,
+                              color: 'var(--accent-primary)',
+                              borderColor: 'rgba(59, 130, 246, 0.35)'
+                            }}
+                            title={`Inspect all ${row.billCount} detailed sales vouchers for ${row.formattedDate || row.date}`}
+                          >
+                            <Eye size={13} />
+                            <span>View Day's Bills</span>
+                            <ChevronRight size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {/* Day-Wise Table Footer Totals */}
+                  {!daywiseLoading && filteredDaywiseRows.length > 0 && (
+                    <tr style={{ background: 'var(--bg-secondary)', borderTop: '2px solid var(--border-strong)' }}>
+                      <td colSpan={2} style={{ paddingLeft: '1.5rem', fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)', paddingTop: '0.85rem', paddingBottom: '0.85rem' }}>
+                        Period Total ({filteredDaywiseRows.length} Active Days)
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '1.05rem', color: '#10b981', paddingTop: '0.85rem', paddingBottom: '0.85rem', whiteSpace: 'nowrap' }}>
+                        {fmt(daywiseSummary.totalPeriodSales, true)}
+                      </td>
+                      <td style={{ textAlign: 'center', fontWeight: 700, fontSize: '0.85rem', color: '#3b82f6', paddingTop: '0.85rem', paddingBottom: '0.85rem' }}>
+                        {daywiseSummary.totalInvoices} Bills
+                      </td>
+                      <td style={{ textAlign: 'right', fontSize: '0.82rem', color: 'var(--text-secondary)', paddingTop: '0.85rem', paddingBottom: '0.85rem' }}>
+                        Avg {fmt(daywiseSummary.avgBillValue, true)}
+                      </td>
+                      <td style={{ paddingRight: '1.5rem' }}></td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────── */}
+      {/* ── DETAILED JOURNAL VIEW ────────────────────────────────────── */}
+      {/* ─────────────────────────────────────────────────────────────── */}
+      {viewMode === 'DETAILED' && (
+        <>
+          {/* Drill-down Back Banner if navigated from Day-Wise Sales */}
+          {drilledFromDaywise && (
+            <div style={{
+              background: 'rgba(59, 130, 246, 0.08)',
+              border: '1px solid rgba(59, 130, 246, 0.25)',
+              borderRadius: 'var(--radius-md)',
+              padding: '0.65rem 1rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.5rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                <Calendar size={16} color="var(--accent-primary)" />
+                <span>
+                  Drill-down active: Showing all individual sales vouchers for <strong>{fmtD(date)}</strong>
+                </span>
+              </div>
+              <button
+                onClick={() => { setViewMode('DAYWISE_SALES'); setDrilledFromDaywise(false); }}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem' }}
+              >
+                <ChevronLeft size={14} /> Back to Day-Wise Sales Statement
+              </button>
+            </div>
+          )}
+
+          {/* ── Executive 4-Card System KPI Grid ───────────────────────────── */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '1.25rem',
         marginBottom: '1.5rem'
       }}>
         {/* Card 1: Total Inflow */}
@@ -1315,6 +2179,8 @@ const DayBook = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

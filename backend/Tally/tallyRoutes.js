@@ -12,6 +12,8 @@ const TallyClient = require('./tallyClient');
 const { TallyXmlBuilder } = require('./tallyXmlBuilder');
 const TallyParser = require('./tallyParser');
 const TallySyncEngine = require('./tallySyncEngine');
+const { getSharedPrisma } = require('../src/utils/prismaClient');
+const { resolvePrimaryCompanyCode } = require('../src/utils/companyHelper');
 
 // 1. Connection Status & Ping
 router.get('/status', async (req, res) => {
@@ -127,10 +129,11 @@ router.get('/convert/busy-companies', (req, res) => {
 });
 
 // 5a-2. Get Busy Company Rich Summary & Preview
-router.get('/convert/busy-company-detail/:companyCode', (req, res) => {
+router.get('/convert/busy-company-detail/:companyCode', async (req, res) => {
   try {
     const { companyCode } = req.params;
-    const summary = TallyConverter.getBusyCompanySummary(companyCode || 'COMP0001');
+    const code = await resolvePrimaryCompanyCode(getSharedPrisma(), companyCode);
+    const summary = TallyConverter.getBusyCompanySummary(code);
     return res.json({ success: true, summary });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
@@ -139,10 +142,10 @@ router.get('/convert/busy-company-detail/:companyCode', (req, res) => {
 
 
 // 5b. Convert Busy Data -> Tally XML
-router.post('/convert/busy-to-tally', (req, res) => {
+router.post('/convert/busy-to-tally', async (req, res) => {
   try {
     const { companyCode, autoFixContra, mapOdAsLiability, maxVouchers } = req.body || {};
-    const code = companyCode || 'COMP0001';
+    const code = await resolvePrimaryCompanyCode(getSharedPrisma(), companyCode);
 
     const result = TallyConverter.convertBusyToTally(code, {
       autoFixContra: autoFixContra !== false,
@@ -214,7 +217,7 @@ router.post('/convert/push-to-tally', async (req, res) => {
   try {
     const { companyCode, fileType, host, port } = req.body || {};
     const fs = require('fs');
-    const code = companyCode || 'COMP0001';
+    const code = await resolvePrimaryCompanyCode(getSharedPrisma(), companyCode);
     const compDir = path.join(TallyConverter.OUTPUT_DIR, code);
 
     let fileName = 'Tally_Complete.xml';

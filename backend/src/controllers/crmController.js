@@ -2,7 +2,8 @@ const crmService = require('../services/crmService');
 
 const getCustomerStats = async (req, res, next) => {
   try {
-    const stats = await crmService.getStats();
+    const companyId = req.query.companyId || req.headers['x-company-id'] || req.resolved?.companyId || null;
+    const stats = await crmService.getStats(companyId);
     res.json(stats);
   } catch (error) {
     next(error); // Passes to global errorHandler
@@ -11,7 +12,7 @@ const getCustomerStats = async (req, res, next) => {
 
 const getAccountSegmentation = async (req, res, next) => {
   try {
-    const companyId = req.query.companyId || req.resolved?.companyId || null;
+    const companyId = req.query.companyId || req.headers['x-company-id'] || req.resolved?.companyId || null;
     let allowedFyIds = null;
     if (req.query.financialYearId && req.query.financialYearId !== 'all') {
       allowedFyIds = [req.query.financialYearId];
@@ -26,7 +27,8 @@ const getAccountSegmentation = async (req, res, next) => {
 
 const getContactManager = async (req, res) => {
   try {
-    const data = await crmService.getContactManager();
+    const companyId = req.query.companyId || req.headers['x-company-id'] || req.resolved?.companyId || null;
+    const data = await crmService.getContactManager(companyId);
     res.json(data);
   } catch (error) {
     console.error("Error fetching contact manager data:", error);
@@ -36,7 +38,8 @@ const getContactManager = async (req, res) => {
 
 const exportContactManager = async (req, res) => {
   try {
-    const buffer = await crmService.exportContactManager();
+    const companyId = req.query.companyId || req.headers['x-company-id'] || req.resolved?.companyId || null;
+    const buffer = await crmService.exportContactManager(companyId);
     res.setHeader('Content-Disposition', 'attachment; filename="contact_manager.xlsx"');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(buffer);

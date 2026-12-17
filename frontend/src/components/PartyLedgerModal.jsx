@@ -88,6 +88,8 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [sortAsc, setSortAsc] = useState(false); // Default: Newest first
+  const [visibleCount, setVisibleCount] = useState(25);
+  const [settledVisibleCount, setSettledVisibleCount] = useState(25);
 
   const toggleVoucherExpand = (vchId) => {
     setExpandedVouchers(prev => ({ ...prev, [vchId]: !prev[vchId] }));
@@ -340,16 +342,26 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
     }
   };
 
-  // Handle Escape key press to close modal
+  // Handle Escape key press to close modal cleanly
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         onClose?.();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onClose]);
+
+  // Lock body scroll while PartyLedgerModal is active
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     const fetchLedger = async () => {
@@ -406,26 +418,58 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
     return sortAsc ? [...list].reverse() : list;
   }, [data, searchQuery, typeFilter, sortAsc]);
 
+  useEffect(() => {
+    setVisibleCount(25);
+    setSettledVisibleCount(25);
+  }, [accountCode, partyName, searchQuery, typeFilter, sortAsc]);
+
+  const displayedLedger = useMemo(() => filteredLedger.slice(0, visibleCount), [filteredLedger, visibleCount]);
+  const displayedSettledLedger = useMemo(
+    () => (Array.isArray(data?.settledLedger) ? data.settledLedger.slice(0, settledVisibleCount) : []),
+    [data, settledVisibleCount]
+  );
+
   return (
     <div
       style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--modal-overlay)', backdropFilter: 'blur(6px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex }}
       onClick={onClose}
     >
       <div
-        style={{ position: 'relative', width: '95%', maxWidth: '1040px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxShadow: '0 30px 80px rgba(0,0,0,0.7)', overflow: 'hidden' }}
+        style={{ position: 'relative', width: '96%', maxWidth: '1240px', maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxShadow: '0 30px 80px rgba(0,0,0,0.7)', overflow: 'hidden' }}
         onClick={e => e.stopPropagation()}
       >
         {/* ── Header ── */}
-        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--glass-border)', background: 'var(--glass-bg-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-          <div>
-            <h2 style={{ margin: '0 0 0.35rem', display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '1.2rem', color: 'var(--text-primary)' }}>
-              <div style={{ padding: '0.45rem', borderRadius: '0.65rem', background: 'rgba(59, 130, 246, 0.15)', display: 'flex' }}>
-                <User size={22} color="var(--accent-primary)" />
+        <div style={{
+          padding: '0.85rem 1.25rem',
+          borderBottom: '1px solid var(--glass-border)',
+          background: 'var(--glass-bg-subtle)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '1rem',
+          flexWrap: 'nowrap'
+        }}>
+          {/* Left: Party Information */}
+          <div style={{ minWidth: '240px', flex: '1 1 auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <div style={{ padding: '0.4rem', borderRadius: '0.55rem', background: 'rgba(59, 130, 246, 0.15)', display: 'flex', flexShrink: 0 }}>
+                <User size={20} color="var(--accent-primary)" />
               </div>
-              {loading && !data ? 'Loading…' : (data?.partyName || partyName || 'Account Ledger')}
-            </h2>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: '1.2rem',
+                  fontWeight: 700,
+                  color: 'var(--text-primary)',
+                  lineHeight: 1.25,
+                  wordBreak: 'break-word'
+                }}
+              >
+                {loading && !data ? 'Loading…' : (data?.partyName || partyName || 'Account Ledger')}
+              </h2>
+            </div>
             {data && !data.error && (
-              <div style={{ display: 'flex', gap: '0.85rem', color: 'var(--text-secondary)', fontSize: '0.8rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', color: 'var(--text-secondary)', fontSize: '0.74rem', marginTop: '0.25rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 {/* Mobile Display & Quick Edit Badge */}
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   {isEditingMobile ? (
@@ -476,31 +520,59 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         <X size={14} />
                       </button>
                     </div>
-                  ) : (
+                  ) : data.mobileNo ? (
                     <div
                       onClick={() => {
-                        setEditMobileVal(data.mobileNo ? data.mobileNo : '');
+                        setEditMobileVal(data.mobileNo || '');
                         setIsEditingMobile(true);
                       }}
-                      title="Click to edit customer mobile number"
+                      title={`Mobile: ${data.mobileNo} (Click to edit)`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
                         padding: '0.18rem 0.55rem',
                         borderRadius: '0.45rem',
-                        background: data.mobileNo ? 'transparent' : 'rgba(148, 163, 184, 0.1)',
-                        border: data.mobileNo ? 'none' : '1px dashed rgba(148, 163, 184, 0.3)',
-                        color: data.mobileNo ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        background: 'rgba(59, 130, 246, 0.08)',
+                        border: '1px solid rgba(59, 130, 246, 0.25)',
+                        color: 'var(--text-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s ease'
+                        transition: 'all 0.2s ease',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      <Phone size={13} color={data.mobileNo ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
-                      <span>{data.mobileNo ? data.mobileNo : '+ Add Mobile'}</span>
+                      <Phone size={13} color="var(--accent-primary)" />
+                      <span>{data.mobileNo}</span>
+                      <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>✎</span>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditMobileVal('');
+                        setIsEditingMobile(true);
+                      }}
+                      title="Add Mobile Number"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '0.45rem',
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px dashed rgba(148, 163, 184, 0.35)',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'all 0.2s ease',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Phone size={13} color="var(--text-tertiary)" />
+                    </button>
                   )}
                 </div>
 
@@ -558,36 +630,62 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         <X size={14} />
                       </button>
                     </div>
-                  ) : (
+                  ) : (data.address || data?.account?.address) ? (
                     <div
                       onClick={() => {
                         const curAddr = data.address || data?.account?.address || '';
                         setEditAddressVal(curAddr);
                         setIsEditingAddress(true);
                       }}
-                      title="Click to edit customer address / town"
+                      title={`Address: ${data.address || data?.account?.address} (Click to edit)`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
                         padding: '0.18rem 0.55rem',
                         borderRadius: '0.45rem',
-                        background: (data.address || data?.account?.address) ? 'transparent' : 'rgba(148, 163, 184, 0.1)',
-                        border: (data.address || data?.account?.address) ? 'none' : '1px dashed rgba(148, 163, 184, 0.3)',
-                        color: (data.address || data?.account?.address) ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        background: 'rgba(59, 130, 246, 0.08)',
+                        border: '1px solid rgba(59, 130, 246, 0.25)',
+                        color: 'var(--text-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
                         cursor: 'pointer',
                         transition: 'all 0.2s ease',
-                        maxWidth: '350px'
+                        maxWidth: '280px'
                       }}
                     >
-                      <MapPin size={13} color={(data.address || data?.account?.address) ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
+                      <MapPin size={13} color="var(--accent-primary)" />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {(data.address || data?.account?.address) ? (data.address || data?.account?.address) : '+ Add Address'}
+                        {data.address || data?.account?.address}
                       </span>
                       <span style={{ fontSize: '0.65rem', opacity: 0.65, marginLeft: '2px' }}>✎</span>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditAddressVal('');
+                        setIsEditingAddress(true);
+                      }}
+                      title="Add Customer Address"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '0.45rem',
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px dashed rgba(148, 163, 184, 0.35)',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'all 0.2s ease',
+                        flexShrink: 0
+                      }}
+                    >
+                      <MapPin size={13} color="var(--text-tertiary)" />
+                    </button>
                   )}
                 </div>
                 
@@ -644,32 +742,59 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         ✕
                       </button>
                     </div>
-                  ) : (
+                  ) : data.aadharNo ? (
                     <div
                       onClick={() => {
-                        setEditAadharVal(data.aadharNo ? formatAadharDisplay(data.aadharNo) : '');
+                        setEditAadharVal(formatAadharDisplay(data.aadharNo));
                         setIsEditingAadhar(true);
                       }}
-                      title="Click to edit customer Aadhaar Card"
+                      title={`Aadhaar Card: ${formatAadharDisplay(data.aadharNo)} (Click to edit)`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
                         padding: '0.18rem 0.55rem',
                         borderRadius: '0.45rem',
-                        background: data.aadharNo ? 'rgba(59, 130, 246, 0.12)' : 'rgba(148, 163, 184, 0.1)',
-                        border: data.aadharNo ? '1px solid rgba(59, 130, 246, 0.35)' : '1px dashed rgba(148, 163, 184, 0.3)',
-                        color: data.aadharNo ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        background: 'rgba(59, 130, 246, 0.12)',
+                        border: '1px solid rgba(59, 130, 246, 0.35)',
+                        color: 'var(--text-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s ease'
+                        transition: 'all 0.2s ease',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      <CreditCard size={13} color={data.aadharNo ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
-                      <span>{data.aadharNo ? `Aadhaar: ${formatAadharDisplay(data.aadharNo)}` : '+ Add Aadhaar'}</span>
+                      <CreditCard size={13} color="var(--accent-primary)" />
+                      <span>{formatAadharDisplay(data.aadharNo)}</span>
                       <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>✎</span>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditAadharVal('');
+                        setIsEditingAadhar(true);
+                      }}
+                      title="Add Aadhaar Card"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '0.45rem',
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px dashed rgba(148, 163, 184, 0.35)',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'all 0.2s ease',
+                        flexShrink: 0
+                      }}
+                    >
+                      <CreditCard size={13} color="var(--text-tertiary)" />
+                    </button>
                   )}
                 </div>
 
@@ -723,32 +848,59 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         ✕
                       </button>
                     </div>
-                  ) : (
+                  ) : data.dob ? (
                     <div
                       onClick={() => {
                         setEditDobVal(data.dob || '');
                         setIsEditingDob(true);
                       }}
-                      title="Click to set customer Date of Birth"
+                      title={`Date of Birth: ${formatOccasionDate(data.dob)} (Click to edit)`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
                         padding: '0.18rem 0.55rem',
                         borderRadius: '0.45rem',
-                        background: data.dob ? 'rgba(245, 158, 11, 0.12)' : 'rgba(148, 163, 184, 0.1)',
-                        border: data.dob ? '1px solid rgba(245, 158, 11, 0.4)' : '1px dashed rgba(148, 163, 184, 0.3)',
-                        color: data.dob ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        color: 'var(--text-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s ease'
+                        transition: 'all 0.2s ease',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      <Cake size={13} color={data.dob ? '#f59e0b' : 'var(--text-tertiary)'} />
-                      <span>{data.dob ? `DOB: ${formatOccasionDate(data.dob)}` : '+ Add Birthday'}</span>
+                      <Cake size={13} color="#f59e0b" />
+                      <span>{formatOccasionDate(data.dob)}</span>
                       <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>✎</span>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditDobVal('');
+                        setIsEditingDob(true);
+                      }}
+                      title="Add Birthday / Date of Birth"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '0.45rem',
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px dashed rgba(148, 163, 184, 0.35)',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'all 0.2s ease',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Cake size={13} color="var(--text-tertiary)" />
+                    </button>
                   )}
                 </div>
 
@@ -802,32 +954,59 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         ✕
                       </button>
                     </div>
-                  ) : (
+                  ) : data.anniversary ? (
                     <div
                       onClick={() => {
                         setEditAnnivVal(data.anniversary || '');
                         setIsEditingAnniv(true);
                       }}
-                      title="Click to set customer Anniversary Date"
+                      title={`Anniversary: ${formatOccasionDate(data.anniversary)} (Click to edit)`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
                         padding: '0.18rem 0.55rem',
                         borderRadius: '0.45rem',
-                        background: data.anniversary ? 'rgba(236, 72, 153, 0.12)' : 'rgba(148, 163, 184, 0.1)',
-                        border: data.anniversary ? '1px solid rgba(236, 72, 153, 0.4)' : '1px dashed rgba(148, 163, 184, 0.3)',
-                        color: data.anniversary ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        background: 'rgba(236, 72, 153, 0.12)',
+                        border: '1px solid rgba(236, 72, 153, 0.4)',
+                        color: 'var(--text-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s ease'
+                        transition: 'all 0.2s ease',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      <Heart size={13} color={data.anniversary ? '#ec4899' : 'var(--text-tertiary)'} />
-                      <span>{data.anniversary ? `Anniversary: ${formatOccasionDate(data.anniversary)}` : '+ Add Anniversary'}</span>
+                      <Heart size={13} color="#ec4899" />
+                      <span>{formatOccasionDate(data.anniversary)}</span>
                       <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>✎</span>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditAnnivVal('');
+                        setIsEditingAnniv(true);
+                      }}
+                      title="Add Anniversary Date"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '0.45rem',
+                        background: 'rgba(148, 163, 184, 0.08)',
+                        border: '1px dashed rgba(148, 163, 184, 0.35)',
+                        color: 'var(--text-tertiary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'all 0.2s ease',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Heart size={13} color="var(--text-tertiary)" />
+                    </button>
                   )}
                 </div>
 
@@ -839,28 +1018,29 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                       setEditCreditLimit(data.creditLimit ? String(data.creditLimit) : '');
                       setIsEditingCredit(true);
                     }}
-                    title="Click to edit Account-level Credit Days and Credit Limit"
+                    title={`Credit Terms: ${data.creditDays ? `${data.creditDays}d Credit` : '30d (Default)'}${data.creditLimit && data.creditLimit > 0 ? ` • Limit: ₹${Math.round(data.creditLimit).toLocaleString('en-IN')}` : ' • No Limit'} (Click to edit)`}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.4rem',
-                      padding: '0.18rem 0.6rem',
+                      gap: '0.35rem',
+                      padding: '0.18rem 0.55rem',
                       borderRadius: '0.45rem',
-                      background: data.creditDays ? 'rgba(59, 130, 246, 0.14)' : 'rgba(16, 185, 129, 0.12)',
+                      background: data.creditDays ? 'rgba(59, 130, 246, 0.12)' : 'rgba(16, 185, 129, 0.12)',
                       border: data.creditDays ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(16, 185, 129, 0.35)',
                       color: 'var(--text-primary)',
                       fontSize: '0.76rem',
                       fontWeight: 600,
                       cursor: 'pointer',
-                      transition: 'all 0.2s ease'
+                      transition: 'all 0.2s ease',
+                      whiteSpace: 'nowrap'
                     }}
                   >
                     <Clock size={13} color={data.creditDays ? '#3b82f6' : '#10b981'} />
                     <span>
-                      {data.creditDays ? `${data.creditDays}d Credit` : '30d (Default)'}
-                      {data.creditLimit && data.creditLimit > 0 ? ` • Limit: ₹${Math.round(data.creditLimit).toLocaleString('en-IN')}` : ' • No Limit'}
+                      {data.creditDays ? `${data.creditDays}d Credit` : '30d Credit'}
+                      {data.creditLimit && data.creditLimit > 0 ? ` • Limit: ₹${Math.round(data.creditLimit).toLocaleString('en-IN')}` : ''}
                     </span>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--accent-primary)', fontWeight: 700 }}>✎ Edit</span>
+                    <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>✎</span>
                   </div>
                 </div>
 
@@ -879,114 +1059,74 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {/* Right: Actions in a SINGLE ROW, NEVER WRAPPING, with Close Button at the last */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0, flexWrap: 'nowrap', overflowX: 'auto' }}>
             {data && !data.error && (
               <>
-                {/* ── Detailed Itemized Toggle Button ── */}
+                {/* 1. Party Analytics Button (Icon Only) */}
                 <button
-                  onClick={() => setShowFullDetails(!showFullDetails)}
-                  style={{
-                    background: showFullDetails ? 'var(--accent-primary)' : 'var(--glass-bg-subtle)',
-                    border: '1px solid ' + (showFullDetails ? 'var(--accent-primary)' : 'var(--glass-border)'),
-                    borderRadius: '0.6rem',
-                    padding: '0.45rem 0.85rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.45rem',
-                    color: showFullDetails ? '#fff' : 'var(--text-primary)',
-                    cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    transition: 'all 0.2s ease',
-                    boxShadow: showFullDetails ? '0 2px 10px rgba(37,99,235,0.35)' : 'none'
-                  }}
-                  title={showFullDetails ? 'Detailed Itemized is ON - Click to switch to Simple Clean Ledger' : 'Detailed Itemized is OFF - Click to enable Itemized Product Breakdown'}
-                >
-                  <Layers size={14} />
-                  <span>Detailed Itemized</span>
-                  <span style={{
-                    fontSize: '0.66rem',
-                    padding: '0.12rem 0.42rem',
-                    borderRadius: '0.3rem',
-                    background: showFullDetails ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.08)',
-                    color: showFullDetails ? '#fff' : 'var(--text-tertiary)',
-                    fontWeight: 800,
-                    letterSpacing: '0.04em'
-                  }}>
-                    {showFullDetails ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-
-                <button
+                  type="button"
                   onClick={() => {
-                    const targetCode = accountCode || data.accountCode || '';
-                    if (targetCode) {
-                      window.location.href = `/party-analytics?accountCode=${encodeURIComponent(targetCode)}`;
-                    } else {
-                      window.location.href = '/party-analytics';
-                    }
+                    const targetCode = accountCode || data?.accountCode || '';
+                    const targetName = data?.partyName || partyName || '';
+                    const q = new URLSearchParams();
+                    if (targetCode) q.append('accountCode', targetCode);
+                    if (targetName) q.append('partyName', targetName);
+                    window.location.href = `/party-analytics?${q.toString()}`;
                     if (onClose) onClose();
                   }}
                   style={{
-                    background: 'var(--glass-bg-subtle)',
-                    border: '1px solid var(--glass-border)',
-                    borderRadius: '0.6rem',
-                    padding: '0.45rem 0.85rem',
+                    background: 'rgba(59,130,246,0.15)',
+                    border: '1px solid rgba(59,130,246,0.3)',
+                    borderRadius: '0.55rem',
+                    width: '34px',
+                    height: '34px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.4rem',
-                    color: 'var(--text-primary)',
+                    justifyContent: 'center',
+                    color: '#60a5fa',
                     cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    transition: 'all 0.2s ease'
+                    flexShrink: 0,
+                    transition: 'all 0.2s ease',
+                    padding: 0
                   }}
+                  title={`Party Analytics: ${data?.partyName || partyName || ''}`}
                 >
-                  <BarChart2 size={14} color="var(--accent-primary)" />
-                  Show Party Analytics
+                  <BarChart2 size={16} color="#60a5fa" />
                 </button>
 
-                {/* ── View PDF Button (Dynamically updates with Detailed Itemized status) ── */}
+                {/* 2. View PDF Button (Icon Only) */}
                 <button
+                  type="button"
                   onClick={() => setShowPdfViewer(true)}
-                  title={showFullDetails ? 'View Detailed Statement PDF (With Line-by-Line Items & Batches)' : 'View Simple Clean Account Statement PDF'}
+                  title={showFullDetails ? 'View Detailed Statement PDF (With Items & Batches)' : 'View Simple Clean Account Statement PDF'}
                   style={{
                     background: showFullDetails
                       ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
                       : 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                     border: 'none',
-                    borderRadius: '0.6rem',
-                    padding: '0.45rem 0.95rem',
+                    borderRadius: '0.55rem',
+                    width: '34px',
+                    height: '34px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.45rem',
+                    justifyContent: 'center',
                     color: '#fff',
                     cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
+                    flexShrink: 0,
                     boxShadow: showFullDetails
                       ? '0 4px 14px rgba(79,70,229,0.4)'
                       : '0 4px 12px rgba(37,99,235,0.35)',
-                    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+                    transition: 'all 0.2s ease',
+                    padding: 0
                   }}
                 >
-                  <Eye size={14} />
-                  <span>{showFullDetails ? 'View Detailed PDF' : 'View Simple PDF'}</span>
-                  <span style={{
-                    fontSize: '0.66rem',
-                    background: 'rgba(255,255,255,0.22)',
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '0.3rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.02em',
-                    textTransform: 'uppercase'
-                  }}>
-                    {showFullDetails ? 'Itemized' : 'Simple'}
-                  </span>
+                  <Eye size={16} />
                 </button>
 
-                {/* ── Dynamic Share Ledger PDF Button (Dynamically switches Detailed vs Simple) ── */}
+                {/* 3. Share Ledger PDF Button (Icon Only) */}
                 <button
+                  type="button"
                   onClick={handleShare}
                   disabled={isSharing}
                   title={showFullDetails 
@@ -997,45 +1137,51 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                       ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
                       : 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
                     border: 'none',
-                    borderRadius: '0.6rem',
-                    padding: '0.45rem 0.95rem',
+                    borderRadius: '0.55rem',
+                    width: '34px',
+                    height: '34px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.45rem',
+                    justifyContent: 'center',
                     color: '#fff',
                     cursor: isSharing ? 'wait' : 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
+                    flexShrink: 0,
                     boxShadow: showFullDetails
                       ? '0 4px 12px rgba(16,185,129,0.35)'
                       : '0 4px 12px rgba(2,132,199,0.35)',
-                    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+                    transition: 'all 0.2s ease',
+                    padding: 0
                   }}
                 >
-                  <Share2 size={14} />
-                  <span>
-                    {isSharing
-                      ? (showFullDetails ? 'Sending Itemized Ledger...' : 'Sending Simple Ledger...')
-                      : (showFullDetails ? 'Share Detailed Ledger (With Items)' : 'Share Simple Ledger')}
-                  </span>
-                  <span style={{
-                    fontSize: '0.68rem',
-                    background: 'rgba(255,255,255,0.24)',
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '0.3rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.02em',
-                    textTransform: 'uppercase'
-                  }}>
-                    {showFullDetails ? 'Itemized' : 'Simple'}
-                  </span>
+                  {isSharing ? (
+                    <div className="loader" style={{ width: 14, height: 14, borderWidth: 2 }} />
+                  ) : (
+                    <Share2 size={16} />
+                  )}
                 </button>
               </>
             )}
 
+            {/* 4. Close Button (At the Last - Icon Only) */}
             <button
+              type="button"
               onClick={onClose}
-              style={{ background: 'var(--glass-bg-hover)', border: '1px solid var(--glass-border)', borderRadius: '50%', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-primary)', cursor: 'pointer' }}
+              title="Close Party Ledger (Esc)"
+              style={{
+                background: 'rgba(239, 68, 68, 0.12)',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                borderRadius: '0.55rem',
+                width: '34px',
+                height: '34px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#ef4444',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                flexShrink: 0,
+                padding: 0
+              }}
             >
               <X size={16} />
             </button>
@@ -1146,7 +1292,7 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
               </div>
 
               {/* Ledger Table */}
-              <div style={{ borderRadius: '0.85rem', border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
+              <div style={{ borderRadius: '0.85rem', border: '1px solid var(--glass-border)', overflowX: 'auto', width: '100%' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
                   <thead style={{ background: 'var(--bg-secondary)', position: 'sticky', top: 0, zIndex: 1 }}>
                     <tr style={{ color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.72rem' }}>
@@ -1167,7 +1313,7 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         </td>
                       </tr>
                     )}
-                    {filteredLedger?.map((txn, idx) => {
+                    {displayedLedger?.map((txn, idx) => {
                       const ts = getTypeStyle(txn.type);
                       const isExpanded = showFullDetails || expandedVouchers[txn.id];
                       const hasItems = txn.items && txn.items.length > 0;
@@ -1266,8 +1412,42 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                 </table>
               </div>
 
-              <div style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: 'var(--text-tertiary)', textAlign: 'right' }}>
-                Showing {filteredLedger.length} of {data.ledger?.length || 0} transaction entries
+              <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                <span>
+                  Showing {displayedLedger.length} of {filteredLedger.length} transaction entries
+                  {filteredLedger.length !== (data.ledger?.length || 0) ? ` (filtered from ${data.ledger?.length || 0})` : ''}
+                </span>
+                {filteredLedger.length > 25 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    {visibleCount < filteredLedger.length && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(v => Math.min(filteredLedger.length, v + 25))}
+                          style={{ padding: '0.3rem 0.7rem', borderRadius: '0.45rem', border: '1px solid rgba(59,130,246,0.35)', background: 'rgba(59,130,246,0.12)', color: '#60a5fa', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
+                        >
+                          Show 25 More ({Math.min(25, filteredLedger.length - visibleCount)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(filteredLedger.length)}
+                          style={{ padding: '0.3rem 0.7rem', borderRadius: '0.45rem', border: '1px solid var(--glass-border)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                        >
+                          Show All ({filteredLedger.length})
+                        </button>
+                      </>
+                    )}
+                    {visibleCount > 25 && (
+                      <button
+                        type="button"
+                        onClick={() => setVisibleCount(25)}
+                        style={{ padding: '0.3rem 0.65rem', borderRadius: '0.45rem', border: '1px solid var(--glass-border)', background: 'transparent', color: 'var(--text-tertiary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                      >
+                        Show First 25
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {data.settledLedger && data.settledLedger.length > 0 && (
@@ -1278,7 +1458,7 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                       Not included in running balance
                     </span>
                   </h3>
-                  <div style={{ borderRadius: '0.75rem', border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
+                  <div style={{ borderRadius: '0.75rem', border: '1px solid var(--glass-border)', overflowX: 'auto', width: '100%' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
                       <thead style={{ background: 'var(--bg-secondary)', position: 'sticky', top: 0 }}>
                         <tr style={{ color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.72rem' }}>
@@ -1290,7 +1470,7 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                         </tr>
                       </thead>
                       <tbody>
-                        {data.settledLedger.map((txn, idx) => {
+                        {displayedSettledLedger.map((txn, idx) => {
                           const ts = getTypeStyle(txn.type);
                           return (
                             <tr
@@ -1319,8 +1499,39 @@ const PartyLedgerModal = ({ accountCode, partyName, mobileNo, address, onClose, 
                       </tbody>
                     </table>
                   </div>
-                  <div style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: 'var(--text-tertiary)', textAlign: 'right' }}>
-                    {data.settledLedger.length} fully settled entries
+                  <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                    <span>Showing {displayedSettledLedger.length} of {data.settledLedger.length} fully settled entries</span>
+                    {data.settledLedger.length > 25 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        {settledVisibleCount < data.settledLedger.length && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setSettledVisibleCount(v => Math.min(data.settledLedger.length, v + 25))}
+                              style={{ padding: '0.3rem 0.7rem', borderRadius: '0.45rem', border: '1px solid rgba(59,130,246,0.35)', background: 'rgba(59,130,246,0.12)', color: '#60a5fa', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
+                            >
+                              Show 25 More ({Math.min(25, data.settledLedger.length - settledVisibleCount)})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSettledVisibleCount(data.settledLedger.length)}
+                              style={{ padding: '0.3rem 0.7rem', borderRadius: '0.45rem', border: '1px solid var(--glass-border)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                            >
+                              Show All ({data.settledLedger.length})
+                            </button>
+                          </>
+                        )}
+                        {settledVisibleCount > 25 && (
+                          <button
+                            type="button"
+                            onClick={() => setSettledVisibleCount(25)}
+                            style={{ padding: '0.3rem 0.65rem', borderRadius: '0.45rem', border: '1px solid var(--glass-border)', background: 'transparent', color: 'var(--text-tertiary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                          >
+                            Show First 25
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1739,6 +1950,6 @@ function KpiCard({ label, value, color, note, icon, borderTop }) {
 }
 
 const th = { padding: '0.75rem 0.9rem', fontWeight: 600, fontSize: '0.74rem' };
-const td = { padding: '0.65rem 0.9rem', color: 'var(--text-secondary)', fontSize: '0.84rem' };
+const td = { padding: '0.65rem 0.9rem', color: 'var(--text-secondary)', fontSize: '0.84rem', fontVariantNumeric: 'tabular-nums' };
 
 export default PartyLedgerModal;

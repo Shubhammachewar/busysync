@@ -44,7 +44,7 @@ const BalanceSheet = () => {
         res = await fetch(`/api/dashboards/balance-sheet${qs ? `?${qs}` : ''}`, { headers });
       } catch (relErr) {
         const host = window.location.hostname || 'localhost';
-        res = await fetch(`http://${host}:3001/api/dashboards/balance-sheet${qs ? `?${qs}` : ''}`, { headers });
+        res = await fetch(`/api/dashboards/balance-sheet${qs ? `?${qs}` : ''}`, { headers });
       }
 
       if (!res.ok) {

@@ -4,12 +4,14 @@ import {
   Gift, Sparkles, Crown, Phone, UserCheck, Star, Building2, Briefcase, 
   Sprout, Layers, Check, ExternalLink, Award
 } from 'lucide-react';
+import { getSupportPhone, getSupportWhatsAppUrl } from '../../config/appDefaults';
 
+const configuredPhone = getSupportPhone();
 const SALES_CONTACT = {
-  name: 'Shubham Machewar',
-  phone: '8928313708',
-  displayPhone: '+91 8928313708',
-  role: 'BusySync Enterprise Solutions Lead',
+  name: 'BusySync Technical Team',
+  phone: configuredPhone,
+  displayPhone: configuredPhone || 'Contact Support',
+  role: 'BusySync Enterprise Solutions',
   trialPeriod: '3 Months 100% Free Trial'
 };
 
@@ -131,10 +133,10 @@ export default function DemoExitModal({ isOpen, onClose, onConfirmExit }) {
   if (!isOpen) return null;
 
   const getWhatsAppLink = (tierName) => {
-    const text = tierName 
-      ? `Hi Shubham, I just evaluated the BusySync Demo Mode and I want to claim the 3 Months Free Trial for ${tierName}. Please assist me with the 10-minute remote setup on my PC.`
-      : `Hi Shubham, I just evaluated the BusySync Demo Mode and I want to claim the 3 Months Free Trial. Please share the remote installation details.`;
-    return `https://wa.me/91${SALES_CONTACT.phone}?text=${encodeURIComponent(text)}`;
+    const text = tierName
+      ? `Hello, I just evaluated the BusySync Demo Mode and I want to claim the Free Trial for ${tierName}. Please assist me with the remote setup on my PC.`
+      : `Hello, I just evaluated the BusySync Demo Mode and I want to claim the Free Trial. Please share the remote installation details.`;
+    return getSupportWhatsAppUrl(text, SALES_CONTACT.phone);
   };
 
   const filteredPackages = selectedCategory === 'all' 
@@ -608,7 +610,7 @@ export default function DemoExitModal({ isOpen, onClose, onConfirmExit }) {
                 flexShrink: 0,
                 boxShadow: '0 4px 12px rgba(59, 130, 246, 0.35)'
               }}>
-                SM
+                BS
               </div>
 
               <div>
@@ -635,33 +637,34 @@ export default function DemoExitModal({ isOpen, onClose, onConfirmExit }) {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-              {/* Direct Phone Call Button */}
-              <a
-                href={`tel:+91${SALES_CONTACT.phone}`}
-                style={{
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                  padding: '0.52rem 0.95rem',
-                  borderRadius: '0.6rem',
-                  textDecoration: 'none',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-strong)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-subtle)';
-                }}
-              >
-                <Phone size={15} style={{ color: '#3b82f6' }} />
-                <span>Call {SALES_CONTACT.displayPhone}</span>
-              </a>
+              {SALES_CONTACT.phone && (
+                <a
+                  href={`tel:${SALES_CONTACT.phone}`}
+                  style={{
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                    padding: '0.52rem 0.95rem',
+                    borderRadius: '0.6rem',
+                    textDecoration: 'none',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--border-strong)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                  }}
+                >
+                  <Phone size={15} style={{ color: '#3b82f6' }} />
+                  <span>Call {SALES_CONTACT.displayPhone}</span>
+                </a>
+              )}
 
               {/* Direct WhatsApp Chat Button */}
               <a
@@ -685,7 +688,7 @@ export default function DemoExitModal({ isOpen, onClose, onConfirmExit }) {
                 }}
               >
                 <MessageSquare size={15} />
-                <span>WhatsApp ({SALES_CONTACT.phone})</span>
+                <span>WhatsApp{SALES_CONTACT.phone ? ` (${SALES_CONTACT.phone})` : ''}</span>
               </a>
             </div>
           </div>

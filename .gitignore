@@ -23,6 +23,7 @@ backend/.wwebjs_auth*/
 backend/.wwebjs_cache/
 backend/data/baileys_auth/
 backend/data/.system_time_watermark.json
+backend/data/.app_secrets.json
 
 # Databases & Backups
 *.db
@@ -37,8 +38,11 @@ backend/prisma/dev.db
 backend/data/template.db
 backend/data/backups/
 backend/data/**/*.sql
+backend/data/*/company_data.json
+data/
+Data/
+backend/public/
 backend/Tally/TallyConverter/output/
-backend/data/COMP0001/company_data.json
 
 # Private keys, certificates & environment variables
 *.pem

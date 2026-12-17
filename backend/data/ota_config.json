@@ -1,6 +1,11 @@
 {
   "masterUrl": "http://localhost:3001",
+  "publicHubUrl": "",
+  "hostingMode": "GITHUB_RELEASES",
+  "githubRepo": "",
   "autoCheck": true,
-  "lastChecked": "2026-10-26T09:18:08.898Z",
-  "channel": "stable"
+  "autoDownload": false,
+  "lastChecked": "2026-12-17T09:08:25.497Z",
+  "channel": "stable",
+  "requireSignedPatch": false
 }

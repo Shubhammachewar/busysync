@@ -162,9 +162,29 @@ namespace BusySyncLauncher
                 targetHealthUrl = "http://localhost:5173";
             }
 
-            // Single-Instance Check
-            bool createdNew;
-            singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
+            // Single-Instance Check with cross-session Global Mutex support
+            bool createdNew = false;
+            try
+            {
+                singleInstanceMutex = new Mutex(true, @"Global\BusySync_SingleInstance_Mutex_v1", out createdNew);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Mutex already exists and was opened by another user or elevated process
+                createdNew = false;
+            }
+            catch
+            {
+                try
+                {
+                    singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
+                }
+                catch
+                {
+                    createdNew = false;
+                }
+            }
+
             if (!createdNew)
             {
                 // App already running: simply open web app in browser and exit this instance
@@ -292,6 +312,13 @@ namespace BusySyncLauncher
 
             string p86 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "nodejs", "node.exe");
             if (File.Exists(p86)) return p86;
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(localAppData))
+            {
+                string pUser = Path.Combine(localAppData, "Programs", "nodejs", "node.exe");
+                if (File.Exists(pUser)) return pUser;
+            }
 
             try
             {
@@ -600,14 +627,64 @@ namespace BusySyncLauncher
             }
         }
 
+        private string ReadConfiguredDataFolder()
+        {
+            string envVal = Environment.GetEnvironmentVariable("BUSY_DATA_FOLDER");
+            if (!string.IsNullOrEmpty(envVal))
+            {
+                envVal = envVal.Trim().Trim('"', '\'');
+                if (Directory.Exists(envVal)) return envVal;
+            }
+
+            string[] envFiles = new string[]
+            {
+                Path.Combine(appDir, "backend", ".env"),
+                Path.Combine(appDir, ".env")
+            };
+            foreach (string envPath in envFiles)
+            {
+                try
+                {
+                    if (!File.Exists(envPath)) continue;
+                    string[] lines = File.ReadAllLines(envPath);
+                    foreach (string rawLine in lines)
+                    {
+                        string line = rawLine.Trim();
+                        if (line.Length == 0 || line.StartsWith("#")) continue;
+                        if (line.StartsWith("BUSY_DATA_FOLDER="))
+                        {
+                            string val = line.Substring("BUSY_DATA_FOLDER=".Length).Trim().Trim('"', '\'');
+                            if (val.Length > 0 && Directory.Exists(val)) return val;
+                        }
+                    }
+                }
+                catch { }
+            }
+            return null;
+        }
+
         private void OpenDataFolder()
         {
-            string busyFolder = @"C:\Busy Backup";
-            if (!Directory.Exists(busyFolder))
+            string busyFolder = ReadConfiguredDataFolder();
+            if (string.IsNullOrEmpty(busyFolder) || !Directory.Exists(busyFolder))
             {
-                busyFolder = @"C:\Busy Data";
+                string[] candidates = new string[]
+                {
+                    @"D:\Busy Data",
+                    @"C:\Busy Data",
+                    @"C:\BusyWin\Data",
+                    @"C:\Busy Backup"
+                };
+                foreach (string candidate in candidates)
+                {
+                    if (Directory.Exists(candidate))
+                    {
+                        busyFolder = candidate;
+                        break;
+                    }
+                }
             }
-            if (!Directory.Exists(busyFolder))
+            if (string.IsNullOrEmpty(busyFolder) || !Directory.Exists(busyFolder))
             {
                 busyFolder = appDir;
             }

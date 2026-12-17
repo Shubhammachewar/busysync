@@ -6,8 +6,19 @@ const { execSync } = require('child_process');
 const QRCode = require('qrcode');
 const XLSX = require('xlsx');
 const browserPool = require('./browserPool');
+const { getLicenseSecret } = require('../config/appConfig');
+const { getNextYearsDateStr } = require('../utils/fyHelper');
 
-const LICENSE_SECRET = process.env.LICENSE_SECRET || 'BUSYSYNC-ENTERPRISE-HWID-SIGNING-SECRET-2026-X99';
+let ephemeralTestKeyPair = null;
+function getEphemeralTestKeyPair() {
+  if (!ephemeralTestKeyPair) {
+    ephemeralTestKeyPair = crypto.generateKeyPairSync('ed25519', {
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+    });
+  }
+  return ephemeralTestKeyPair;
+}
 
 // Canonical list of toggleable features in BusySync
 const SYSTEM_FEATURES = [
@@ -63,14 +74,7 @@ const LICENSE_TIERS = {
   }
 };
 
-// Hardcoded Master Fallback Authority Keys (Ed25519)
-const FALLBACK_AUTHORITY_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA+3drW/hBs5A9W7cTLaf3x68c1C9TY6fDtzQf65Vygss=
------END PUBLIC KEY-----`;
-
-const FALLBACK_AUTHORITY_PRIVATE_KEY = `-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIHtLKx4msSdKhMEwAoKuN1QREEwXvdgQBYXv+8oKV0Bt
------END PRIVATE KEY-----`;
+// Asymmetric authority keys are loaded dynamically from backend/data PEM files (never embedded in source).
 
 // Monotonic clock tolerance (15 minutes for normal Windows NTP sync)
 const CLOCK_TOLERANCE_MS = 15 * 60 * 1000;
@@ -79,6 +83,7 @@ const SEAT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 class LicenseService {
   constructor() {
+    this.isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.JEST_WORKER_ID);
     this.cachedHwid = null;
     this.activeLicenseCache = null;
     this.rootDir = path.resolve(__dirname, '../../..');
@@ -86,23 +91,27 @@ class LicenseService {
     this.backendLicenseFile = path.join(__dirname, '../../license.key');
     this.releasesDir = path.join(this.rootDir, 'releases');
     this.dataDir = path.join(__dirname, '../../data');
-    this.ledgerFile = path.join(this.dataDir, 'license_ledger.json');
-    this.graceFile = path.join(this.dataDir, 'license_grace.json');
-    this.blacklistFile = path.join(this.dataDir, 'license_blacklist.json');
+    this.testStateDir = this.isTestEnv
+      ? path.join(os.tmpdir(), `busysync-test-license-${process.pid}`)
+      : null;
+    const writableStateDir = this.testStateDir || this.dataDir;
+    this.ledgerFile = path.join(writableStateDir, 'license_ledger.json');
+    this.graceFile = path.join(writableStateDir, 'license_grace.json');
+    this.blacklistFile = path.join(writableStateDir, 'license_blacklist.json');
     
     // Security & Anti-Tamper paths
     this.authorityPrivateKeyFile = path.join(this.dataDir, '.license_authority_private.pem');
     this.authorityPublicKeyFile = path.join(this.dataDir, 'license_authority_public.pem');
-    this.watermarkFile = path.join(this.dataDir, '.system_time_watermark.json');
+    this.watermarkFile = path.join(writableStateDir, '.system_time_watermark.json');
     this.activeSeats = new Map();
     this.lastWatermarkWrite = 0;
 
-    // Ensure releases and data directories exist
+    // Ensure releases and writable state directories exist
     if (!fs.existsSync(this.releasesDir)) {
       try { fs.mkdirSync(this.releasesDir, { recursive: true }); } catch (_) {}
     }
-    if (!fs.existsSync(this.dataDir)) {
-      try { fs.mkdirSync(this.dataDir, { recursive: true }); } catch (_) {}
+    if (!fs.existsSync(writableStateDir)) {
+      try { fs.mkdirSync(writableStateDir, { recursive: true }); } catch (_) {}
     }
 
     // Initialize authority keys if needed
@@ -113,6 +122,9 @@ class LicenseService {
    * Returns list of file locations where license should be backed up or read from
    */
   getBackupLicensePaths() {
+    if (this.isTestEnv && this.testStateDir) {
+      return [path.join(this.testStateDir, 'license.key')];
+    }
     const paths = [
       this.licenseFile,
       this.backendLicenseFile
@@ -191,9 +203,8 @@ class LicenseService {
         return fs.readFileSync(this.authorityPrivateKeyFile, 'utf8').trim();
       } catch (_) {}
     }
-    // Permitted in test runs or fallback dev
     if (process.env.NODE_ENV === 'test') {
-      return FALLBACK_AUTHORITY_PRIVATE_KEY;
+      return getEphemeralTestKeyPair().privateKey;
     }
     return null;
   }
@@ -204,25 +215,26 @@ class LicenseService {
         return fs.readFileSync(this.authorityPublicKeyFile, 'utf8').trim();
       } catch (_) {}
     }
-    return FALLBACK_AUTHORITY_PUBLIC_KEY;
+    if (process.env.NODE_ENV === 'test') {
+      return getEphemeralTestKeyPair().publicKey;
+    }
+    return null;
   }
 
   ensureAuthorityKeys() {
-    if (!fs.existsSync(this.authorityPublicKeyFile)) {
-      try {
-        fs.writeFileSync(this.authorityPublicKeyFile, FALLBACK_AUTHORITY_PUBLIC_KEY, 'utf8');
-      } catch (_) {}
-    }
-    // Private authority key must never be auto-seeded on client builds
+    // Public verification key is provisioned during packaging; never embed keys in source code.
   }
 
   // ── 🛡️ SYSTEM CLOCK ROLLBACK PROTECTION ──
 
   signWatermark(epoch, count) {
-    return crypto.createHmac('sha256', LICENSE_SECRET).update(`WATERMARK:${epoch}:${count}`).digest('hex');
+    return crypto.createHmac('sha256', getLicenseSecret()).update(`WATERMARK:${epoch}:${count}`).digest('hex');
   }
 
   getBackupWatermarkPaths() {
+    if (this.isTestEnv) {
+      return [this.watermarkFile];
+    }
     const paths = [this.watermarkFile];
     if (process.env.APPDATA) {
       paths.push(path.join(process.env.APPDATA, 'BusySync', '.system_time_watermark.json'));
@@ -606,7 +618,7 @@ class LicenseService {
   async generateLicenseCertificatePdf({ clientName, targetHwid, expiryDate, licenseKey, disabledFeatures = [], tier = 'ENTERPRISE', maxUsers = 5, notes = '', issuedDate = null }) {
     const cleanClient = clientName || 'Authorized Client Enterprise';
     const cleanHwid = targetHwid || this.getMachineHwid();
-    const cleanExpiry = expiryDate === 'LIFETIME' ? 'PERPETUAL LIFETIME ACCESS' : (expiryDate || '2028-12-31');
+    const cleanExpiry = expiryDate === 'LIFETIME' ? 'PERPETUAL LIFETIME ACCESS' : (expiryDate || getNextYearsDateStr(2));
     const cleanIssued = issuedDate || new Date().toISOString().split('T')[0];
     const isAsymmetric = (licenseKey || '').startsWith('BS-LIC-ED-');
     const cleanDisabled = Array.isArray(disabledFeatures) ? disabledFeatures : [];
@@ -837,7 +849,7 @@ class LicenseService {
     }
 
     const cleanHwid = (targetHwid && targetHwid.trim()) ? targetHwid.trim().toUpperCase() : this.getMachineHwid();
-    const cleanExpiry = expiryDate === 'LIFETIME' ? 'LIFETIME' : (expiryDate || '2027-12-31');
+    const cleanExpiry = expiryDate === 'LIFETIME' ? 'LIFETIME' : (expiryDate || getNextYearsDateStr(1));
     const cleanDisabled = Array.isArray(disabledFeatures) ? disabledFeatures : [];
 
     const privKeyPem = this.getAuthorityPrivateKey();
@@ -868,12 +880,12 @@ class LicenseService {
         licenseKey = `BS-LIC-ED-${base64Payload}.${signatureBase64}`;
       } catch (e) {
         // Fallback to HMAC
-        const signature = crypto.createHmac('sha256', LICENSE_SECRET).update(base64Payload).digest('hex');
+        const signature = crypto.createHmac('sha256', getLicenseSecret()).update(base64Payload).digest('hex');
         licenseKey = `BS-LIC-${base64Payload}.${signature}`;
       }
     } else {
       // HMAC-SHA256 signature
-      const signature = crypto.createHmac('sha256', LICENSE_SECRET).update(base64Payload).digest('hex');
+      const signature = crypto.createHmac('sha256', getLicenseSecret()).update(base64Payload).digest('hex');
       licenseKey = `BS-LIC-${base64Payload}.${signature}`;
     }
 
@@ -979,6 +991,9 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
         }
         [base64Payload, providedSignature] = parts;
         const pubKeyPem = this.getAuthorityPublicKey();
+        if (!pubKeyPem) {
+          return { valid: false, reason: 'AUTHORITY_KEY_MISSING', message: 'Authority public key not found for license verification.' };
+        }
         const pubKey = crypto.createPublicKey(pubKeyPem);
         const validSig = crypto.verify(
           null,
@@ -997,7 +1012,7 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
           return { valid: false, reason: 'INVALID_TOKEN', message: 'License key signature missing or damaged.' };
         }
         [base64Payload, providedSignature] = parts;
-        const expectedSignature = crypto.createHmac('sha256', LICENSE_SECRET).update(base64Payload).digest('hex');
+        const expectedSignature = crypto.createHmac('sha256', getLicenseSecret()).update(base64Payload).digest('hex');
 
         if (providedSignature !== expectedSignature) {
           return { valid: false, reason: 'SIGNATURE_MISMATCH', message: 'Cryptographic signature verification failed. Key has been altered.' };
@@ -1620,8 +1635,8 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
       console.log(`[LicenseEngine] Provisioning master enterprise license for HWID: ${this.getMachineHwid()}...`);
       const gen = this.generateLicense({
         targetHwid: this.getMachineHwid(),
-        clientName: 'Shubham Krushi Kendra (Licensed Machine)',
-        expiryDate: '2028-12-31',
+        clientName: 'Licensed Enterprise Client',
+        expiryDate: getNextYearsDateStr(2),
         disabledFeatures: [],
         licenseType: 'ENTERPRISE'
       });
@@ -1635,11 +1650,26 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
   /**
    * Packages the entire application with license details into a ship archive (.zip)
    */
-  async buildShipPackage({ targetHwid, clientName, expiryDate, disabledFeatures = [], notes = '' }) {
-    const genResult = this.generateLicense({ targetHwid, clientName, expiryDate, disabledFeatures, notes });
-    const cleanClientName = (clientName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
+  async buildShipPackage({
+    targetHwid,
+    clientName,
+    expiryDate,
+    disabledFeatures = [],
+    notes = '',
+    erpFocus = 'ALL',
+    publicHubUrl = '',
+    tunnelMode = '',
+    cloudflareTunnelToken = '',
+    publicTunnelUrl = '',
+    autoStartTunnel = true
+  }) {
+    const effectiveClient = (clientName || '').trim() || 'BusySync';
+    const genResult = this.generateLicense({ targetHwid, clientName: effectiveClient, expiryDate, disabledFeatures, notes });
+    const cleanClientName = effectiveClient.replace(/[^a-zA-Z0-9_-]/g, '_');
     const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const releaseBaseName = `BusySync_Ship_${cleanClientName}_${timestamp}`;
+    const releaseBaseName = cleanClientName.toLowerCase() === 'busysync'
+      ? `BusySync_Portable_${timestamp}`
+      : `BusySync_Ship_${cleanClientName}_${timestamp}`;
     const targetZipPath = path.join(this.releasesDir, `${releaseBaseName}.zip`);
     const targetTxtPath = path.join(this.releasesDir, `${releaseBaseName}_license_details.txt`);
 
@@ -1655,9 +1685,12 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
       fs.writeFileSync(path.join(tempStageDir, 'license.key'), genResult.licenseKey, 'utf8');
       fs.writeFileSync(path.join(tempStageDir, 'license_details.txt'), genResult.txtContent, 'utf8');
 
-      // 2. Copy root launch scripts and executable if they exist
+      // 2. Copy root launch scripts, watchdog, version, and native executable
       const rootFilesToCopy = [
         'BusySync.exe',
+        'BusySync.ico',
+        'watchdog.js',
+        'version.json',
         'start.bat',
         'start_hidden.vbs',
         'stop.bat',
@@ -1681,12 +1714,15 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
         this.copyDirSync(frontendDistSrc, stageDist);
       }
 
-      // 4. Copy backend application source (excluding heavy node_modules/.cache, logs, dev.db backups)
+      // 4. Copy backend application & ERP sync modules (never copy live *.db, logs, or .env)
       const stageBackend = path.join(tempStageDir, 'backend');
       fs.mkdirSync(stageBackend, { recursive: true });
       fs.copyFileSync(path.join(tempStageDir, 'license.key'), path.join(stageBackend, 'license.key'));
 
-      const backendItemsToCopy = ['src', 'prisma', 'package.json', 'index.js'];
+      const backendItemsToCopy = [
+        'src', 'AdvPack', 'Tally', 'Vyapar', 'Marg', 'MyBillBook', 'UniversalSync',
+        'assets', 'bin', 'scripts', 'prisma', 'package.json', 'index.js'
+      ];
       for (const item of backendItemsToCopy) {
         const srcItem = path.join(this.rootDir, 'backend', item);
         const dstItem = path.join(stageBackend, item);
@@ -1700,21 +1736,61 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
         }
       }
 
-      // Generate sanitized .env for client installation (strictly strip personal Cloudflare tokens)
+      // Provision clean empty template DB (never live dev.db!)
+      const stageDataDir = path.join(stageBackend, 'data');
+      fs.mkdirSync(stageDataDir, { recursive: true });
+      const cleanDistDb = path.join(this.rootDir, 'backend', 'prisma', 'clean_dist.db');
+      if (fs.existsSync(cleanDistDb)) {
+        fs.mkdirSync(path.join(stageBackend, 'prisma'), { recursive: true });
+        fs.copyFileSync(cleanDistDb, path.join(stageBackend, 'prisma', 'dev.db'));
+        fs.copyFileSync(cleanDistDb, path.join(stageDataDir, 'template.db'));
+      }
+
+      // Pre-seed non-localhost Patch Hub URL if configured
+      const hubUrl = String(publicHubUrl || '').trim().replace(/\/+$/, '');
+      if (hubUrl && !/localhost|127\.0\.0\.1/i.test(hubUrl)) {
+        fs.writeFileSync(path.join(stageDataDir, 'ota_config.json'), JSON.stringify({
+          masterUrl: hubUrl,
+          publicHubUrl: hubUrl,
+          autoCheck: true,
+          channel: 'stable',
+          lastChecked: null
+        }, null, 2), 'utf8');
+      }
+
+      // Pre-seed per-client Cloudflare Tunnel config if provided (never inherit Master's token)
+      const rawTunnelToken = String(cloudflareTunnelToken || '').trim();
+      const normalizedTunnelMode = ['QUICK', 'CLOUDFLARE_NAMED', 'CUSTOM', 'DISABLED'].includes(String(tunnelMode || '').trim().toUpperCase())
+        ? String(tunnelMode).trim().toUpperCase()
+        : (rawTunnelToken ? 'CLOUDFLARE_NAMED' : 'QUICK');
+      const cleanTunnelUrl = String(publicTunnelUrl || '').trim().replace(/\/+$/, '');
+      const tunnelAutoStart = normalizedTunnelMode === 'DISABLED' ? false : autoStartTunnel !== false;
+
+      if (rawTunnelToken || cleanTunnelUrl || normalizedTunnelMode !== 'QUICK' || !tunnelAutoStart) {
+        fs.writeFileSync(path.join(stageDataDir, 'tunnel_config.json'), JSON.stringify({
+          tunnelMode: normalizedTunnelMode,
+          cloudflareTunnelToken: rawTunnelToken,
+          publicTunnelUrl: cleanTunnelUrl,
+          autoStartTunnel: tunnelAutoStart
+        }, null, 2), 'utf8');
+      }
+
+      // Generate sanitized .env for client installation (strictly strip Master's personal Cloudflare tokens)
       const sanitizedClientEnv = [
         'DATABASE_URL="file:./dev.db"',
         'PORT=3001',
         'BUSY_DATA_FOLDER="C:\\\\Busy Backup"',
-        'CLOUDFLARE_TUNNEL_TOKEN=""',
-        'BUSY_PASSBOOK_BASE_URL=""',
+        `CLOUDFLARE_TUNNEL_MODE=${normalizedTunnelMode}`,
+        `CLOUDFLARE_TUNNEL_TOKEN="${rawTunnelToken.replace(/"/g, '')}"`,
+        `BUSY_PASSBOOK_BASE_URL="${cleanTunnelUrl.replace(/"/g, '')}"`,
+        `AUTO_START_TUNNEL=${tunnelAutoStart ? 'true' : 'false'}`,
+        `BUSYSYNC_DEFAULT_SOFTWARE=${String(erpFocus || 'ALL').toUpperCase()}`,
         'BUSYSYNC_CLIENT_BUILD=true',
         'BYPASS_LICENSE=false'
       ].join('\n') + '\n';
       fs.writeFileSync(path.join(stageBackend, '.env'), sanitizedClientEnv, 'utf8');
 
       // Copy public Ed25519 verification key into client build (private key strictly excluded)
-      const stageDataDir = path.join(stageBackend, 'data');
-      fs.mkdirSync(stageDataDir, { recursive: true });
       if (fs.existsSync(this.authorityPublicKeyFile)) {
         fs.copyFileSync(this.authorityPublicKeyFile, path.join(stageDataDir, 'license_authority_public.pem'));
       }
@@ -1751,7 +1827,7 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
     }
   }
 
-  // Recursive directory copier helper
+  // Recursive directory copier helper (strictly excludes live DBs, logs, secrets & node_modules)
   copyDirSync(src, dest) {
     if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
     const entries = fs.readdirSync(src, { withFileTypes: true });
@@ -1759,10 +1835,13 @@ INSTALLATION & ACTIVATION INSTRUCTIONS
       const srcPath = path.join(src, entry.name);
       const destPath = path.join(dest, entry.name);
       if (entry.isDirectory()) {
-        // Skip git, node_modules or temp files
-        if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === 'backups') continue;
+        if (['.git', 'node_modules', 'backups', 'logs', 'uploads', 'temp_reports', 'tests'].includes(entry.name)) continue;
         this.copyDirSync(srcPath, destPath);
       } else {
+        const lower = entry.name.toLowerCase();
+        if (lower.endsWith('.db') || lower.endsWith('.db-wal') || lower.endsWith('.db-shm') || lower.startsWith('.env') || lower.startsWith('.license_authority')) {
+          continue;
+        }
         fs.copyFileSync(srcPath, destPath);
       }
     }

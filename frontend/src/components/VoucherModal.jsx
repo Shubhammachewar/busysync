@@ -698,7 +698,7 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
       </div>
 
       {/* Products & Line Items Table */}
-      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
+      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflowX: 'auto', width: '100%', background: 'var(--bg-primary)' }}>
         <div
           style={{
             padding: '0.55rem 0.9rem',
@@ -718,17 +718,18 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
           <span>Basic Amounts</span>
         </div>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
           <thead style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)', opacity: 0.9 }}>
             <tr>
-              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '28px' }}>#</th>
-              <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 600, color: 'var(--text-secondary)' }}>Item & Manufacturer</th>
-              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '80px' }}>HSN Code</th>
-              <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 600, color: 'var(--text-secondary)', width: '115px' }}>Batch / Exp</th>
-              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '65px' }}>GST %</th>
-              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '75px' }}>Qty</th>
-              <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600, color: 'var(--text-secondary)', width: '90px' }}>Rate</th>
-              <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, color: 'var(--text-secondary)', width: '105px' }}>Amount</th>
+              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '28px', fontSize: '0.8rem' }}>#</th>
+              <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.8rem' }}>Item Description</th>
+              <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 600, color: 'var(--text-secondary)', width: '120px', fontSize: '0.8rem' }}>Manufacturer</th>
+              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '80px', fontSize: '0.8rem' }}>HSN Code</th>
+              <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 600, color: 'var(--text-secondary)', width: '115px', fontSize: '0.8rem' }}>Batch / Exp</th>
+              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '65px', fontSize: '0.8rem' }}>GST %</th>
+              <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 600, color: 'var(--text-secondary)', width: '75px', fontSize: '0.8rem' }}>Qty</th>
+              <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600, color: 'var(--text-secondary)', width: '90px', fontSize: '0.8rem' }}>Rate</th>
+              <th style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, color: 'var(--text-secondary)', width: '105px', fontSize: '0.8rem' }}>Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -742,9 +743,9 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
                     transition: 'background 0.15s ease'
                   }}
                 >
-                  <td style={{ padding: '9px 8px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.75rem', fontWeight: 600 }}>{idx + 1}</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.8rem', fontWeight: 600 }}>{idx + 1}</td>
                   <td style={{ padding: '9px 10px' }}>
-                    <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                    <div style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.88rem' }}>
                       <span
                         className="ledger-link"
                         onClick={() => onOpenItemLedger(item.itemCode, item.itemName || item.name)}
@@ -755,22 +756,38 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
                         <ExternalLink size={10} style={{ opacity: 0.6 }} />
                       </span>
                     </div>
-                    {item.manufacturer && (
-                      <div style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', marginTop: '2px', fontWeight: 600 }}>
-                        Mfg: {item.manufacturer}
-                      </div>
+                  </td>
+                  <td style={{ padding: '9px 10px', fontSize: '0.8rem' }}>
+                    {item.manufacturer ? (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'rgba(59,130,246,0.08)',
+                        color: 'var(--accent-primary)',
+                        padding: '2px 7px',
+                        borderRadius: '4px',
+                        border: '1px solid rgba(59,130,246,0.2)',
+                        fontWeight: 600,
+                        fontSize: '0.78rem'
+                      }}>
+                        <Building2 size={11} style={{ opacity: 0.8 }} />
+                        {item.manufacturer}
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--text-tertiary)', fontSize: '0.8rem' }}>—</span>
                     )}
                   </td>
-                  <td style={{ padding: '9px 8px', textAlign: 'center', fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                    {item.hsnCode || '—'}
+                  <td style={{ padding: '9px 8px', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                    {item.hsnCode || item.hsn || '—'}
                   </td>
-                  <td style={{ padding: '9px 10px', fontSize: '0.74rem' }}>
-                    {item.batchNumber ? (
+                  <td style={{ padding: '9px 10px', fontSize: '0.82rem' }}>
+                    {(item.batchNumber || item.batchNo || item.batch) ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{item.batchNumber}</span>
-                        {item.expiryDate && (
-                          <span style={{ fontSize: '0.68rem', color: '#ef4444', fontWeight: 600 }}>
-                            Exp: {new Date(item.expiryDate).toLocaleDateString('en-IN', { month: '2-digit', year: '2-digit' })}
+                        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{item.batchNumber || item.batchNo || item.batch}</span>
+                        {(item.expiryDate || item.expDate || item.exp) && (
+                          <span style={{ fontSize: '0.74rem', color: '#ef4444', fontWeight: 600 }}>
+                            Exp: {new Date(item.expiryDate || item.expDate || item.exp).toLocaleDateString('en-IN', { month: '2-digit', year: '2-digit' })}
                           </span>
                         )}
                       </div>
@@ -779,7 +796,7 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
                     )}
                   </td>
                   <td style={{ padding: '9px 8px', textAlign: 'center' }}>
-                    {item.gstRate ? (
+                    {(item.gstRate || item.taxCategory || item.gst) ? (
                       <span
                         style={{
                           background: 'rgba(16,185,129,0.12)',
@@ -787,31 +804,31 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
                           border: '1px solid rgba(16,185,129,0.3)',
                           padding: '2px 6px',
                           borderRadius: '4px',
-                          fontSize: '0.72rem',
+                          fontSize: '0.78rem',
                           fontWeight: 700,
                           whiteSpace: 'nowrap'
                         }}
                       >
-                        {item.gstRate.replace(/^GST\s*/i, '')}
+                        {String(item.gstRate || item.taxCategory || item.gst).replace(/^GST\s*/i, '')}
                       </span>
                     ) : (
-                      <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>—</span>
+                      <span style={{ color: 'var(--text-tertiary)', fontSize: '0.8rem' }}>—</span>
                     )}
                   </td>
-                  <td style={{ padding: '9px 8px', textAlign: 'center', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontWeight: 600 }}>
-                    {Number((item.qty || 0).toFixed(3))} <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', fontWeight: 400 }}>{item.unit}</span>
+                  <td style={{ padding: '9px 8px', textAlign: 'center', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontWeight: 600, fontSize: '0.84rem' }}>
+                    {Number((item.qty || 0).toFixed(3))} <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', fontWeight: 400 }}>{item.unit}</span>
                   </td>
-                  <td style={{ padding: '9px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  <td style={{ padding: '9px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                     ₹{(item.rate ?? (item.qty ? item.amount / item.qty : item.amount))?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td style={{ padding: '9px 12px', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 700, fontSize: '0.84rem' }}>
+                  <td style={{ padding: '9px 12px', textAlign: 'right', color: 'var(--text-primary)', fontWeight: 700, fontSize: '0.9rem' }}>
                     ₹{item.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan="8" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                <td colSpan="9" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
                   No item breakdown available
                 </td>
               </tr>
@@ -886,7 +903,7 @@ const TradingVoucherModule = ({ data, onOpenPartyLedger, onOpenItemLedger, onVie
 
       {/* Busy Accounting Entries Dr/Cr Breakdown - Strictly shown ONLY for Credit Notes & Debit Notes */}
       {isReturnOrNote && data.accountingEntries && data.accountingEntries.length > 0 && (
-        <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
+        <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflowX: 'auto', width: '100%', background: 'var(--bg-primary)' }}>
           <div
             style={{
               background: 'var(--bg-secondary)',
@@ -1357,7 +1374,7 @@ const FinancialVoucherModule = ({ data, onOpenPartyLedger, onViewBill, typeCfg }
       </div>
 
       {/* Authentic Busy ERP Multi Dr/Cr Grid */}
-      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflow: 'hidden', background: 'var(--bg-primary)' }}>
+      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '10px', overflowX: 'auto', width: '100%', background: 'var(--bg-primary)' }}>
         <div
           style={{
             background: 'var(--bg-secondary)',
@@ -1584,10 +1601,11 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
   const [viewMode, setViewMode] = useState('details'); // 'details' | 'pdf'
   const [isMaximized, setIsMaximized] = useState(false);
 
-  // Handle Escape key to close modal or exit maximized viewer
+  // Handle Escape key to close modal or exit maximized viewer (capture phase prevents parent modals from closing)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         if (isMaximized) {
           setIsMaximized(false);
         } else {
@@ -1595,9 +1613,18 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
         }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onClose, isMaximized]);
+
+  // Lock body scroll while VoucherModal is mounted
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   const [activeVchId, setActiveVchId] = useState(voucherId);
   const [navHistory, setNavHistory] = useState([]);
@@ -1677,7 +1704,7 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
       setSendingWa(true);
       setWaStatus(null);
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/dashboards/voucher/whatsapp/share`, {
+      const res = await fetch(`/api/dashboards/voucher/whatsapp/share`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1707,6 +1734,32 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
   };
 
   const handlePrint = () => {
+    if (viewMode === 'pdf' && pdfBlobUrl) {
+      const iframe = document.querySelector('iframe[title="Voucher Official PDF Document"]');
+      if (iframe && iframe.contentWindow) {
+        try {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+          return;
+        } catch (_) {}
+      }
+      const printWindow = window.open(pdfBlobUrl, '_blank');
+      if (printWindow) {
+        printWindow.focus();
+        printWindow.print();
+        return;
+      }
+    }
+    const activeVchId = data?.id || voucherId;
+    if (activeVchId) {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('busysync_token') : null;
+      const q = token ? `?token=${encodeURIComponent(token)}` : '';
+      const w = window.open(`/api/dashboards/voucher/${activeVchId}/pdf${q}`, '_blank');
+      if (w) {
+        w.focus();
+        return;
+      }
+    }
     window.print();
   };
 
@@ -1719,11 +1772,12 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
   const pdfUrl = (data?.id || voucherId) ? `/api/dashboards/voucher/${data?.id || voucherId}/pdf${tokenQuery}` : null;
   const pdfFileName = `${typeCfg?.label?.replace(/[^a-zA-Z0-9]/g, '_') || 'Voucher'}_${data?.vchNo || data?.id || voucherId}.pdf`;
 
-  // Dynamic In-App PDF Blob Loader
+  // Dynamic In-App PDF Blob Loader with Interactive Print Options
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState(null);
   const [pdfRetryKey, setPdfRetryKey] = useState(0);
+  const [pdfPaperFormat, setPdfPaperFormat] = useState('auto'); // 'auto' | 'A5' | 'A4_portrait' | 'A4_landscape'
 
   useEffect(() => {
     if (viewMode !== 'pdf' || (!data?.id && !voucherId)) return;
@@ -1735,8 +1789,12 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
 
     const activeVchId = data?.id || voucherId;
     const token = typeof window !== 'undefined' ? localStorage.getItem('busysync_token') : null;
-    const query = token ? `?token=${encodeURIComponent(token)}` : '';
-    const targetUrl = `/api/dashboards/voucher/${activeVchId}/pdf${query}`;
+    const params = new URLSearchParams();
+    if (token) params.set('token', token);
+    if (pdfPaperFormat !== 'auto') params.set('paperSize', pdfPaperFormat);
+    params.set('_t', Date.now().toString());
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+    const targetUrl = `/api/dashboards/voucher/${activeVchId}/pdf${queryStr}`;
 
     fetch(targetUrl)
       .then(async (res) => {
@@ -1769,7 +1827,7 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
       isCancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [viewMode, data?.id, voucherId, pdfRetryKey]);
+  }, [viewMode, data?.id, voucherId, pdfRetryKey, pdfPaperFormat]);
 
   return (
     <div className="modal-overlay animate-fade-in" style={{ padding: '1rem', zIndex }}>
@@ -1944,6 +2002,28 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
               {/* Conditional View Controls */}
               {viewMode === 'pdf' ? (
                 <>
+                  {/* Paper Format Quick Switcher */}
+                  <select
+                    value={pdfPaperFormat}
+                    onChange={(e) => setPdfPaperFormat(e.target.value)}
+                    style={{
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                      borderRadius: '6px',
+                      padding: '0.35rem 0.5rem',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                    title="Switch Paper Format on the fly"
+                  >
+                    <option value="auto">📄 Auto (Shop Default)</option>
+                    <option value="A5">📄 A5 Landscape</option>
+                    <option value="A4_portrait">📑 A4 Portrait</option>
+                    <option value="A4_landscape">📜 A4 Landscape</option>
+                  </select>
+
                   <button
                     onClick={() => setIsMaximized(!isMaximized)}
                     style={{
@@ -2055,18 +2135,26 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
 
           <button
             onClick={onClose}
+            title="Close Voucher (Esc)"
             style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-secondary)',
+              background: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: '0.55rem',
+              padding: '0.38rem 0.7rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              color: '#ef4444',
               cursor: 'pointer',
-              display: 'flex',
-              padding: '5px',
-              borderRadius: '6px'
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              transition: 'all 0.2s ease',
+              flexShrink: 0
             }}
-            title="Close (Esc)"
           >
-            <X size={18} />
+            <X size={14} />
+            <span>Close</span>
           </button>
         </div>
 
@@ -2363,7 +2451,7 @@ const VoucherModal = ({ voucherId, onClose, zIndex = 10000 }) => {
                   </button>
 
                   <a
-                    href={pdfUrl}
+                    href={pdfBlobUrl || (pdfUrl ? `${pdfUrl}&_t=${Date.now()}` : '#')}
                     download={pdfFileName}
                     target="_blank"
                     rel="noreferrer"

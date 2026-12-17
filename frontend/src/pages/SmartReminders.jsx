@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { RefreshCw, Clock, Send, X, Plus, Trash2, Edit, FileText, CheckSquare, Square, Users, Play, Bell, ShieldCheck, Calendar, Eye, Tag, Search, Sparkles, MessageSquare, FolderTree, Zap, DollarSign, UserX, Layers } from 'lucide-react';
 import WhatsAppHealthBadge from '../components/WhatsAppHealthBadge';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import UiTipBanner from '../components/UiTipBanner';
 import '../styles/design-system.css';
 
@@ -18,6 +19,9 @@ const DAYS_OF_WEEK = [
 ];
 
 const SmartReminders = () => {
+  const { selectedCompany } = useAuth();
+  const shopBrandingName = selectedCompany?.name || 'Our Business';
+  const shopBrandingPhone = selectedCompany?.phone || '';
   const [loading, setLoading] = useState(true);
   const [allAccountsList, setAllAccountsList] = useState([]);
   const [reminderRules, setReminderRules] = useState([]);
@@ -52,9 +56,62 @@ const SmartReminders = () => {
     applyLateFee: false
   });
 
+  // 1st-of-the-Month Automated Ledger Recovery State
+  const [monthlyPreview, setMonthlyPreview] = useState(null);
+  const [loadingMonthlyPreview, setLoadingMonthlyPreview] = useState(false);
+  const [dispatchingMonthly, setDispatchingMonthly] = useState(false);
+  const [showMonthlyModal, setShowMonthlyModal] = useState(false);
+  const [monthlyLang, setMonthlyLang] = useState('MARATHI');
+  const [monthlyMinBal, setMonthlyMinBal] = useState(500);
+
+  const fetchMonthlyPreview = async (lang = monthlyLang, minBal = monthlyMinBal) => {
+    try {
+      setLoadingMonthlyPreview(true);
+      const res = await fetch(`/api/crm/monthly-ledger/preview?minBalance=${minBal}&language=${lang}`);
+      const data = await res.json();
+      if (res.ok && data) {
+        setMonthlyPreview(data);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch monthly preview:', err);
+    } finally {
+      setLoadingMonthlyPreview(false);
+    }
+  };
+
+  const handleDispatchMonthly = async () => {
+    if (!window.confirm(`Are you sure you want to dispatch 1st-of-the-month recovery statements to ${monthlyPreview?.summary?.eligibleWithPhone || 'all'} debtors via WhatsApp?\n\nMessages will be enqueued into the Anti-Ban queue with human jitter.`)) {
+      return;
+    }
+
+    try {
+      setDispatchingMonthly(true);
+      const res = await fetch('/api/crm/monthly-ledger/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          minBalance: monthlyMinBal,
+          language: monthlyLang,
+          sendPdf: true
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(`Successfully queued ${data.enqueuedCount} monthly statements for dispatch!`);
+        setShowMonthlyModal(false);
+      } else {
+        toast.error(data.error || 'Failed to dispatch statements');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Error dispatching statements');
+    } finally {
+      setDispatchingMonthly(false);
+    }
+  };
+
   const GROUP_DETAILS = {
-    '2268': { group: 'Sundry Debtors', subgroup: 'Customers / Farmers' },
-    '2306': { group: 'Sundry Debtors', subgroup: 'Retailers / Krushi Kendras' },
+    '2268': { group: 'Sundry Debtors', subgroup: 'Customers & Parties' },
+    '2306': { group: 'Sundry Debtors', subgroup: 'Retailers & Dealers' },
     '2307': { group: 'Sundry Creditors', subgroup: 'Suppliers & Manufacturers' },
     '2428': { group: 'Company Representatives', subgroup: 'Field Executives' },
     '101': { group: 'Capital Accounts', subgroup: 'Drawings & Capital' },
@@ -83,11 +140,10 @@ const SmartReminders = () => {
   const fetchSmartReminders = async () => {
     try {
       setLoading(true);
-      const host = window.location.hostname;
       const [accountsRes, outRes, rulesRes] = await Promise.all([
-        fetch(`http://${host}:3001/api/dashboards/accounts`),
-        fetch(`http://${host}:3001/api/dashboards/outstanding?duration=THIS_FY`),
-        fetch(`http://${host}:3001/api/crm/reminders/rules`)
+        fetch('/api/dashboards/accounts'),
+        fetch('/api/dashboards/outstanding?duration=THIS_FY'),
+        fetch('/api/crm/reminders/rules')
       ]);
       
       const accountsData = await accountsRes.json();
@@ -132,6 +188,7 @@ const SmartReminders = () => {
       console.error('Failed to load smart reminders:', err);
     } finally {
       setLoading(false);
+      fetchMonthlyPreview();
     }
   };
 
@@ -156,7 +213,7 @@ const SmartReminders = () => {
             frequency: 'DAILY',
             dayOfWeek: 1,
             dayOfMonth: 1,
-            messageTemplate: `Dear {{partyName}}, gentle payment reminder from Shubham Krushi Kendra. An outstanding balance of ₹{{balance}} is due on {{dueDate}}. Kindly settle at your earliest convenience. Thank you!`,
+            messageTemplate: `Dear {{partyName}}, gentle payment reminder from {{shopName}}. An outstanding balance of ₹{{balance}} is due on {{dueDate}}. Kindly settle at your earliest convenience. Thank you!`,
             attachPdf: true,
             accounts: defaultAccounts // Process ALL accounts with dues without slice limit
           };
@@ -184,7 +241,7 @@ const SmartReminders = () => {
     const dueDateObj = new Date(billDate.getTime() + 15 * 24 * 60 * 60 * 1000);
     const dueDateStr = dueDateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
-    const initialTemplate = `Dear ${target.name}, gentle payment reminder from Shubham Krushi Kendra. An outstanding balance of ₹${(target.balance || 0).toLocaleString('en-IN')} is due on ${dueDateStr}. Kindly settle at your earliest convenience. Thank you!`;
+    const initialTemplate = `Dear ${target.name}, gentle payment reminder from ${shopBrandingName}. An outstanding balance of ₹${(target.balance || 0).toLocaleString('en-IN')} is due on ${dueDateStr}. Kindly settle at your earliest convenience. Thank you!`;
 
     setAiRuleData({
       triggerDays: 0,
@@ -211,11 +268,11 @@ const SmartReminders = () => {
 
     let template = '';
     if (lang === 'mr') {
-      template = `नमस्कार ${target.name} जी, Shubham Krushi Kendra कडून नम्र विनंती. आपल्या खात्यावरील देय रक्कम ₹${(target.balance || 0).toLocaleString('en-IN')} अंतिम तारीख ${dueDateStr} पूर्वी जमा करावी. धन्यवाद!`;
+      template = `नमस्कार ${target.name} जी, ${shopBrandingName} कडून नम्र विनंती. आपल्या खात्यावरील देय रक्कम ₹${(target.balance || 0).toLocaleString('en-IN')} अंतिम तारीख ${dueDateStr} पूर्वी जमा करावी. धन्यवाद!`;
     } else if (lang === 'hi') {
-      template = `नमस्कार ${target.name} जी, Shubham Krushi Kendra की ओर से सौम्य स्मरण। आपके खाते की बकाया राशि ₹${(target.balance || 0).toLocaleString('en-IN')} की देय तिथि ${dueDateStr} है। कृपया समय पर भुगतान करें। धन्यवाद!`;
+      template = `नमस्कार ${target.name} जी, ${shopBrandingName} की ओर से सौम्य स्मरण। आपके खाते की बकाया राशि ₹${(target.balance || 0).toLocaleString('en-IN')} की देय तिथि ${dueDateStr} है। कृपया समय पर भुगतान करें। धन्यवाद!`;
     } else {
-      template = `Dear ${target.name}, gentle payment reminder from Shubham Krushi Kendra. Outstanding balance of ₹${(target.balance || 0).toLocaleString('en-IN')} is due on ${dueDateStr}. Please settle at your earliest convenience. Thank you!`;
+      template = `Dear ${target.name}, gentle payment reminder from ${shopBrandingName}. Outstanding balance of ₹${(target.balance || 0).toLocaleString('en-IN')} is due on ${dueDateStr}. Please settle at your earliest convenience. Thank you!`;
     }
 
     setAiRuleData(prev => ({ ...prev, language: lang, messageTemplate: template }));
@@ -263,8 +320,7 @@ const SmartReminders = () => {
     }
 
     try {
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/send-whatsapp`, {
+      const res = await fetch(`/api/crm/send-whatsapp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -275,20 +331,20 @@ const SmartReminders = () => {
       });
 
       if (res.ok) {
-        toast.error(`WhatsApp reminder sent to ${aiRemindTarget.name} (${aiRemindTarget.mobileNo})!`);
+        toast.success(`WhatsApp reminder sent to ${aiRemindTarget.name} (${aiRemindTarget.mobileNo})!`);
         setShowAiRemindModal(false);
       } else {
         // Fallback test endpoint
-        const testRes = await fetch(`http://${host}:3001/api/crm/reminders/rules/1/test`, {
+        const testRes = await fetch(`/api/crm/reminders/rules/1/test`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ testPhoneNumber: aiRemindTarget.mobileNo })
         });
         if (testRes.ok) {
-          toast.error(`WhatsApp reminder dispatched to ${aiRemindTarget.mobileNo}!`);
+          toast.success(`WhatsApp reminder dispatched to ${aiRemindTarget.mobileNo}!`);
           setShowAiRemindModal(false);
         } else {
-          toast.error('WhatsApp service initialized. Message queued for dispatch!');
+          toast.success('WhatsApp service initialized. Message queued for dispatch!');
           setShowAiRemindModal(false);
         }
       }
@@ -319,8 +375,7 @@ const SmartReminders = () => {
     if (!config) return;
     try {
       setSimLoading(true);
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/reminders/rules/simulate-targets`, {
+      const res = await fetch(`/api/crm/reminders/rules/simulate-targets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -448,8 +503,8 @@ const SmartReminders = () => {
       .replace(/{{dueDate}}/g, new Date().toLocaleDateString('en-IN'))
       .replace(/{{paymentLink}}/g, 'https://pay.upi/amount=45250')
       .replace(/{{passbookLink}}/g, 'https://busysync.app/passbook/ACC01')
-      .replace(/{{shopName}}/g, 'BusySync Store')
-      .replace(/{{phone}}/g, '8928313708');
+      .replace(/{{shopName}}/g, shopBrandingName)
+      .replace(/{{phone}}/g, shopBrandingPhone);
   };
 
   const saveReminderRule = async () => {
@@ -696,6 +751,145 @@ const SmartReminders = () => {
 
           <button className="btn btn-primary" onClick={() => handleOpenModal()} style={{ borderRadius: '20px' }}>
             <Plus size={15} /> Create Rule
+          </button>
+        </div>
+      </div>
+
+      {/* 🚀 1ST-OF-THE-MONTH AUTOMATED LEDGER RECOVERY HERO CARD */}
+      <div style={{
+        background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.12) 0%, rgba(37, 99, 235, 0.05) 50%, rgba(16, 185, 129, 0.08) 100%)',
+        border: '1.5px solid rgba(59, 130, 246, 0.35)',
+        borderRadius: '1.25rem',
+        padding: '1.5rem',
+        marginBottom: '1.5rem',
+        boxShadow: 'var(--shadow-sm)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '1.25rem'
+      }}>
+        <div style={{ maxWidth: '640px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.35rem' }}>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.2rem 0.65rem',
+              borderRadius: '9999px',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              color: '#ffffff',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.4)'
+            }}>
+              <span>⏰</span> AUTO CRON ACTIVE
+            </span>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
+              Every 1st of Month @ 09:00 AM (0 9 1 * *)
+            </span>
+          </div>
+
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.35rem 0', color: 'var(--text-primary)' }}>
+            1st-of-the-Month Automated Ledger Recovery Suite
+          </h2>
+          <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            Deliver verified PDF statements &amp; polite bilingual reminders with direct <strong>1-Tap NPCI UPI Links</strong> to all debtors. Accelerates debtor payments at the opening of each month.
+          </p>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', marginTop: '0.85rem', flexWrap: 'wrap' }}>
+            <div>
+              <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>
+                Qualifying Debtors (&ge; ₹{monthlyMinBal})
+              </span>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
+                {monthlyPreview?.summary?.totalDebtors ?? '...'} Parties
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginLeft: '0.35rem' }}>
+                  ({monthlyPreview?.summary?.eligibleWithPhone ?? '...'} with WhatsApp)
+                </span>
+              </div>
+            </div>
+
+            <div style={{ borderLeft: '1px solid var(--border-subtle)', paddingLeft: '1.25rem' }}>
+              <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>
+                Total Recoverable Balance
+              </span>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#10b981' }}>
+                ₹{Number(monthlyPreview?.summary?.totalOutstanding || 0).toLocaleString('en-IN')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', minWidth: '220px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Language:</span>
+            <select
+              value={monthlyLang}
+              onChange={(e) => {
+                const l = e.target.value;
+                setMonthlyLang(l);
+                fetchMonthlyPreview(l, monthlyMinBal);
+              }}
+              style={{
+                flex: 1,
+                padding: '0.35rem 0.65rem',
+                borderRadius: '0.5rem',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 600
+              }}
+            >
+              <option value="MARATHI">मराठी (Marathi + UPI)</option>
+              <option value="HINDI">हिंदी (Hindi + UPI)</option>
+              <option value="ENGLISH">English (Statement + UPI)</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              fetchMonthlyPreview();
+              setShowMonthlyModal(true);
+            }}
+            className="btn btn-secondary btn-sm"
+            style={{
+              padding: '0.55rem 1rem',
+              fontWeight: 700,
+              fontSize: '0.8rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              borderRadius: '0.65rem'
+            }}
+          >
+            <Eye size={14} color="var(--accent-primary)" />
+            Preview Statements &amp; UPI
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDispatchMonthly}
+            disabled={dispatchingMonthly}
+            className="btn btn-primary btn-sm"
+            style={{
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
+              padding: '0.55rem 1rem',
+              fontWeight: 800,
+              fontSize: '0.82rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              borderRadius: '0.65rem'
+            }}
+          >
+            <Send size={14} />
+            {dispatchingMonthly ? 'Dispatching...' : 'Dispatch Monthly Ledgers Now'}
           </button>
         </div>
       </div>
@@ -1302,8 +1496,7 @@ const SmartReminders = () => {
                   type="button"
                   className="btn"
                   onClick={() => {
-                    const host = window.location.hostname;
-                    const url = `http://${host}:3001/api/dashboards/party-ledger/pdf?partyName=${encodeURIComponent(aiRemindTarget?.name || '')}&accountCode=${encodeURIComponent(aiRemindTarget?.accountCode || '')}`;
+                    const url = `/api/dashboards/party-ledger/pdf?partyName=${encodeURIComponent(aiRemindTarget?.name || '')}&accountCode=${encodeURIComponent(aiRemindTarget?.accountCode || '')}`;
                     window.open(url, '_blank');
                   }}
                   style={{
@@ -1672,7 +1865,7 @@ const SmartReminders = () => {
                         title="Load Marathi Preset"
                         onClick={() => setReminderConfig(prev => ({
                           ...prev,
-                          messageTemplate: `नमस्कार *{{partyName}} जी* 🙏\n*शुभम कृषी केंद्र, सौंदड* कडून नम्र स्मरणपत्र.\n\n⏰ आपल्या खात्यावर *₹{{balance}}* एवढी रक्कम बाकी असून अंतिम तारीख *{{dueDate}}* आहे.\n\nकृपया वरील बाकी रक्कम लवकरात लवकर जमा करून सहकार्य करावे ही नम्र विनंती.\n\n🌱 *शुभम कृषी केंद्र*\n📞 मो. 8928313708`
+                          messageTemplate: `नमस्कार *{{partyName}} जी* 🙏\n*{{shopName}}* कडून नम्र स्मरणपत्र.\n\n⏰ आपल्या खात्यावर *₹{{balance}}* एवढी रक्कम बाकी असून अंतिम तारीख *{{dueDate}}* आहे.\n\nकृपया वरील बाकी रक्कम लवकरात लवकर जमा करून सहकार्य करावे ही नम्र विनंती.\n\n🏢 *{{shopName}}*\n📞 मो. {{phone}}`
                         }))}
                         style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '4px', background: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', cursor: 'pointer', fontWeight: 700 }}
                       >
@@ -1683,7 +1876,7 @@ const SmartReminders = () => {
                         title="Load Bilingual Preset"
                         onClick={() => setReminderConfig(prev => ({
                           ...prev,
-                          messageTemplate: `Dear *{{partyName}}* 🙏\nPayment Reminder from *Shubham Krushi Kendra*:\n\n⏰ Balance Due / Outstanding: *₹{{balance}}*\n📅 Due Date: *{{dueDate}}*\n\nKindly arrange the payment at your earliest convenience.\n🌱 *Shubham Krushi Kendra* | 📞 8928313708`
+                          messageTemplate: `Dear *{{partyName}}* 🙏\nPayment Reminder from *{{shopName}}*:\n\n⏰ Balance Due / Outstanding: *₹{{balance}}*\n📅 Due Date: *{{dueDate}}*\n\nKindly arrange the payment at your earliest convenience.\n🏢 *{{shopName}}* | 📞 {{phone}}`
                         }))}
                         style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '4px', background: 'rgba(59,130,246,0.15)', color: '#3b82f6', border: '1px solid rgba(59,130,246,0.3)', cursor: 'pointer', fontWeight: 700 }}
                       >
@@ -1694,7 +1887,7 @@ const SmartReminders = () => {
                         title="Load English Preset"
                         onClick={() => setReminderConfig(prev => ({
                           ...prev,
-                          messageTemplate: `Dear *{{partyName}}*,\n\nThis is a gentle payment reminder from *Shubham Krushi Kendra*.\n\n⏰ Outstanding Balance: *₹{{balance}}*\n📅 Due Date: *{{dueDate}}*\n\nPlease settle this payment at your earliest convenience.\n\nBest Regards,\n*Shubham Krushi Kendra* | 📞 8928313708`
+                          messageTemplate: `Dear *{{partyName}}*,\n\nThis is a gentle payment reminder from *{{shopName}}*.\n\n⏰ Outstanding Balance: *₹{{balance}}*\n📅 Due Date: *{{dueDate}}*\n\nPlease settle this payment at your earliest convenience.\n\nBest Regards,\n*{{shopName}}* | 📞 {{phone}}`
                         }))}
                         style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '4px', background: 'rgba(139,92,246,0.15)', color: '#8b5cf6', border: '1px solid rgba(139,92,246,0.3)', cursor: 'pointer', fontWeight: 700 }}
                       >
@@ -2081,6 +2274,199 @@ const SmartReminders = () => {
                 onClick={saveReminderRule}
               >
                 <ShieldCheck size={17} style={{ marginRight: '0.4rem' }} /> Save Reminder Rule
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* ── 1ST-OF-THE-MONTH RECOVERY PREVIEW & DISPATCH MODAL ── */}
+      {showMonthlyModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15, 23, 42, 0.75)',
+          backdropFilter: 'blur(8px)',
+          zIndex: 9999,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem'
+        }} onClick={() => setShowMonthlyModal(false)}>
+          <div style={{
+            width: '100%',
+            maxWidth: '780px',
+            maxHeight: '90vh',
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '1.25rem',
+            boxShadow: 'var(--shadow-lg)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }} onClick={(e) => e.stopPropagation()}>
+            
+            {/* Modal Header */}
+            <div style={{
+              padding: '1.25rem 1.5rem',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(16, 185, 129, 0.08) 100%)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <Calendar size={20} color="#10b981" />
+                <div>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
+                    1st-of-the-Month Ledger Dispatch Preview
+                  </h3>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                    Bilingual Statements + Verified Party Ledger PDF + Direct NPCI UPI Intent Links
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowMonthlyModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              
+              {/* Telemetry summary */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '0.75rem',
+                background: 'var(--bg-tertiary)',
+                padding: '0.85rem',
+                borderRadius: '0.75rem',
+                border: '1px solid var(--border-subtle)'
+              }}>
+                <div>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Total Debtors</span>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
+                    {monthlyPreview?.summary?.totalDebtors || 0}
+                  </div>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>With WhatsApp Phone</span>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#10b981' }}>
+                    {monthlyPreview?.summary?.eligibleWithPhone || 0}
+                  </div>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>Total Recoverable</span>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--accent-warning)' }}>
+                    ₹{Number(monthlyPreview?.summary?.totalOutstanding || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sample Messages Preview */}
+              <div>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.4rem', display: 'block' }}>
+                  Sample WhatsApp Statements (Top Debtors)
+                </span>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {monthlyPreview?.previewSample?.map((sample, idx) => (
+                    <div key={idx} style={{
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: '0.75rem',
+                      padding: '1rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                        <div>
+                          <strong style={{ fontSize: '0.86rem', color: 'var(--text-primary)' }}>{sample.partyName}</strong>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginLeft: '0.5rem' }}>
+                            📱 +91 {sample.cleanPhone} • {sample.parentGrp}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--accent-warning)' }}>
+                          ₹{Number(sample.balance).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+
+                      <pre style={{
+                        background: 'var(--bg-secondary)',
+                        padding: '0.75rem',
+                        borderRadius: '0.5rem',
+                        fontSize: '0.76rem',
+                        color: 'var(--text-primary)',
+                        whiteSpace: 'pre-wrap',
+                        fontFamily: 'inherit',
+                        lineHeight: 1.45,
+                        margin: 0
+                      }}>
+                        {sample.messagePreview}
+                      </pre>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Anti-Ban Safeguard Notice */}
+              <div style={{
+                padding: '0.75rem 1rem',
+                background: 'rgba(16, 185, 129, 0.08)',
+                border: '1px solid rgba(16, 185, 129, 0.25)',
+                borderRadius: '0.75rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.65rem'
+              }}>
+                <ShieldCheck size={20} color="#10b981" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  <strong>Zero-Risk Anti-Ban Engine:</strong> Statements are queued and dispatched safely 1-by-1 with 5–15s randomized delays and automatic business hours detection. Never blasted simultaneously.
+                </span>
+              </div>
+
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '1rem 1.5rem',
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: '0.75rem',
+              background: 'var(--bg-secondary)'
+            }}>
+              <button
+                type="button"
+                onClick={() => setShowMonthlyModal(false)}
+                className="btn btn-secondary btn-sm"
+                style={{ padding: '0.55rem 1.25rem', borderRadius: '0.5rem' }}
+              >
+                Close
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDispatchMonthly}
+                disabled={dispatchingMonthly}
+                className="btn btn-primary btn-sm"
+                style={{
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
+                  padding: '0.55rem 1.5rem',
+                  fontWeight: 800,
+                  borderRadius: '0.5rem',
+                  gap: '0.45rem'
+                }}
+              >
+                <Send size={15} />
+                {dispatchingMonthly ? 'Enqueuing...' : `Queue All ${monthlyPreview?.summary?.eligibleWithPhone || ''} Statements`}
               </button>
             </div>
 

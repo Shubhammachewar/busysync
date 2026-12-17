@@ -268,7 +268,8 @@ router.get('/summary', async (req, res) => {
           }) || fys[0];
         }
 
-        const fyStartStr = activeFy ? activeFy.startDate.toISOString().slice(0, 10) : '2026-04-01';
+        const { getCurrentIndianFy } = require('../utils/fyHelper');
+        const fyStartStr = activeFy ? activeFy.startDate.toISOString().slice(0, 10) : getCurrentIndianFy().startDateStr;
 
         if (startDateStr > fyStartStr) {
           const fyStart = new Date(`${fyStartStr}T00:00:00.000Z`);

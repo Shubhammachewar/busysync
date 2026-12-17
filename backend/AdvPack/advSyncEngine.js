@@ -5,6 +5,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const PfaDataParser = require('./pfaDataParser');
 const PfaSyncService = require('./pfaSyncService');
+const { getDefaultPfaFolder } = require('../src/config/appConfig');
 
 class AdvSyncEngine {
   static isSyncing = false;
@@ -29,7 +30,8 @@ class AdvSyncEngine {
       }
     } catch (_) {}
 
-    return fs.existsSync('C:\\pfa91') ? 'C:\\pfa91' : path.join(__dirname, '..', '..', 'Data');
+    const detected = getDefaultPfaFolder();
+    return detected || path.join(__dirname, '..', '..', 'Data');
   }
 
   _getPrismaClient() {
@@ -57,6 +59,11 @@ class AdvSyncEngine {
       durationSeconds: Math.floor(durationMs / 1000),
       lastSyncStats: AdvSyncEngine.lastSyncStats
     };
+  }
+
+  static async syncAllFirms(folderPath = null) {
+    const engine = new AdvSyncEngine(folderPath ? { folderPath } : {});
+    return engine.runSync(folderPath ? { folderPath } : {});
   }
 
   /**
@@ -158,6 +165,23 @@ class AdvSyncEngine {
       };
 
       AdvSyncEngine.lastSyncStats = stats;
+
+      // Clear analytics caches & optimize SQLite index stats after PFA sync
+      try {
+        const { invalidateAllCaches, prewarmCompanyDashboards } = require('../src/utils/dashboardCache');
+        invalidateAllCaches();
+        if (typeof global.__invalidateCompaniesCache === 'function') {
+          global.__invalidateCompaniesCache();
+        }
+        const firstRes = results[0];
+        if (firstRes?.companyId) {
+          prewarmCompanyDashboards(firstRes.companyId, firstRes.financialYearId || null);
+        }
+      } catch (_) {}
+      try {
+        require('../src/routes/authRoutes').invalidateCompaniesCache?.();
+      } catch (_) {}
+
       emit(100, `ADV Sync completed successfully in ${(durationMs / 1000).toFixed(2)}s!`);
 
       if (global.io) {

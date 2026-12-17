@@ -1,6 +1,10 @@
-const { resolveCompanyAndFy } = require('../utils/companyHelper');
+const { resolveCompanyAndFy, resolvePrimaryCompanyCode } = require('../utils/companyHelper');
+const { roundCurrency } = require('../utils/precisionMath');
+const { getDefaultBusyDataFolder, getDefaultBusyPassword } = require('../config/appConfig');
+const { getCurrentIndianFy } = require('../utils/fyHelper');
 const express = require('express');
-const { PrismaClient } = require('@prisma/client');
+const { getSharedPrisma } = require('../utils/prismaClient');
+const { dashboardCacheMiddleware } = require('../utils/dashboardResponseCache');
 const { AsyncLocalStorage } = require('async_hooks');
 const { generatePartyLedgerPdf, generateItemLedgerPdf, generateGovernmentReportPdf } = require('../services/pdfService');
 const pdfService = require('../services/pdfService');
@@ -8,6 +12,8 @@ const whatsappService = require('../services/whatsappService');
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
 const { calculateCashAndBankBalances } = require('../utils/cashHelper');
 const { getSchedules, saveSchedule, deleteSchedule, deleteAllSchedules } = require('../utils/reportScheduleHelper');
+const { isShopAddress, extractVillageFromName, resolveCleanAddress } = require('../utils/addressHelper');
+const { resolvePreservedCompanyName, setCustomCompanyName, syncCompanyJsonName } = require('../utils/companyNameResolver');
 const router = express.Router();
 const executiveDashboardController = require('../controllers/executiveDashboardController');
 const multer = require('multer');
@@ -43,6 +49,23 @@ const upload = multer({
 
 const asyncLocalStorage = new AsyncLocalStorage();
 
+const basePrisma = getSharedPrisma();
+const prisma = basePrisma.$extends({
+  query: {
+    $allModels: {
+      async $allOperations({ model, operation, args, query }) {
+        const fyId = asyncLocalStorage.getStore();
+        if (fyId && ['Voucher', 'VoucherItem', 'Batch'].includes(model)) {
+          if (['findMany', 'findFirst', 'count', 'aggregate', 'groupBy'].includes(operation)) {
+            args.where = { ...args.where, financialYearId: fyId };
+          }
+        }
+        return query(args);
+      }
+    }
+  }
+});
+
 const serverLogBuffer = [];
 global.serverLogBuffer = serverLogBuffer;
 const MAX_TERMINAL_LOGS = 400;
@@ -51,7 +74,7 @@ function pushTerminalLog(level, args) {
   const time = new Date().toLocaleTimeString('en-IN', { hour12: false });
   const msg = args.map(a => {
     if (typeof a === 'object' && a !== null) {
-      try { return JSON.stringify(a); } catch  { return String(a); }
+      try { return JSON.stringify(a); } catch { return String(a); }
     }
     return String(a);
   }).join(' ');
@@ -66,15 +89,15 @@ const origLog = console.log;
 const origErr = console.error;
 const origWarn = console.warn;
 
-console.log = function(...args) {
+console.log = function (...args) {
   origLog.apply(console, args);
   pushTerminalLog('INFO', args);
 };
-console.error = function(...args) {
+console.error = function (...args) {
   origErr.apply(console, args);
   pushTerminalLog('ERROR', args);
 };
-console.warn = function(...args) {
+console.warn = function (...args) {
   origWarn.apply(console, args);
   pushTerminalLog('WARN', args);
 };
@@ -84,76 +107,118 @@ console.log("[System] Log interceptor mounted successfully. Ready for incoming t
 // Middleware to resolve active company and FY context for all queries
 router.use(async (req, res, next) => {
   try {
-    req.resolved = await resolveCompanyAndFy(basePrisma, req.query);
-  } catch  {
+    req.resolved = await resolveCompanyAndFy(basePrisma, req.query, req);
+  } catch {
     req.resolved = { companyId: null, financialYearId: null, companyFyIds: [], accountWhere: {}, itemWhere: {}, batchWhere: {}, voucherWhere: {} };
   }
   next();
 });
 
-
+// Fast TTL response cache for read-only analytics endpoints (auto-invalidated on sync)
+router.use(dashboardCacheMiddleware());
 
 const sanitizeId = (id) => String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
 
 function getRawFyWhere(req) {
   const resolved = req.resolved || {};
   const fyId = (req.query && (req.query.financialYearId || req.query.fyId)) || resolved.financialYearId;
-  
-  if (fyId && fyId !== 'all' && fyId !== 'ALL') {
+
+  if (fyId && fyId !== 'all' && fyId !== 'ALL' && (!resolved.companyFyIds || resolved.companyFyIds.length === 0 || resolved.companyFyIds.includes(fyId))) {
     const cleanFyId = sanitizeId(fyId);
-    return cleanFyId ? `v.financialYearId = '${cleanFyId}'` : '1=1';
-  }
-  
-  if (resolved.companyFyIds && resolved.companyFyIds.length > 0) {
-    const listStr = resolved.companyFyIds.map(id => `'${sanitizeId(id)}'`).filter(Boolean).join(',');
-    return listStr ? `v.financialYearId IN (${listStr})` : '1=1';
-  }
-  
-  if (resolved.companyId) {
-    const cleanCompanyId = sanitizeId(resolved.companyId);
-    return cleanCompanyId ? `v.financialYearId IN (SELECT id FROM FinancialYear WHERE companyId = '${cleanCompanyId}')` : '1=1';
+    return cleanFyId ? `v.financialYearId = '${cleanFyId}'` : '1=0';
   }
 
-  return '1=1';
+  if (resolved.companyFyIds && resolved.companyFyIds.length > 0) {
+    const listStr = resolved.companyFyIds.map(id => `'${sanitizeId(id)}'`).filter(Boolean).join(',');
+    return listStr ? `v.financialYearId IN (${listStr})` : '1=0';
+  }
+
+  if (resolved.companyId) {
+    const cleanCompanyId = sanitizeId(resolved.companyId);
+    return cleanCompanyId ? `v.financialYearId IN (SELECT id FROM FinancialYear WHERE companyId = '${cleanCompanyId}')` : '1=0';
+  }
+
+  return '1=0';
 }
 
 function parseDateRangeFilter(reqQuery, resolved = null) {
   const { duration, startDate, endDate } = reqQuery || {};
   const filter = {};
   const now = new Date();
-  
-  if (duration === 'TODAY') {
+  const dUpper = String(duration || '').toUpperCase();
+
+  if (dUpper === 'TODAY') {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'YESTERDAY') {
+  } else if (dUpper === 'YESTERDAY') {
     const yest = new Date(now);
     yest.setDate(now.getDate() - 1);
     const start = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 0, 0, 0, 0);
     const end = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'LAST_7_DAYS') {
+  } else if (dUpper === 'LAST_7_DAYS' || dUpper === 'LAST_7') {
     const start = new Date(now);
     start.setDate(now.getDate() - 6);
     start.setHours(0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'LAST_30_DAYS') {
+  } else if (dUpper === 'LAST_30_DAYS' || dUpper === 'LAST_30') {
     const start = new Date(now);
     start.setDate(now.getDate() - 29);
     start.setHours(0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'CUSTOM' && (startDate || endDate)) {
+  } else if (dUpper === 'THIS_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_3M' || dUpper === 'LAST_3_MONTHS') {
+    const start = new Date(now);
+    start.setMonth(now.getMonth() - 3);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_6M' || dUpper === 'LAST_6_MONTHS') {
+    const start = new Date(now);
+    start.setMonth(now.getMonth() - 6);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'THIS_YEAR' || dUpper === 'THIS_FY') {
+    const curYr = now.getFullYear();
+    const startYr = now.getMonth() >= 3 ? curYr : curYr - 1;
+    const start = new Date(startYr, 3, 1, 0, 0, 0, 0);
+    const end = new Date(startYr + 1, 2, 31, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if ((dUpper === 'CUSTOM' || !duration || dUpper === '') && (startDate || endDate)) {
     const dateRange = {};
     if (startDate && typeof startDate === 'string' && startDate.trim()) {
-      const sDate = new Date(`${startDate.trim()}T00:00:00.000Z`);
+      const cleanStart = startDate.trim();
+      let sDate;
+      if (cleanStart.length === 10 && cleanStart.includes('-')) {
+        const [y, m, d] = cleanStart.split('-').map(Number);
+        sDate = new Date(y, m - 1, d, 0, 0, 0, 0);
+      } else {
+        sDate = new Date(cleanStart);
+      }
       if (!isNaN(sDate.getTime())) {
         dateRange.gte = sDate;
       }
     }
     if (endDate && typeof endDate === 'string' && endDate.trim()) {
-      const eDate = new Date(`${endDate.trim()}T23:59:59.999Z`);
+      const cleanEnd = endDate.trim();
+      let eDate;
+      if (cleanEnd.length === 10 && cleanEnd.includes('-')) {
+        const [y, m, d] = cleanEnd.split('-').map(Number);
+        eDate = new Date(y, m - 1, d, 23, 59, 59, 999);
+      } else {
+        eDate = new Date(cleanEnd);
+      }
       if (!isNaN(eDate.getTime())) {
         dateRange.lte = eDate;
       }
@@ -163,9 +228,14 @@ function parseDateRangeFilter(reqQuery, resolved = null) {
     }
   }
 
-  const fyId = (reqQuery && (reqQuery.financialYearId || reqQuery.fyId)) || (resolved && resolved.financialYearId);
   const compId = (resolved && resolved.companyId) || (reqQuery && (reqQuery.companyId || reqQuery.companyCode));
   const compFyIds = (resolved && resolved.companyFyIds) || [];
+  let fyId = (reqQuery && (reqQuery.financialYearId || reqQuery.fyId)) || (resolved && resolved.financialYearId);
+
+  // Validate that requested fyId actually belongs to this company
+  if (fyId && compFyIds.length > 0 && !compFyIds.includes(fyId)) {
+    fyId = null;
+  }
 
   if (fyId && fyId !== 'all' && fyId !== 'ALL') {
     filter.financialYearId = fyId;
@@ -173,30 +243,12 @@ function parseDateRangeFilter(reqQuery, resolved = null) {
     filter.financialYearId = { in: compFyIds };
   } else if (compId) {
     filter.financialYear = { companyId: compId };
+  } else {
+    filter.financialYearId = 'NO_COMPANY_MATCH';
   }
 
   return filter;
 }
-
-const basePrisma = new PrismaClient();
-const prisma = basePrisma.$extends({
-  query: {
-    $allModels: {
-      async $allOperations({ model, operation, args, query }) {
-        const fyId = asyncLocalStorage.getStore();
-        if (fyId && ['Voucher', 'VoucherItem', 'Batch'].includes(model)) {
-          if (operation === 'findUnique' || operation === 'findUniqueOrThrow') {
-            // Cannot easily modify unique queries with non-unique where clauses in Prisma, 
-            // but dashboards don't typically findUnique on these models.
-          } else {
-            args.where = { ...args.where, financialYearId: fyId };
-          }
-        }
-        return query(args);
-      }
-    }
-  }
-});
 
 // Middleware to sanitize arrays in query parameters
 router.use((req, res, next) => {
@@ -271,12 +323,12 @@ function resolveParty(vch, accountMap) {
   if (rawName) {
     const rLower = rawName.toLowerCase();
     if (
-      rLower.includes('sgst') || 
-      rLower.includes('cgst') || 
-      rLower.includes('igst') || 
-      rLower.includes('gst output') || 
-      rLower.includes('sales tax') || 
-      rLower.includes('sales account') || 
+      rLower.includes('sgst') ||
+      rLower.includes('cgst') ||
+      rLower.includes('igst') ||
+      rLower.includes('gst output') ||
+      rLower.includes('sales tax') ||
+      rLower.includes('sales account') ||
       rLower.includes('purchase account') ||
       rLower.includes('freight') ||
       rLower.includes('frieght') ||
@@ -298,8 +350,13 @@ function resolveParty(vch, accountMap) {
     name = rawName || (partyAcc && !isInvalidParty(partyAcc) ? partyAcc.name : '') || defaultFallback;
   }
 
-  const mobile  = (vch.mobileNo && vch.mobileNo.trim()) || (partyAcc?.mobileNo && partyAcc.mobileNo.trim()) || '';
-  const address = (vch.address  && vch.address.trim())  || (partyAcc?.address  && partyAcc.address.trim())  || '';
+  const mobile = (vch.mobileNo && vch.mobileNo.trim()) || (partyAcc?.mobileNo && partyAcc.mobileNo.trim()) || '';
+  const isCashPartyAcc = partyAcc?.masterCode === '1' || (partyAcc?.parentGrp || '').toLowerCase().includes('cash');
+  const address = resolveCleanAddress({
+    accountAddress: !isCashPartyAcc ? partyAcc?.address : null,
+    voucherAddress: vch.address,
+    partyName: name
+  });
   const parentGrp = partyAcc?.parentGrp || partyAcc?.group || (name.toLowerCase().includes('cash') ? 'Cash-in-hand' : 'General Account');
   return { name, mobileNo: mobile, address, accountCode: partyAcc?.masterCode || vch.accountCode || vch.accountCode2 || null, parentGrp };
 }
@@ -313,14 +370,14 @@ router.get('/financial-years', async (req, res) => {
   try {
     const targetCompanyId = req.resolved ? req.resolved.companyId : (req.query.companyId || null);
     const where = targetCompanyId ? { companyId: targetCompanyId } : {};
-    const fys = await prisma.financialYear.findMany({ 
+    const fys = await prisma.financialYear.findMany({
       where,
       include: {
         _count: {
           select: { vouchers: true }
         }
       },
-      orderBy: { folderName: 'desc' } 
+      orderBy: { folderName: 'desc' }
     });
     const formatted = fys.map(fy => ({
       id: fy.id,
@@ -359,7 +416,7 @@ router.get('/search', async (req, res) => {
     }
 
     const accountFilter = companyId ? { companyId } : {};
-    const itemFilter    = companyId ? { companyId } : {};
+    const itemFilter = companyId ? { companyId } : {};
     const voucherFilter = companyId ? { financialYear: { companyId } } : {};
 
     const mobileOrConditions = [{ mobileNo: { contains: query } }];
@@ -371,11 +428,31 @@ router.get('/search', async (req, res) => {
     const [nameMatches, mobileMatches, voucherPartyMatches, voucherMobileMatches] = await Promise.all([
       prisma.account.findMany({
         where: { ...accountFilter, name: { contains: query } },
-        take: 15
+        take: 15,
+        select: {
+          id: true,
+          masterCode: true,
+          name: true,
+          mobileNo: true,
+          address: true,
+          parentGrp: true,
+          openingBal: true,
+          gstNo: true
+        }
       }),
       prisma.account.findMany({
         where: { ...accountFilter, OR: mobileOrConditions },
-        take: 10
+        take: 10,
+        select: {
+          id: true,
+          masterCode: true,
+          name: true,
+          mobileNo: true,
+          address: true,
+          parentGrp: true,
+          openingBal: true,
+          gstNo: true
+        }
       }),
       prisma.voucher.findMany({
         where: {
@@ -438,7 +515,10 @@ router.get('/search', async (req, res) => {
     if (rawFy && rawFy !== 'all' && rawFy !== 'ALL') {
       fyFilter = { financialYearId: rawFy };
     } else {
-      const activeFy = await prisma.financialYear.findFirst({ orderBy: { folderName: 'desc' } });
+      const activeFy = await prisma.financialYear.findFirst({
+        where: companyId ? { companyId } : {},
+        orderBy: { folderName: 'desc' }
+      });
       fyFilter = activeFy?.id ? { financialYearId: activeFy.id } : {};
     }
 
@@ -561,11 +641,15 @@ router.get('/search', async (req, res) => {
     }
 
     for (const a of uniqueAccounts) {
+      const cleanAccAddr = resolveCleanAddress({
+        accountAddress: a.address,
+        partyName: a.name
+      });
       customers.push({
         accountCode: a.masterCode,
         name: a.name,
         mobileNo: a.mobileNo || '',
-        address: a.address || '',
+        address: cleanAccAddr,
         lastTransaction: lastTxnMap.get(a.masterCode) || null,
         lastVchNo: lastVchMap.get(a.masterCode) || null,
         lastType: lastTypeMap.get(a.masterCode) || null,
@@ -585,8 +669,8 @@ router.get('/search', async (req, res) => {
       if (!pName && !pMob) continue;
 
       // Check if already covered by an Account Master entry
-      const isAlreadyInAccounts = uniqueAccounts.some(a => 
-        (pName && a.name.toLowerCase() === pName.toLowerCase()) || 
+      const isAlreadyInAccounts = uniqueAccounts.some(a =>
+        (pName && a.name.toLowerCase() === pName.toLowerCase()) ||
         (pMob && a.mobileNo && a.mobileNo.replace(/[^0-9]/g, '') === pMob.replace(/[^0-9]/g, ''))
       );
 
@@ -596,13 +680,17 @@ router.get('/search', async (req, res) => {
       const rawCode = v.accountCode || v.accountCode2;
       const isCashCode = !rawCode || String(rawCode) === '1' || String(rawCode).toLowerCase().includes('cash');
       const effectiveCode = isCashCode ? `BILL_${v.id}` : String(rawCode);
+      const cleanVchAddr = resolveCleanAddress({
+        voucherAddress: v.address,
+        partyName: pName
+      });
 
       if (!billingCustomerMap.has(groupKey)) {
         billingCustomerMap.set(groupKey, {
           accountCode: effectiveCode,
           name: pName || `Customer (${pMob})`,
           mobileNo: pMob,
-          address: v.address || '',
+          address: cleanVchAddr,
           lastTransaction: v.date,
           lastVchNo: v.vchNo,
           lastType: v.type,
@@ -616,7 +704,7 @@ router.get('/search', async (req, res) => {
         const item = billingCustomerMap.get(groupKey);
         item.totalSales += (v.totalAmt || 0);
         item.billCount += 1;
-        if (!item.address && v.address) item.address = v.address;
+        if (!item.address && cleanVchAddr) item.address = cleanVchAddr;
         if (new Date(v.date) > new Date(item.lastTransaction)) {
           item.lastTransaction = v.date;
           item.lastVchNo = v.vchNo;
@@ -637,19 +725,19 @@ router.get('/search', async (req, res) => {
     });
 
     const itemCodes = rawItems.map(i => i.itemCode);
-    
+
     const vchItems = await prisma.voucherItem.findMany({
       where: { itemCode: { in: itemCodes } },
       select: { itemCode: true, qty: true, voucher: { select: { type: true } } }
     });
-    
+
     const stockMap = new Map(rawItems.map(i => [i.itemCode, i.openingStock || 0]));
-    
+
     for (const vi of vchItems) {
       if (!vi.itemCode) continue;
       let stock = stockMap.get(vi.itemCode) || 0;
       const type = vi.voucher.type.toUpperCase();
-      
+
       if (['SALES', 'PURCHASE_RETURN', 'DEBIT_NOTE', 'STOCK_JOURNAL_OUT', 'MATERIAL_ISSUE'].includes(type)) {
         stock -= vi.qty;
       } else if (['PURCHASE', 'SALES_RETURN', 'CREDIT_NOTE', 'MATERIAL_RECEIPT', 'STOCK_JOURNAL_IN'].includes(type)) {
@@ -657,7 +745,7 @@ router.get('/search', async (req, res) => {
       }
       stockMap.set(vi.itemCode, stock);
     }
-    
+
     const items = rawItems.map(i => ({
       ...i,
       currentStock: stockMap.get(i.itemCode) || 0
@@ -697,7 +785,7 @@ router.get('/search', async (req, res) => {
         totalAmt: v.totalAmt,
         partyName: party.name || v.partyName,
         mobileNo: party.mobileNo || v.mobileNo,
-        address: party.address || v.address
+        address: party.address || resolveCleanAddress({ voucherAddress: v.address, partyName: party.name || v.partyName })
       };
     });
 
@@ -823,8 +911,31 @@ router.delete('/all-scheduled-messages', schedulesDashboardController.deleteAllS
 router.delete('/all-scheduled-messages/:id', schedulesDashboardController.deleteScheduledMessage);
 
 const accountingDashboardController = require('../controllers/accountingDashboardController');
+const profitabilityController = require('../controllers/profitabilityController');
+
 // 8. Profit & Loss
 router.get('/pnl', accountingDashboardController.getPnl);
+
+// 8.1 Business Intelligence & Profitability Suite (Product, Category, Customer LTV, Dead Stock)
+router.get('/profitability/summary', profitabilityController.getSummary);
+router.get('/profitability/products', profitabilityController.getProducts);
+router.get('/profitability/categories', profitabilityController.getCategories);
+router.get('/profitability/customers', profitabilityController.getCustomers);
+router.get('/profitability/dead-stock', profitabilityController.getDeadStock);
+router.get('/profitability/export-excel', profitabilityController.exportExcel);
+router.post('/profitability/export-excel', profitabilityController.exportExcel);
+router.post('/profitability/whatsapp-digest', profitabilityController.shareWhatsAppDigest);
+
+// 8.2 Vyapaar Credit Score & Bad Debt Shield Engine (0-900 Credit Rating & Risk Control)
+const vyapaarCreditController = require('../controllers/vyapaarCreditController');
+router.get('/credit-score/summary', vyapaarCreditController.getSummary);
+router.get('/credit-score/customers', vyapaarCreditController.getCustomers);
+router.get('/credit-score/customer/:accountCode', vyapaarCreditController.getCustomerProfile);
+router.get('/credit-score/check/:accountCode', vyapaarCreditController.checkPartyStatus);
+router.post('/credit-score/override', vyapaarCreditController.updateOverride);
+router.post('/credit-score/whatsapp-advisory', vyapaarCreditController.sendWhatsAppAdvisory);
+router.get('/credit-score/export-excel', vyapaarCreditController.exportExcel);
+router.post('/credit-score/export-excel', vyapaarCreditController.exportExcel);
 
 // 10. Cash Flow Dashboard & Statement Analytics
 router.get('/cash-flow', accountingDashboardController.getCashFlow);
@@ -835,8 +946,14 @@ router.get('/day-book', async (req, res) => {
     const { date, startDate, endDate, type, financialYearId } = req.query;
 
     let where = {};
-    if (financialYearId && financialYearId.toUpperCase() !== 'ALL') {
+    if (financialYearId && financialYearId.toUpperCase() !== 'ALL' && (!req.resolved?.companyFyIds || req.resolved.companyFyIds.length === 0 || req.resolved.companyFyIds.includes(financialYearId))) {
       where.financialYearId = financialYearId;
+    } else if (req.resolved?.companyFyIds?.length > 0) {
+      where.financialYearId = { in: req.resolved.companyFyIds };
+    } else if (req.resolved?.companyId) {
+      where.financialYear = { companyId: req.resolved.companyId };
+    } else {
+      where.financialYearId = 'NO_COMPANY_MATCH';
     }
 
     // Date filtering — vouchers are stored in UTC but business dates are IST (+05:30).
@@ -854,7 +971,7 @@ router.get('/day-book', async (req, res) => {
     } else {
       where.date = {};
       if (startDate) where.date.gte = toUtcDayStart(startDate);
-      if (endDate)   where.date.lte = toUtcDayEnd(endDate);
+      if (endDate) where.date.lte = toUtcDayEnd(endDate);
     }
 
     // Type filtering
@@ -877,10 +994,9 @@ router.get('/day-book', async (req, res) => {
       }
     });
 
-    // Fallback: If 0 vouchers found with a specific FY constraint, but date was provided, try without FY constraint
-    if (vouchers.length === 0 && where.financialYearId) {
-      const fallbackWhere = { ...where };
-      delete fallbackWhere.financialYearId;
+    // Fallback: If 0 vouchers found with a specific FY constraint, but date was provided, try across all FYs of this company
+    if (vouchers.length === 0 && where.financialYearId && typeof where.financialYearId === 'string' && req.resolved?.companyFyIds?.length > 0) {
+      const fallbackWhere = { ...where, financialYearId: { in: req.resolved.companyFyIds } };
       vouchers = await prisma.voucher.findMany({
         where: fallbackWhere,
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
@@ -933,7 +1049,7 @@ router.get('/day-book', async (req, res) => {
     rows.forEach(r => {
       if (!summary[r.type]) summary[r.type] = { type: r.type, typeLabel: r.typeLabel, typeColor: r.typeColor, count: 0, total: 0 };
       summary[r.type].count++;
-      summary[r.type].total += r.amount;
+      summary[r.type].total = roundCurrency(summary[r.type].total + r.amount);
     });
 
     return res.json({ rows, summary: Object.values(summary), total: rows.length });
@@ -943,9 +1059,320 @@ router.get('/day-book', async (req, res) => {
   }
 });
 
+// Day-Wise Full Day Sales - Periodical sales summary aggregated by date
+router.get('/daywise-sales', async (req, res) => {
+  try {
+    const { startDate, endDate, financialYearId } = req.query;
+
+    const toUtcDayStart = (dateStr) => new Date(dateStr + 'T00:00:00+05:30');
+    const toUtcDayEnd = (dateStr) => new Date(dateStr + 'T23:59:59.999+05:30');
+
+    // Default period: Last 30 days if not provided
+    const now = new Date();
+    const defaultEndStr = new Date(now.getTime() + (5.5 * 3600 * 1000)).toISOString().slice(0, 10);
+    const thirtyDaysAgo = new Date(now.getTime() - (29 * 24 * 3600 * 1000) + (5.5 * 3600 * 1000));
+    const defaultStartStr = thirtyDaysAgo.toISOString().slice(0, 10);
+
+    const effectiveStartDate = startDate || defaultStartStr;
+    const effectiveEndDate = endDate || defaultEndStr;
+
+    let where = {
+      type: 'SALES',
+      date: {
+        gte: toUtcDayStart(effectiveStartDate),
+        lte: toUtcDayEnd(effectiveEndDate)
+      }
+    };
+
+    if (financialYearId && financialYearId.toUpperCase() !== 'ALL' && (!req.resolved?.companyFyIds || req.resolved.companyFyIds.length === 0 || req.resolved.companyFyIds.includes(financialYearId))) {
+      where.financialYearId = financialYearId;
+    } else if (req.resolved?.companyFyIds?.length > 0) {
+      where.financialYearId = { in: req.resolved.companyFyIds };
+    } else if (req.resolved?.companyId) {
+      where.financialYear = { companyId: req.resolved.companyId };
+    } else {
+      where.financialYearId = 'NO_COMPANY_MATCH';
+    }
+
+    let vouchers = await prisma.voucher.findMany({
+      where,
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        vchNo: true,
+        date: true,
+        totalAmt: true,
+        accountCode: true,
+        accountCode2: true,
+        partyName: true,
+        posSettlement: {
+          select: {
+            cashAmt: true
+          }
+        }
+      }
+    });
+
+    // Fallback: If 0 vouchers found with a specific FY constraint, try across company FYs
+    if (vouchers.length === 0 && where.financialYearId && typeof where.financialYearId === 'string' && req.resolved?.companyFyIds?.length > 0) {
+      const fallbackWhere = { ...where, financialYearId: { in: req.resolved.companyFyIds } };
+      vouchers = await prisma.voucher.findMany({
+        where: fallbackWhere,
+        orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          vchNo: true,
+          date: true,
+          totalAmt: true,
+          accountCode: true,
+          accountCode2: true,
+          partyName: true,
+          posSettlement: {
+            select: {
+              cashAmt: true
+            }
+          }
+        }
+      });
+    }
+
+    const dayMap = new Map();
+    vouchers.forEach(v => {
+      const istDate = new Date(v.date.getTime() + (5.5 * 3600 * 1000)).toISOString().slice(0, 10);
+      if (!dayMap.has(istDate)) {
+        dayMap.set(istDate, {
+          date: istDate,
+          saleAmount: 0,
+          billCount: 0,
+          cashSaleAmount: 0,
+          creditSaleAmount: 0,
+          vouchers: []
+        });
+      }
+      const dayData = dayMap.get(istDate);
+      const amt = Math.abs(Number(v.totalAmt) || 0);
+      dayData.saleAmount = roundCurrency(dayData.saleAmount + amt);
+      dayData.billCount += 1;
+
+      const partyNameLower = (v.partyName || '').toLowerCase();
+      const isCashParty = partyNameLower.includes('cash') || partyNameLower.includes('counter');
+      const isCash = v.accountCode === '1' || isCashParty || (v.posSettlement && Number(v.posSettlement.cashAmt) > 0);
+      const cashAmt = v.posSettlement && Number(v.posSettlement.cashAmt) > 0
+        ? Math.min(amt, Number(v.posSettlement.cashAmt))
+        : (isCash ? amt : 0);
+      const creditAmt = Math.max(0, amt - cashAmt);
+
+      dayData.cashSaleAmount = roundCurrency(dayData.cashSaleAmount + cashAmt);
+      dayData.creditSaleAmount = roundCurrency(dayData.creditSaleAmount + creditAmt);
+
+      if (dayData.vouchers.length < 5) {
+        dayData.vouchers.push({
+          id: v.id,
+          vchNo: v.vchNo,
+          partyName: v.partyName,
+          amount: amt
+        });
+      }
+    });
+
+    const daywiseSales = Array.from(dayMap.values()).map(d => {
+      const dt = new Date(d.date + 'T00:00:00');
+      const dayOfWeek = dt.toLocaleDateString('en-IN', { weekday: 'short' });
+      const formattedDate = dt.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+      return {
+        ...d,
+        dayOfWeek,
+        formattedDate,
+        avgBillAmount: d.billCount > 0 ? roundCurrency(d.saleAmount / d.billCount) : 0
+      };
+    }).sort((a, b) => b.date.localeCompare(a.date)); // Newest date first
+
+    let totalPeriodSales = 0;
+    let totalInvoices = 0;
+    let totalCashSales = 0;
+    let totalCreditSales = 0;
+    let peakDay = null;
+
+    daywiseSales.forEach(d => {
+      totalPeriodSales = roundCurrency(totalPeriodSales + d.saleAmount);
+      totalInvoices += d.billCount;
+      totalCashSales = roundCurrency(totalCashSales + d.cashSaleAmount);
+      totalCreditSales = roundCurrency(totalCreditSales + d.creditSaleAmount);
+
+      if (!peakDay || d.saleAmount > peakDay.saleAmount) {
+        peakDay = { date: d.date, formattedDate: d.formattedDate, saleAmount: d.saleAmount, billCount: d.billCount };
+      }
+    });
+
+    const activeDaysCount = daywiseSales.length;
+    const avgDailySale = activeDaysCount > 0 ? roundCurrency(totalPeriodSales / activeDaysCount) : 0;
+    const avgBillValue = totalInvoices > 0 ? roundCurrency(totalPeriodSales / totalInvoices) : 0;
+
+    return res.json({
+      success: true,
+      period: {
+        startDate: effectiveStartDate,
+        endDate: effectiveEndDate
+      },
+      summary: {
+        totalPeriodSales,
+        totalInvoices,
+        activeDaysCount,
+        avgDailySale,
+        avgBillValue,
+        totalCashSales,
+        totalCreditSales,
+        peakDay
+      },
+      daywiseSales
+    });
+  } catch (err) {
+    console.error('[DayWiseSales]', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/dashboards/daywise-sales/pdf - Generate executive PDF statement of Day-Wise Sales
+router.get('/daywise-sales/pdf', async (req, res) => {
+  try {
+    const { startDate, endDate, financialYearId } = req.query;
+
+    const toUtcDayStart = (dateStr) => new Date(dateStr + 'T00:00:00+05:30');
+    const toUtcDayEnd = (dateStr) => new Date(dateStr + 'T23:59:59.999+05:30');
+
+    const now = new Date();
+    const defaultEndStr = new Date(now.getTime() + (5.5 * 3600 * 1000)).toISOString().slice(0, 10);
+    const thirtyDaysAgo = new Date(now.getTime() - (29 * 24 * 3600 * 1000) + (5.5 * 3600 * 1000));
+    const defaultStartStr = thirtyDaysAgo.toISOString().slice(0, 10);
+
+    const effectiveStartDate = startDate || defaultStartStr;
+    const effectiveEndDate = endDate || defaultEndStr;
+
+    let where = {
+      type: 'SALES',
+      date: {
+        gte: toUtcDayStart(effectiveStartDate),
+        lte: toUtcDayEnd(effectiveEndDate)
+      }
+    };
+
+    if (financialYearId && financialYearId.toUpperCase() !== 'ALL' && (!req.resolved?.companyFyIds || req.resolved.companyFyIds.length === 0 || req.resolved.companyFyIds.includes(financialYearId))) {
+      where.financialYearId = financialYearId;
+    } else if (req.resolved?.companyFyIds?.length > 0) {
+      where.financialYearId = { in: req.resolved.companyFyIds };
+    } else if (req.resolved?.companyId) {
+      where.financialYear = { companyId: req.resolved.companyId };
+    } else {
+      where.financialYearId = 'NO_COMPANY_MATCH';
+    }
+
+    let vouchers = await prisma.voucher.findMany({
+      where,
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        vchNo: true,
+        date: true,
+        totalAmt: true
+      }
+    });
+
+    if (vouchers.length === 0 && where.financialYearId && typeof where.financialYearId === 'string' && req.resolved?.companyFyIds?.length > 0) {
+      const fallbackWhere = { ...where, financialYearId: { in: req.resolved.companyFyIds } };
+      vouchers = await prisma.voucher.findMany({
+        where: fallbackWhere,
+        orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          vchNo: true,
+          date: true,
+          totalAmt: true
+        }
+      });
+    }
+
+    const dayMap = new Map();
+    vouchers.forEach(v => {
+      const istDate = new Date(v.date.getTime() + (5.5 * 3600 * 1000)).toISOString().slice(0, 10);
+      if (!dayMap.has(istDate)) {
+        dayMap.set(istDate, {
+          date: istDate,
+          saleAmount: 0,
+          billCount: 0
+        });
+      }
+      const dayData = dayMap.get(istDate);
+      const amt = Math.abs(Number(v.totalAmt) || 0);
+      dayData.saleAmount = roundCurrency(dayData.saleAmount + amt);
+      dayData.billCount += 1;
+    });
+
+    const daywiseSales = Array.from(dayMap.values()).map(d => {
+      const dt = new Date(d.date + 'T00:00:00');
+      const dayOfWeek = dt.toLocaleDateString('en-IN', { weekday: 'short' });
+      const formattedDate = dt.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+      return {
+        ...d,
+        dayOfWeek,
+        formattedDate,
+        avgBillAmount: d.billCount > 0 ? roundCurrency(d.saleAmount / d.billCount) : 0
+      };
+    }).sort((a, b) => b.date.localeCompare(a.date));
+
+    let totalPeriodSales = 0;
+    let totalInvoices = 0;
+    let peakDay = null;
+
+    daywiseSales.forEach(d => {
+      totalPeriodSales = roundCurrency(totalPeriodSales + d.saleAmount);
+      totalInvoices += d.billCount;
+      if (!peakDay || d.saleAmount > peakDay.saleAmount) {
+        peakDay = { date: d.date, formattedDate: d.formattedDate, saleAmount: d.saleAmount, billCount: d.billCount };
+      }
+    });
+
+    const activeDaysCount = daywiseSales.length;
+    const avgDailySale = activeDaysCount > 0 ? roundCurrency(totalPeriodSales / activeDaysCount) : 0;
+    const avgBillValue = totalInvoices > 0 ? roundCurrency(totalPeriodSales / totalInvoices) : 0;
+
+    const { pdfBuffer } = await pdfService.generateDaywiseSalesPdf({
+      daywiseSales,
+      effectiveStartDate,
+      effectiveEndDate,
+      totalPeriodSales,
+      activeDaysCount,
+      avgDailySale,
+      totalInvoices,
+      avgBillValue,
+      peakDay,
+      companyId: req.resolved?.companyId
+    });
+
+    const fileName = `DayWise_Sales_${effectiveStartDate}_to_${effectiveEndDate}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('[DayWiseSalesPdf]', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 
 // Settings - Get Synced Companies (Enriched with Software Source: BUSY, TALLY, ADV)
+const companyMetaCache = new Map();
+const COMPANY_META_CACHE_TTL = 60000; // 60s in-memory cache to avoid disk reads
+
 router.get('/settings/companies', async (req, res) => {
   try {
     const companies = await prisma.company.findMany({
@@ -955,7 +1382,8 @@ router.get('/settings/companies', async (req, res) => {
       orderBy: { name: 'asc' }
     });
 
-    const rootDataDir = path.join(process.cwd(), 'Data');
+    const rootDataDir = path.resolve(__dirname, '../../data');
+    const now = Date.now();
     const enriched = companies.map(c => {
       const rawSoftware = String(c.software || '').toUpperCase().trim();
       const code = String(c.companyCode || '').toUpperCase().trim();
@@ -971,15 +1399,23 @@ router.get('/settings/companies', async (req, res) => {
         softwareLabel = 'ADV / PFA 9.1';
       }
 
-      try {
-        const metaPath = path.join(rootDataDir, c.companyCode, 'company.json');
-        if (fs.existsSync(metaPath)) {
-          const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-          if (meta.ProductName) softwareLabel = meta.ProductName;
-          if (meta.Source === 'TALLY_PRIME') software = 'TALLY';
-          if (meta.Source === 'PFA_91') software = 'ADV';
-        }
-      } catch (_) {}
+      const cachedMeta = companyMetaCache.get(c.companyCode);
+      if (cachedMeta && (now - cachedMeta.time < COMPANY_META_CACHE_TTL)) {
+        if (cachedMeta.meta.ProductName) softwareLabel = cachedMeta.meta.ProductName;
+        if (cachedMeta.meta.Source === 'TALLY_PRIME') software = 'TALLY';
+        if (cachedMeta.meta.Source === 'PFA_91') software = 'ADV';
+      } else {
+        try {
+          const metaPath = path.join(rootDataDir, c.companyCode, 'company.json');
+          if (fs.existsSync(metaPath)) {
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+            companyMetaCache.set(c.companyCode, { time: now, meta });
+            if (meta.ProductName) softwareLabel = meta.ProductName;
+            if (meta.Source === 'TALLY_PRIME') software = 'TALLY';
+            if (meta.Source === 'PFA_91') software = 'ADV';
+          }
+        } catch (_) { }
+      }
 
       const softwareLetter = software === 'TALLY' ? 'T' : (software === 'ADV' ? 'A' : 'B');
 
@@ -1019,6 +1455,43 @@ router.post('/settings/software-directories', (req, res) => {
   }
 });
 
+// Open local folder in Windows Explorer
+router.post('/settings/open-explorer', (req, res) => {
+  try {
+    const fsLocal = require('fs');
+    const rawPath = String(req.body?.targetPath || '').trim();
+    if (!rawPath) {
+      return res.status(400).json({ success: false, error: 'Target folder path is required' });
+    }
+    let resolvedPath = path.resolve(rawPath);
+    if (!fsLocal.existsSync(resolvedPath)) {
+      const parentDir = path.dirname(resolvedPath);
+      if (parentDir && fsLocal.existsSync(parentDir)) {
+        resolvedPath = parentDir;
+      } else {
+        return res.status(404).json({ success: false, error: `Folder not found: ${resolvedPath}` });
+      }
+    } else if (fsLocal.statSync(resolvedPath).isFile()) {
+      resolvedPath = path.dirname(resolvedPath);
+    }
+
+    if (process.platform === 'win32') {
+      child_process.execFile('explorer.exe', [resolvedPath], { windowsHide: false }, () => {});
+    } else {
+      const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+      child_process.execFile(opener, [resolvedPath], () => {});
+    }
+
+    return res.json({
+      success: true,
+      message: `Opened ${resolvedPath} in Explorer`,
+      path: resolvedPath
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Multi-Software Directories: Scan Specific Software Directory or All Softwares
 router.post('/settings/scan-software-directory', async (req, res) => {
   try {
@@ -1033,6 +1506,12 @@ router.post('/settings/scan-software-directory', async (req, res) => {
       result = await MultiSoftwareDirectoryService.scanTally({ path: targetPath, host, port });
     } else if (sType === 'ADV') {
       result = await MultiSoftwareDirectoryService.scanAdvDirectory(targetPath);
+    } else if (sType === 'VYAPAR') {
+      result = await MultiSoftwareDirectoryService.scanVyaparDirectory(targetPath);
+    } else if (sType === 'MARG') {
+      result = await MultiSoftwareDirectoryService.scanMargDirectory(targetPath);
+    } else if (sType === 'MYBILLBOOK') {
+      result = await MultiSoftwareDirectoryService.scanMyBillBookDirectory(targetPath);
     } else {
       result = await MultiSoftwareDirectoryService.scanAllSoftwares(config);
     }
@@ -1059,6 +1538,15 @@ router.post('/settings/auto-register-companies', async (req, res) => {
       } else if (software === 'ADV') {
         const advScan = await MultiSoftwareDirectoryService.scanAdvDirectory(folderPath);
         candidateCompanies = advScan.companies || [];
+      } else if (software === 'VYAPAR') {
+        const vyaparScan = await MultiSoftwareDirectoryService.scanVyaparDirectory(folderPath);
+        candidateCompanies = vyaparScan.companies || [];
+      } else if (software === 'MARG') {
+        const margScan = await MultiSoftwareDirectoryService.scanMargDirectory(folderPath);
+        candidateCompanies = margScan.companies || [];
+      } else if (software === 'MYBILLBOOK') {
+        const mbbScan = await MultiSoftwareDirectoryService.scanMyBillBookDirectory(folderPath);
+        candidateCompanies = mbbScan.companies || [];
       } else if (software === 'BUSY') {
         const busyScan = await MultiSoftwareDirectoryService.scanBusyDirectory(folderPath);
         candidateCompanies = busyScan.companies || [];
@@ -1097,15 +1585,28 @@ router.post('/settings/company/update', async (req, res) => {
     if (!companyCode) {
       return res.status(400).json({ success: false, error: 'companyCode is required' });
     }
+    const cleanCode = String(companyCode).trim().toUpperCase();
     const updateData = {};
     if (name && name.trim()) updateData.name = name.trim();
     if (gstin !== undefined) updateData.gstin = gstin ? gstin.trim() : null;
     if (address !== undefined) updateData.address = address ? address.trim() : null;
 
     const updated = await prisma.company.update({
-      where: { companyCode: String(companyCode).trim().toUpperCase() },
+      where: { companyCode: cleanCode },
       data: updateData
     });
+
+    if (updateData.name) {
+      setCustomCompanyName(cleanCode, updateData.name);
+      syncCompanyJsonName(cleanCode, updateData.name);
+      await prisma.syncSettings.updateMany({
+        where: { id: 'default', targetCompanyCode: cleanCode },
+        data: { companyName: updateData.name }
+      }).catch(() => {});
+    }
+    companyMetaCache.delete(cleanCode);
+    try { require('./authRoutes').invalidateCompaniesCache?.(); } catch (_) {}
+
     return res.json({ success: true, company: updated });
   } catch (error) {
     console.error('Update company error:', error);
@@ -1146,40 +1647,40 @@ router.delete('/settings/company/:companyCode', async (req, res) => {
     const fyIds = company.financialYears.map(f => f.id);
 
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => {});
+      await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => { });
 
       if (fyIds.length > 0) {
-        if (tx.voucherBillSundry) await tx.voucherBillSundry.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
-        if (tx.posSettlement) await tx.posSettlement.deleteMany({ where: { voucher: { financialYearId: { in: fyIds } } } }).catch(() => {});
-        if (tx.voucherItem) await tx.voucherItem.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
-        await tx.voucher.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
+        if (tx.voucherBillSundry) await tx.voucherBillSundry.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
+        if (tx.posSettlement) await tx.posSettlement.deleteMany({ where: { voucher: { financialYearId: { in: fyIds } } } }).catch(() => { });
+        if (tx.voucherItem) await tx.voucherItem.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
+        await tx.voucher.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
       }
 
-      if (tx.batch) await tx.batch.deleteMany({ where: { companyId: compId } }).catch(() => {});
-      if (tx.itemMaterialCenterOpening) await tx.itemMaterialCenterOpening.deleteMany({ where: { companyId: compId } }).catch(() => {});
+      if (tx.batch) await tx.batch.deleteMany({ where: { companyId: compId } }).catch(() => { });
+      if (tx.itemMaterialCenterOpening) await tx.itemMaterialCenterOpening.deleteMany({ where: { companyId: compId } }).catch(() => { });
 
       const compItems = await tx.item.findMany({ where: { companyId: compId }, select: { itemCode: true } });
       const itemCodes = compItems.map(i => i.itemCode);
       if (itemCodes.length > 0) {
-        if (tx.stockAlertItem) await tx.stockAlertItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
-        if (tx.feedbackItem) await tx.feedbackItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
-        if (tx.loyaltyRule) await tx.loyaltyRule.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
+        if (tx.stockAlertItem) await tx.stockAlertItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
+        if (tx.feedbackItem) await tx.feedbackItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
+        if (tx.loyaltyRule) await tx.loyaltyRule.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
       }
 
       const compAccs = await tx.account.findMany({ where: { companyId: compId }, select: { masterCode: true } });
       const accCodes = compAccs.map(a => a.masterCode);
       if (accCodes.length > 0) {
-        if (tx.customerLoyalty) await tx.customerLoyalty.deleteMany({ where: { accountCode: { in: accCodes } } }).catch(() => {});
+        if (tx.customerLoyalty) await tx.customerLoyalty.deleteMany({ where: { accountCode: { in: accCodes } } }).catch(() => { });
       }
 
-      if (tx.account) await tx.account.deleteMany({ where: { companyId: compId } }).catch(() => {});
-      if (tx.item) await tx.item.deleteMany({ where: { companyId: compId } }).catch(() => {});
-      if (tx.materialCenter) await tx.materialCenter.deleteMany({ where: { companyId: compId } }).catch(() => {});
-      if (tx.syncLog) await tx.syncLog.deleteMany({ where: { companyCode: compCode } }).catch(() => {});
-      if (tx.financialYear) await tx.financialYear.deleteMany({ where: { companyId: compId } }).catch(() => {});
+      if (tx.account) await tx.account.deleteMany({ where: { companyId: compId } }).catch(() => { });
+      if (tx.item) await tx.item.deleteMany({ where: { companyId: compId } }).catch(() => { });
+      if (tx.materialCenter) await tx.materialCenter.deleteMany({ where: { companyId: compId } }).catch(() => { });
+      if (tx.syncLog) await tx.syncLog.deleteMany({ where: { companyCode: compCode } }).catch(() => { });
+      if (tx.financialYear) await tx.financialYear.deleteMany({ where: { companyId: compId } }).catch(() => { });
       await tx.company.delete({ where: { id: compId } });
 
-      await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => {});
+      await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => { });
     });
 
     return res.json({ success: true, message: `Company "${company.name || compCode}" [${compCode}] removed from workspace.` });
@@ -1190,11 +1691,391 @@ router.delete('/settings/company/:companyCode', async (req, res) => {
 });
 
 const BusyReaderService = require('../services/busyReader');
+
+// Unified Multi-ERP Onboarding Scan (Busy, AdvPACK/PFA, Tally, Marg, Vyapar, myBillBook)
+router.post('/settings/onboarding-scan', async (req, res) => {
+  try {
+    const result = await MultiSoftwareDirectoryService.scanAllSoftwares();
+    return res.json(result);
+  } catch (err) {
+    console.error('[OnboardingScan] Error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Unified Multi-ERP Onboarding Link + Initial Sync + Proof Summary
+router.post('/settings/onboarding-sync', async (req, res) => {
+  try {
+    const { software = 'BUSY', folderPath = '', companyCode = '', busyPassword = '' } = req.body || {};
+    const sw = String(software || 'BUSY').trim().toUpperCase();
+    const cleanPath = String(folderPath || '').trim();
+
+    if (sw !== 'TALLY' && (!cleanPath || !fs.existsSync(cleanPath))) {
+      return res.status(400).json({ success: false, error: `Data directory not found: "${cleanPath}"` });
+    }
+
+    // 1. Persist configured directory & optional Busy password
+    const dirKeyMap = { BUSY: 'busy', ADV: 'adv', TALLY: 'tally', MARG: 'marg', VYAPAR: 'vyapar', MYBILLBOOK: 'mybillbook' };
+    const dirKey = dirKeyMap[sw];
+    if (dirKey && cleanPath) {
+      MultiSoftwareDirectoryService.saveDirectories({ [dirKey]: { path: cleanPath, enabled: true } });
+    }
+
+    if (sw === 'BUSY' && busyPassword) {
+      await prisma.syncSettings.upsert({
+        where: { id: 'default' },
+        update: { targetFolderPath: cleanPath, dbPassword: busyPassword },
+        create: { id: 'default', targetFolderPath: cleanPath, dbPassword: busyPassword }
+      }).catch(() => {});
+    }
+
+    // 2. Execute Initial Sync based on ERP type
+    let targetCode = String(companyCode || '').trim().toUpperCase();
+    let syncOutcome = null;
+
+    if (sw === 'ADV') {
+      const advFolder = fs.existsSync(path.join(__dirname, '../../AdvPack'))
+        ? path.join(__dirname, '../../AdvPack')
+        : path.join(__dirname, '../../../Adv');
+      const { AdvSyncEngine } = require(advFolder);
+      const engine = new AdvSyncEngine({ folderPath: cleanPath });
+      syncOutcome = await engine.runSync({
+        folderPath: cleanPath,
+        ...(targetCode ? { targetCompanyCode: targetCode } : {})
+      });
+      if (!targetCode && syncOutcome?.results?.[0]?.companyCode) {
+        targetCode = syncOutcome.results[0].companyCode;
+      }
+    } else if (sw === 'BUSY') {
+      const reader = new BusyReaderService(cleanPath);
+      const discovered = await reader.scanDataFolder();
+      if (!Array.isArray(discovered) || discovered.length === 0) {
+        return res.status(404).json({ success: false, error: `No Busy company folders (.bds) found inside "${cleanPath}".` });
+      }
+      if (!targetCode) targetCode = String(discovered[0].companyCode).trim().toUpperCase();
+
+      const SyncEngine = require('../services/syncEngine');
+      const resolvedPwd = busyPassword || getDefaultBusyPassword();
+      const engine = new SyncEngine(cleanPath, resolvedPwd);
+      await engine.runSync(targetCode, { mode: 'full' });
+      syncOutcome = { success: true, companyCode: targetCode };
+    } else {
+      let scanRes;
+      if (sw === 'TALLY') scanRes = await MultiSoftwareDirectoryService.scanTally({ path: cleanPath });
+      else if (sw === 'MARG') scanRes = await MultiSoftwareDirectoryService.scanMargDirectory(cleanPath);
+      else if (sw === 'VYAPAR') scanRes = await MultiSoftwareDirectoryService.scanVyaparDirectory(cleanPath);
+      else if (sw === 'MYBILLBOOK') scanRes = await MultiSoftwareDirectoryService.scanMyBillBookDirectory(cleanPath);
+      else scanRes = await MultiSoftwareDirectoryService.scanAllSoftwares();
+
+      const companiesList = scanRes?.companies || [];
+      if (companiesList.length === 0) {
+        return res.status(404).json({ success: false, error: `No ${sw} companies detected at "${cleanPath}".` });
+      }
+      const reg = await MultiSoftwareDirectoryService.autoRegisterCompanies(companiesList);
+      if (!targetCode && reg?.registered?.[0]?.companyCode) {
+        targetCode = reg.registered[0].companyCode;
+      }
+      syncOutcome = { success: true, registered: reg.count };
+    }
+
+    // 3. Build immediate sync proof & profile auto-fill payload
+    const dbComp = await prisma.company.findFirst({
+      where: targetCode ? { companyCode: targetCode } : {},
+      orderBy: { updatedAt: 'desc' },
+      include: { financialYears: { orderBy: { startDate: 'desc' } } }
+    });
+
+    if (!dbComp) {
+      return res.status(500).json({ success: false, error: 'Sync finished but company record could not be loaded.' });
+    }
+
+    const latestFyId = dbComp.financialYears?.[0]?.id || null;
+    const [accountsCount, itemsCount, vouchersCount, cashBank, settingRow] = await Promise.all([
+      prisma.account.count({ where: { companyId: dbComp.id } }).catch(() => 0),
+      prisma.item.count({ where: { companyId: dbComp.id } }).catch(() => 0),
+      latestFyId ? prisma.voucher.count({ where: { financialYearId: latestFyId } }).catch(() => 0) : 0,
+      calculateCashAndBankBalances(prisma, dbComp.id, latestFyId ? [latestFyId] : []).catch(() => ({ closingCash: 0 })),
+      prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null)
+    ]);
+
+    return res.json({
+      success: true,
+      software: sw,
+      syncOutcome,
+      company: dbComp,
+      proof: {
+        companyId: dbComp.id,
+        companyCode: dbComp.companyCode,
+        companyName: dbComp.name,
+        gstin: dbComp.gstin || '',
+        address: dbComp.address || '',
+        phone: dbComp.phone || settingRow?.busyShopPhone || '',
+        financialYear: dbComp.financialYears?.[0]?.folderName || '',
+        accountsCount,
+        itemsCount,
+        vouchersCount,
+        cashInHand: cashBank?.closingCash || 0
+      }
+    });
+  } catch (err) {
+    console.error('[OnboardingSync] Error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Settings - Auto-Detect BUSY ERP Data Directories across System Drives (GET/POST)
+router.all('/settings/auto-detect-busy', async (req, res) => {
+  try {
+    const testedPaths = new Set();
+    const candidates = [];
+
+    // 1. Check saved paths from SyncSettings and MultiSoftwareDirectoryService
+    try {
+      const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
+      if (syncSetting?.targetFolderPath) testedPaths.add(syncSetting.targetFolderPath);
+    } catch (_) {}
+
+    try {
+      const dirs = MultiSoftwareDirectoryService.getDirectories();
+      if (dirs?.busy?.path) testedPaths.add(dirs.busy.path);
+    } catch (_) {}
+
+    // 2. Add common default Busy ERP paths across Windows drives
+    const commonDrives = ['C:', 'D:', 'E:', 'F:'];
+    for (const drv of commonDrives) {
+      testedPaths.add(`${drv}\\Busy Data`);
+      testedPaths.add(`${drv}\\BUSYW\\Data`);
+      testedPaths.add(`${drv}\\BUSYW`);
+      testedPaths.add(`${drv}\\BUSY18\\Data`);
+      testedPaths.add(`${drv}\\BUSY21\\Data`);
+    }
+
+    // 3. Scan each existing path using BusyReaderService
+    for (const p of testedPaths) {
+      if (!p || !fs.existsSync(p)) continue;
+      try {
+        const reader = new BusyReaderService(p);
+        const diskCompanies = await reader.scanDataFolder();
+        if (Array.isArray(diskCompanies) && diskCompanies.length > 0) {
+          const driveLetter = path.parse(p).root.replace(/\\/g, '');
+          candidates.push({
+            folderPath: p,
+            drive: driveLetter,
+            exists: true,
+            companiesCount: diskCompanies.length,
+            companies: diskCompanies.map(c => ({
+              companyCode: c.companyCode,
+              name: c.name,
+              address: c.address || '',
+              gstin: c.gstin || '',
+              financialYears: c.financialYears || []
+            }))
+          });
+        }
+      } catch (_) {
+        // Inaccessible or non-Busy directory, skip silently
+      }
+    }
+
+    // Sort candidates: prefer configured/detected Busy Data folder or candidates with more companies
+    const preferredBusyPath = getDefaultBusyDataFolder().toLowerCase();
+    candidates.sort((a, b) => {
+      if (a.folderPath.toLowerCase() === preferredBusyPath) return -1;
+      if (b.folderPath.toLowerCase() === preferredBusyPath) return 1;
+      return b.companiesCount - a.companiesCount;
+    });
+
+    const bestMatch = candidates[0] || null;
+
+    return res.json({
+      success: true,
+      found: candidates.length > 0,
+      candidates,
+      bestMatch,
+      count: candidates.length,
+      scannedPaths: Array.from(testedPaths)
+    });
+  } catch (err) {
+    console.error('[AutoDetectBusy] Error scanning drives:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Settings - Apply Auto-Detected or Selected BUSY ERP Data Path (POST/ALL)
+router.all('/settings/auto-detect-busy/apply', async (req, res) => {
+  try {
+    const folderPathInput = req.body?.folderPath || req.query?.folderPath || req.body?.path;
+    const companyCodeInput = req.body?.companyCode || req.query?.companyCode;
+    const companyId = req.query?.companyId || req.body?.companyId;
+    const financialYearId = req.query?.financialYearId || req.query?.fyId || req.body?.financialYearId || req.body?.fyId;
+
+    let cleanPath = (folderPathInput || '').trim();
+
+    // Fallback path resolution if not explicitly sent
+    if (!cleanPath) {
+      // Try existing SyncSettings
+      const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+      const detectedBusy = getDefaultBusyDataFolder();
+      if (syncSetting?.targetFolderPath && fs.existsSync(syncSetting.targetFolderPath)) {
+        cleanPath = syncSetting.targetFolderPath;
+      } else if (detectedBusy && fs.existsSync(detectedBusy)) {
+        cleanPath = detectedBusy;
+      } else {
+        return res.status(400).json({ success: false, error: 'folderPath is required or no valid BUSY data directory found on disk.' });
+      }
+    }
+
+    if (!fs.existsSync(cleanPath)) {
+      return res.status(404).json({ success: false, error: `Directory "${cleanPath}" does not exist on disk.` });
+    }
+
+    // Scan the folder to find companies
+    const reader = new BusyReaderService(cleanPath);
+    const diskCompanies = await reader.scanDataFolder();
+
+    if (!Array.isArray(diskCompanies) || diskCompanies.length === 0) {
+      return res.status(404).json({ success: false, error: `No BUSY company databases found in "${cleanPath}".` });
+    }
+
+    // Resolve target company code
+    let targetCompanyCode = (companyCodeInput || '').trim().toUpperCase();
+
+    // If companyId passed (e.g. companyId=a603f48b-32ba-4340-8b05-48bb0969265e)
+    let dbCompany = null;
+    if (companyId) {
+      dbCompany = await prisma.company.findUnique({ where: { id: String(companyId) } }).catch(() => null);
+      if (dbCompany?.companyCode && !targetCompanyCode) {
+        targetCompanyCode = dbCompany.companyCode.toUpperCase();
+      }
+    }
+
+    // If still no companyCode, use the first discovered company
+    if (!targetCompanyCode && diskCompanies.length > 0) {
+      targetCompanyCode = diskCompanies[0].companyCode.toUpperCase();
+    }
+
+    // Ensure dedicated company data folder in Data/COMPXXXX and upsert companies
+    const rootDataDir = path.resolve(__dirname, '../../data');
+    const resolvedNamesByCode = new Map();
+    for (const dc of diskCompanies) {
+      const cCode = String(dc.companyCode).trim().toUpperCase();
+      const compDir = path.join(rootDataDir, cCode);
+      if (!fs.existsSync(compDir)) {
+        fs.mkdirSync(compDir, { recursive: true });
+      }
+
+      const existingComp = await prisma.company.findUnique({
+        where: { companyCode: cCode },
+        select: { name: true }
+      }).catch(() => null);
+      const preservedName = resolvePreservedCompanyName({
+        companyCode: cCode,
+        existingName: existingComp?.name || null,
+        discoveredName: dc.name,
+        isPfa: cCode.startsWith('PFA_') || cCode.startsWith('ADV_')
+      });
+      resolvedNamesByCode.set(cCode, preservedName);
+      syncCompanyJsonName(cCode, preservedName);
+
+      await prisma.company.upsert({
+        where: { companyCode: cCode },
+        update: {
+          name: preservedName,
+          address: dc.address || undefined,
+          gstin: dc.gstin || undefined
+        },
+        create: {
+          companyCode: cCode,
+          name: preservedName,
+          address: dc.address || undefined,
+          gstin: dc.gstin || undefined
+        }
+      }).catch(() => {});
+    }
+
+    // Find company name
+    const activeComp = diskCompanies.find(c => c.companyCode.toUpperCase() === targetCompanyCode) || diskCompanies[0];
+    const companyName = (activeComp && resolvedNamesByCode.get(String(activeComp.companyCode).trim().toUpperCase()))
+      || dbCompany?.name
+      || activeComp?.name
+      || targetCompanyCode;
+
+    // Update Company & Financial Year records if companyId or financialYearId was provided
+    if (companyId) {
+      const preservedActiveName = activeComp
+        ? resolvedNamesByCode.get(String(activeComp.companyCode).trim().toUpperCase())
+        : null;
+      await prisma.company.update({
+        where: { id: String(companyId) },
+        data: {
+          ...(preservedActiveName ? { name: preservedActiveName } : {}),
+          ...(activeComp?.gstin ? { gstin: activeComp.gstin } : {}),
+          ...(activeComp?.address ? { address: activeComp.address } : {})
+        }
+      }).catch(() => {});
+    }
+    try { require('./authRoutes').invalidateCompaniesCache?.(); } catch (_) {}
+
+    if (financialYearId) {
+      const compSpecificPath = path.join(cleanPath, targetCompanyCode);
+      await prisma.financialYear.update({
+        where: { id: String(financialYearId) },
+        data: {
+          path: fs.existsSync(compSpecificPath) ? compSpecificPath : cleanPath
+        }
+      }).catch(() => {});
+    }
+
+    // Update SyncSettings
+    await prisma.syncSettings.upsert({
+      where: { id: 'default' },
+      update: {
+        targetFolderPath: cleanPath,
+        targetCompanyCode: targetCompanyCode,
+        companyName: companyName
+      },
+      create: {
+        id: 'default',
+        targetFolderPath: cleanPath,
+        targetCompanyCode: targetCompanyCode,
+        companyName: companyName
+      }
+    }).catch(() => {});
+
+    // Save in MultiSoftwareDirectoryService
+    try {
+      MultiSoftwareDirectoryService.saveDirectories({
+        busy: { path: cleanPath, enabled: true }
+      });
+    } catch (_) {}
+
+    // Restart BDS watcher on the new folder and company
+    try {
+      const bdsWatcherService = require('../services/bdsWatcherService');
+      bdsWatcherService.restart(cleanPath, targetCompanyCode).catch(() => {});
+    } catch (_) {}
+
+    return res.json({
+      success: true,
+      message: `BUSY ERP data directory linked successfully to "${cleanPath}"!`,
+      folderPath: cleanPath,
+      companyCode: targetCompanyCode,
+      companyId: companyId || dbCompany?.id,
+      financialYearId: financialYearId,
+      companiesCount: diskCompanies.length,
+      companies: diskCompanies
+    });
+  } catch (err) {
+    console.error('[AutoDetectBusyApply] Error applying data path:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to apply detected data path.' });
+  }
+});
+
 router.post('/settings/scan', async (req, res) => {
   try {
     const { folderPath } = req.body;
     if (!folderPath) return res.status(400).json({ error: 'Folder path is required' });
-    
+
     const reader = new BusyReaderService(folderPath);
     const companies = await reader.scanDataFolder();
     res.json(companies);
@@ -1222,7 +2103,7 @@ router.post('/settings/select-data-path', async (req, res) => {
     function ensureCompanyDataFolder(code) {
       if (!code) return null;
       const cleanCode = String(code).trim().toUpperCase();
-      const rootDataDir = path.join(process.cwd(), 'Data');
+      const rootDataDir = path.resolve(__dirname, '../../data');
       const companyDir = path.join(rootDataDir, cleanCode);
       if (!fs.existsSync(companyDir)) {
         fs.mkdirSync(companyDir, { recursive: true });
@@ -1235,10 +2116,23 @@ router.post('/settings/select-data-path', async (req, res) => {
     const savedCompanies = [];
     for (const dc of diskCompanies) {
       ensureCompanyDataFolder(dc.companyCode);
+      const cleanDcCode = String(dc.companyCode).trim().toUpperCase();
+      const existingComp = await prisma.company.findUnique({
+        where: { companyCode: cleanDcCode },
+        select: { name: true }
+      }).catch(() => null);
+      const preservedName = resolvePreservedCompanyName({
+        companyCode: cleanDcCode,
+        existingName: existingComp?.name || null,
+        discoveredName: dc.name,
+        isPfa: cleanDcCode.startsWith('PFA_') || cleanDcCode.startsWith('ADV_')
+      });
+      syncCompanyJsonName(cleanDcCode, preservedName);
+
       const dbComp = await prisma.company.upsert({
         where: { companyCode: dc.companyCode },
-        update: { name: dc.name },
-        create: { companyCode: dc.companyCode, name: dc.name }
+        update: { name: preservedName },
+        create: { companyCode: dc.companyCode, name: preservedName }
       });
       savedCompanies.push(dbComp);
     }
@@ -1249,20 +2143,21 @@ router.post('/settings/select-data-path', async (req, res) => {
       update: {
         targetFolderPath: cleanPath,
         targetCompanyCode: diskCompanies[0].companyCode,
-        companyName: diskCompanies[0].name
+        companyName: savedCompanies[0]?.name || diskCompanies[0].name
       },
       create: {
         id: 'default',
         targetFolderPath: cleanPath,
         targetCompanyCode: diskCompanies[0].companyCode,
-        companyName: diskCompanies[0].name
+        companyName: savedCompanies[0]?.name || diskCompanies[0].name
       }
     });
+    try { require('./authRoutes').invalidateCompaniesCache?.(); } catch (_) {}
 
     try {
       const bdsWatcherService = require('../services/bdsWatcherService');
-      bdsWatcherService.restart(cleanPath, diskCompanies[0]?.companyCode).catch(() => {});
-    } catch  {}
+      bdsWatcherService.restart(cleanPath, diskCompanies[0]?.companyCode).catch(() => { });
+    } catch { }
 
     return res.json({
       success: true,
@@ -1292,7 +2187,7 @@ router.post('/settings/select-company', async (req, res) => {
     }
 
     const cleanCode = String(targetCode).trim().toUpperCase();
-    const rootDataDir = path.join(process.cwd(), 'Data');
+    const rootDataDir = path.resolve(__dirname, '../../data');
     const companyFolder = path.join(rootDataDir, cleanCode);
     if (!fs.existsSync(companyFolder)) {
       fs.mkdirSync(companyFolder, { recursive: true });
@@ -1318,8 +2213,8 @@ router.post('/settings/select-company', async (req, res) => {
 
     try {
       const bdsWatcherService = require('../services/bdsWatcherService');
-      bdsWatcherService.restart(undefined, cleanCode).catch(() => {});
-    } catch  {}
+      bdsWatcherService.restart(undefined, cleanCode).catch(() => { });
+    } catch { }
 
     return res.json({
       success: true,
@@ -1337,7 +2232,7 @@ router.post('/settings/select-company', async (req, res) => {
 // Settings - Create New Company Data Folder
 router.post('/settings/create-company-folder', async (req, res) => {
   try {
-    const { parentPath, companyCode, companyName } = req.body;
+    const { parentPath, companyCode, companyName, industryType } = req.body;
     if (!parentPath || !companyCode || !companyName) {
       return res.status(400).json({ error: 'parentPath, companyCode, and companyName are required.' });
     }
@@ -1345,9 +2240,10 @@ router.post('/settings/create-company-folder', async (req, res) => {
     const cleanParent = parentPath.trim();
     const cleanCode = companyCode.trim().toUpperCase();
     const cleanName = companyName.trim();
+    const normInd = industryType ? String(industryType).toUpperCase().trim() : 'GENERAL';
 
     // Create dedicated subfolder inside Data/
-    const rootDataDir = path.join(process.cwd(), 'Data');
+    const rootDataDir = path.resolve(__dirname, '../../data');
     const companyDataFolder = path.join(rootDataDir, cleanCode);
     if (!fs.existsSync(companyDataFolder)) {
       fs.mkdirSync(companyDataFolder, { recursive: true });
@@ -1357,28 +2253,36 @@ router.post('/settings/create-company-folder', async (req, res) => {
     const targetFolder = path.join(cleanParent, cleanCode);
 
     // Create directory physically on disk
+    const currentFy = getCurrentIndianFy();
     if (!fs.existsSync(targetFolder)) {
       fs.mkdirSync(targetFolder, { recursive: true });
-      fs.mkdirSync(path.join(targetFolder, 'FY 12026'), { recursive: true });
+      fs.mkdirSync(path.join(targetFolder, currentFy.bdsFolderName), { recursive: true });
     }
 
     // Register Company in database
     const dbCompany = await prisma.company.upsert({
       where: { companyCode: cleanCode },
-      update: { name: cleanName },
-      create: { companyCode: cleanCode, name: cleanName }
+      update: { name: cleanName, industryType: normInd },
+      create: { companyCode: cleanCode, name: cleanName, industryType: normInd }
     });
+
+    await prisma.$executeRawUnsafe(
+      'UPDATE "Company" SET "industryType" = ? WHERE "id" = ? OR "companyCode" = ?',
+      normInd,
+      dbCompany.id,
+      cleanCode
+    ).catch(() => {});
 
     // Create initial FinancialYear record for the company
     await prisma.financialYear.create({
       data: {
         companyId: dbCompany.id,
-        folderName: 'FY 12026',
-        startDate: new Date('2025-04-01'),
-        endDate: new Date('2026-03-31'),
+        folderName: currentFy.bdsFolderName,
+        startDate: currentFy.startDate,
+        endDate: currentFy.endDate,
         path: targetFolder
       }
-    }).catch(() => {}); // non-fatal if exists
+    }).catch(() => { }); // non-fatal if exists
 
     return res.json({
       success: true,
@@ -1400,7 +2304,7 @@ const { execSync } = require('child_process');
 router.get(['/settings/browse', '/settings/browse-directory'], (req, res) => {
   try {
     const targetPath = req.query.path;
-    
+
     // Always detect logical drives for Windows (with safe fallbacks)
     let drives = [];
     try {
@@ -1409,13 +2313,13 @@ router.get(['/settings/browse', '/settings/browse-directory'], (req, res) => {
         .map(d => d.trim())
         .filter(d => d && (d.endsWith(':\\') || d.endsWith(':')))
         .map(d => d.endsWith('\\') ? d : d + '\\');
-    } catch {}
+    } catch { }
 
     if (!drives || drives.length === 0) {
       ['C:\\', 'D:\\', 'E:\\', 'F:\\', 'G:\\'].forEach(drv => {
         try {
           if (fs.existsSync(drv)) drives.push(drv);
-        } catch {}
+        } catch { }
       });
     }
     if (drives.length === 0) drives.push('C:\\');
@@ -1428,7 +2332,7 @@ router.get(['/settings/browse', '/settings/browse-directory'], (req, res) => {
         availableDrives: drives
       });
     }
-    
+
     if (!fs.existsSync(targetPath)) {
       return res.json({
         success: true,
@@ -1443,7 +2347,7 @@ router.get(['/settings/browse', '/settings/browse-directory'], (req, res) => {
     const directories = entries
       .filter(e => e.isDirectory())
       .map(e => ({ name: e.name, path: path.join(targetPath, e.name) }));
-      
+
     res.json({
       success: true,
       currentPath: targetPath,
@@ -1456,49 +2360,35 @@ router.get(['/settings/browse', '/settings/browse-directory'], (req, res) => {
 });
 
 // ─── WHITE-LABELING & SHOP PROFILE ENDPOINTS ────────────────────────────────
+const REPORT_HEADER_CONFIG_FILE = path.join(__dirname, '../../data/report_header_config.json');
+const COMPANY_SETTINGS_DEFAULTS_FILE = path.join(__dirname, '../../data/company_settings_defaults.json');
+const { hashPasswordSecure } = require('../utils/tokenManager');
+const { getResolvedShopProfile, saveShopProfile } = require('../utils/shopProfileStore');
+
+function readCompanySettingsStore() {
+  try {
+    const fsLocal = require('fs');
+    if (fsLocal.existsSync(COMPANY_SETTINGS_DEFAULTS_FILE)) {
+      return JSON.parse(fsLocal.readFileSync(COMPANY_SETTINGS_DEFAULTS_FILE, 'utf8')) || {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+function writeCompanySettingsStore(store) {
+  try {
+    const fsLocal = require('fs');
+    const dir = path.dirname(COMPANY_SETTINGS_DEFAULTS_FILE);
+    if (!fsLocal.existsSync(dir)) fsLocal.mkdirSync(dir, { recursive: true });
+    fsLocal.writeFileSync(COMPANY_SETTINGS_DEFAULTS_FILE, JSON.stringify(store, null, 2), 'utf8');
+  } catch (_) {}
+}
+
 router.get('/settings/shop-profile', async (req, res) => {
   try {
-    const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    // Parse reportHeaderCustomFields from JSON string
-    let reportHeaderCustomFields = [];
-    try { reportHeaderCustomFields = JSON.parse(settings.reportHeaderCustomFields || '[]'); } catch (_) {}
-    return res.json({
-      shopName: settings.shopName ?? 'SHUBHAM KRUSHI KENDRA',
-      shopLogoUrl: settings.shopLogoUrl ?? '',
-      shopGstin: settings.shopGstin ?? '27BETPM1437B1ZI',
-      shopAddress: settings.shopAddress ?? '1721, Behind Sahakari Bhat Girni, Soundad, Tah-Sadak Arjuni, Dist-Gondia',
-      shopPhone: settings.shopPhone ?? '7020954451',
-      shopEmail: settings.shopEmail ?? 'shubhamkksoundad@gmail.com',
-      customPaymentMsg: settings.customPaymentMsg ?? '',
-      customSalesMsg: settings.customSalesMsg ?? '',
-      customCropAdviceMsg: settings.customCropAdviceMsg ?? '',
-      insecticideLicence: settings.insecticideLicence ?? 'LCID1120221510GON',
-      seedLicence: settings.seedLicence ?? 'LCSD0620221352GON',
-      fertilizerLicence: settings.fertilizerLicence ?? 'LCFRD1120221551GON',
-      wholesaleFertilizerLicence: settings.wholesaleFertilizerLicence ?? 'LCFWD0320240090GON',
-      mfmsIdRetail: settings.mfmsIdRetail ?? '478353',
-      mfmsIdWholesale: settings.mfmsIdWholesale ?? '1589505',
-      universalPdfFooterText: settings.universalPdfFooterText ?? 'Generated by BusySync by Krushak AI | Agricultural Software Suite & WhatsApp Automation',
-      // Report Header Designer fields
-      reportHeaderTitle: settings.reportHeaderTitle ?? '',
-      reportHeaderTagline: settings.reportHeaderTagline ?? '',
-      reportHeaderLayout: settings.reportHeaderLayout ?? 'centered',
-      reportHeaderShowLogo: settings.reportHeaderShowLogo ?? true,
-      reportHeaderShowAddress: settings.reportHeaderShowAddress ?? true,
-      reportHeaderShowPhone: settings.reportHeaderShowPhone ?? true,
-      reportHeaderShowGstin: settings.reportHeaderShowGstin ?? true,
-      reportHeaderShowEmail: settings.reportHeaderShowEmail ?? false,
-      reportHeaderShowLicences: settings.reportHeaderShowLicences ?? true,
-      reportHeaderShowInsecticide: settings.reportHeaderShowInsecticide ?? true,
-      reportHeaderShowSeed: settings.reportHeaderShowSeed ?? true,
-      reportHeaderShowFertilizer: settings.reportHeaderShowFertilizer ?? true,
-      reportHeaderShowWholesaleFert: settings.reportHeaderShowWholesaleFert ?? true,
-      reportHeaderShowMfmsRetail: settings.reportHeaderShowMfmsRetail ?? true,
-      reportHeaderShowMfmsWholesale: settings.reportHeaderShowMfmsWholesale ?? true,
-      reportHeaderAccentColor: settings.reportHeaderAccentColor ?? '#3b82f6',
-      reportHeaderCustomNote: settings.reportHeaderCustomNote ?? '',
-      reportHeaderCustomFields,
-    });
+    const targetCompanyId = req.query.companyId || req.headers['x-company-id'] || null;
+    const profile = await getResolvedShopProfile(prisma, { companyId: targetCompanyId });
+    return res.json(profile);
   } catch (err) {
     console.error('[ShopProfile GET]', err);
     res.status(500).json({ error: err.message });
@@ -1507,89 +2397,182 @@ router.get('/settings/shop-profile', async (req, res) => {
 
 router.post('/settings/shop-profile', async (req, res) => {
   try {
-    const {
-      shopName, shopLogoUrl, shopGstin, shopAddress, shopPhone, shopEmail,
-      customPaymentMsg, customSalesMsg, customCropAdviceMsg,
-      insecticideLicence, seedLicence, fertilizerLicence, wholesaleFertilizerLicence,
-      mfmsIdRetail, mfmsIdWholesale, universalPdfFooterText,
-      // Report Header Designer
-      reportHeaderTitle, reportHeaderTagline, reportHeaderLayout,
-      reportHeaderShowLogo, reportHeaderShowAddress, reportHeaderShowPhone,
-      reportHeaderShowGstin, reportHeaderShowEmail, reportHeaderShowLicences,
-      reportHeaderShowInsecticide, reportHeaderShowSeed, reportHeaderShowFertilizer,
-      reportHeaderShowWholesaleFert, reportHeaderShowMfmsRetail, reportHeaderShowMfmsWholesale,
-      reportHeaderAccentColor, reportHeaderCustomNote, reportHeaderCustomFields,
-    } = req.body || {};
-
-    const updateData = {};
-    if (shopName !== undefined) updateData.shopName = shopName;
-    if (shopLogoUrl !== undefined) updateData.shopLogoUrl = shopLogoUrl;
-    if (shopGstin !== undefined) updateData.shopGstin = shopGstin;
-    if (shopAddress !== undefined) updateData.shopAddress = shopAddress;
-    if (shopPhone !== undefined) updateData.shopPhone = shopPhone;
-    if (shopEmail !== undefined) updateData.shopEmail = shopEmail;
-    if (customPaymentMsg !== undefined) updateData.customPaymentMsg = customPaymentMsg;
-    if (customSalesMsg !== undefined) updateData.customSalesMsg = customSalesMsg;
-    if (customCropAdviceMsg !== undefined) updateData.customCropAdviceMsg = customCropAdviceMsg;
-    if (insecticideLicence !== undefined) updateData.insecticideLicence = insecticideLicence;
-    if (seedLicence !== undefined) updateData.seedLicence = seedLicence;
-    if (fertilizerLicence !== undefined) updateData.fertilizerLicence = fertilizerLicence;
-    if (wholesaleFertilizerLicence !== undefined) updateData.wholesaleFertilizerLicence = wholesaleFertilizerLicence;
-    if (mfmsIdRetail !== undefined) updateData.mfmsIdRetail = mfmsIdRetail;
-    if (mfmsIdWholesale !== undefined) updateData.mfmsIdWholesale = mfmsIdWholesale;
-    if (universalPdfFooterText !== undefined) updateData.universalPdfFooterText = universalPdfFooterText;
-    // Report Header Designer
-    if (reportHeaderTitle !== undefined) updateData.reportHeaderTitle = reportHeaderTitle;
-    if (reportHeaderTagline !== undefined) updateData.reportHeaderTagline = reportHeaderTagline;
-    if (reportHeaderLayout !== undefined) updateData.reportHeaderLayout = reportHeaderLayout;
-    if (reportHeaderShowLogo !== undefined) updateData.reportHeaderShowLogo = reportHeaderShowLogo;
-    if (reportHeaderShowAddress !== undefined) updateData.reportHeaderShowAddress = reportHeaderShowAddress;
-    if (reportHeaderShowPhone !== undefined) updateData.reportHeaderShowPhone = reportHeaderShowPhone;
-    if (reportHeaderShowGstin !== undefined) updateData.reportHeaderShowGstin = reportHeaderShowGstin;
-    if (reportHeaderShowEmail !== undefined) updateData.reportHeaderShowEmail = reportHeaderShowEmail;
-    if (reportHeaderShowLicences !== undefined) updateData.reportHeaderShowLicences = reportHeaderShowLicences;
-    if (reportHeaderShowInsecticide !== undefined) updateData.reportHeaderShowInsecticide = reportHeaderShowInsecticide;
-    if (reportHeaderShowSeed !== undefined) updateData.reportHeaderShowSeed = reportHeaderShowSeed;
-    if (reportHeaderShowFertilizer !== undefined) updateData.reportHeaderShowFertilizer = reportHeaderShowFertilizer;
-    if (reportHeaderShowWholesaleFert !== undefined) updateData.reportHeaderShowWholesaleFert = reportHeaderShowWholesaleFert;
-    if (reportHeaderShowMfmsRetail !== undefined) updateData.reportHeaderShowMfmsRetail = reportHeaderShowMfmsRetail;
-    if (reportHeaderShowMfmsWholesale !== undefined) updateData.reportHeaderShowMfmsWholesale = reportHeaderShowMfmsWholesale;
-    if (reportHeaderAccentColor !== undefined) updateData.reportHeaderAccentColor = reportHeaderAccentColor;
-    if (reportHeaderCustomNote !== undefined) updateData.reportHeaderCustomNote = reportHeaderCustomNote;
-    // Store array as JSON string
-    if (reportHeaderCustomFields !== undefined) updateData.reportHeaderCustomFields = JSON.stringify(Array.isArray(reportHeaderCustomFields) ? reportHeaderCustomFields : []);
-
-    const updated = await prisma.syncSettings.upsert({
-      where: { id: 'default' },
-      update: updateData,
-      create: {
-        id: 'default',
-        shopName: shopName ?? 'SHUBHAM KRUSHI KENDRA',
-        shopLogoUrl: shopLogoUrl ?? null,
-        shopGstin: shopGstin ?? '27BETPM1437B1ZI',
-        shopAddress: shopAddress ?? '1721, Behind Sahakari Bhat Girni, Soundad, Tah-Sadak Arjuni, Dist-Gondia',
-        shopPhone: shopPhone ?? '7020954451',
-        shopEmail: shopEmail ?? 'shubhamkksoundad@gmail.com',
-        customPaymentMsg: customPaymentMsg ?? null,
-        customSalesMsg: customSalesMsg ?? null,
-        customCropAdviceMsg: customCropAdviceMsg ?? null,
-        insecticideLicence: insecticideLicence ?? 'LCID1120221510GON',
-        seedLicence: seedLicence ?? 'LCSD0620221352GON',
-        fertilizerLicence: fertilizerLicence ?? 'LCFRD1120221551GON',
-        wholesaleFertilizerLicence: wholesaleFertilizerLicence ?? 'LCFWD0320240090GON',
-        mfmsIdRetail: mfmsIdRetail ?? '478353',
-        mfmsIdWholesale: mfmsIdWholesale ?? '1589505',
-        universalPdfFooterText: universalPdfFooterText ?? 'Generated by BusySync by Krushak AI | Agricultural Software Suite & WhatsApp Automation',
-        reportHeaderLayout: reportHeaderLayout ?? 'centered',
-        reportHeaderAccentColor: reportHeaderAccentColor ?? '#3b82f6',
-        reportHeaderCustomFields: JSON.stringify(Array.isArray(reportHeaderCustomFields) ? reportHeaderCustomFields : []),
-      }
+    const targetCompanyId = req.body?.companyId || req.headers['x-company-id'] || null;
+    const savedBy = req.user?.username || 'admin';
+    const resProfile = await saveShopProfile(prisma, req.body || {}, {
+      companyId: targetCompanyId,
+      savedBy
     });
 
-    return res.json({ success: true, message: 'Shop profile & statutory licence settings updated successfully!', profile: updated });
+    return res.json({
+      success: true,
+      message: 'Shop profile & statutory licence settings updated successfully!',
+      profile: resProfile
+    });
   } catch (err) {
     console.error('[ShopProfile POST]', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/dashboards/settings/test-document-pdf - Live render sample PDF for any of the 10 document types using designer state
+router.post('/settings/test-document-pdf', async (req, res) => {
+  try {
+    const { docKey = 'sales_invoice', shopProfile = null } = req.body || {};
+    const docCfgFromProfile = shopProfile?.reportHeaderConfig?.documents?.[docKey] || {};
+    const docOverrides = {
+      ...docCfgFromProfile,
+      shopProfileOverrides: shopProfile || undefined
+    };
+
+    const sampleItems = [
+      { itemName: 'NPK 10:26:26 High Grade Fertilizer', unit: 'Bags', manufacturer: 'Mahadhan Agro', hsnCode: '3105', gstRate: '5%', batchNumber: 'MD-8902', expiryDate: '2028-12-01', qty: 20, amount: 29400 },
+      { itemName: 'Chlorpyrifos 50% + Cypermethrin 5%', unit: 'Ltr', manufacturer: 'Syngenta India', hsnCode: '3808', gstRate: '18%', batchNumber: 'SY-4411', expiryDate: '2027-06-01', qty: 5, amount: 3250, discount: 100 },
+      { itemName: 'Certified Hybrid Cotton Seeds', unit: 'Pkts', manufacturer: 'Rasi Seeds Pvt Ltd', hsnCode: '1209', gstRate: '0%', batchNumber: 'RS-2026', expiryDate: '2026-10-01', qty: 10, amount: 8500 }
+    ];
+
+    let result = null;
+    if (docKey === 'sales_invoice' || docKey === 'credit_note') {
+      result = await pdfService.generateVoucherPdf({
+        id: 9999,
+        type: docKey === 'credit_note' ? 'SALES_RETURN' : 'SALES',
+        vchNo: docKey === 'credit_note' ? 'CN-2026-019' : 'INV-2026-0842',
+        date: new Date(),
+        partyName: 'Ramesh Krishnaji Deshmukh',
+        mobileNo: '9823012345',
+        address: 'Mahadula, Dist. Nagpur (MH)',
+        totalAmt: 41150,
+        shortNarration: docKey === 'credit_note' ? 'Sample Sale Return Adjustment' : 'Sample Billed Invoice Preview',
+        items: sampleItems
+      }, docOverrides);
+    } else if (docKey === 'receipt') {
+      result = await pdfService.generatePaymentReceiptPdf({
+        partyName: 'Ramesh Krishnaji Deshmukh',
+        phone: '9823012345',
+        address: 'Mahadula, Dist. Nagpur',
+        receiptNo: 'RCPTF-02104',
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        amount: 12500,
+        paymentMode: 'Cash',
+        refBillNo: 'SALEF-05970',
+        refBillDate: '02 Dec 2026',
+        refBillAmount: 18500,
+        previousBalance: 18500,
+        closingBalance: 6000,
+        docOverrides
+      });
+    } else if (docKey === 'purchase') {
+      result = await pdfService.generateSupplierPaymentAdvicePdf({
+        supplierName: 'Bayer CropScience India Ltd',
+        address: 'Nagpur Regional Depot',
+        gstin: '27AAACB1234F1Z5',
+        phone: '9820011223',
+        voucherNo: 'PAYM-00812',
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        amount: 45000,
+        paymentMode: 'NEFT / RTGS',
+        refNo: 'UTR52891044312',
+        refBillNo: 'PURCF-01124',
+        previousBalance: 65000,
+        closingBalance: 20000,
+        docOverrides
+      });
+    } else if (docKey === 'party_ledger') {
+      result = await pdfService.generatePartyLedgerPdf(
+        'Ramesh Krishnaji Deshmukh',
+        '9823012345',
+        'Mahadula, Dist. Nagpur',
+        [
+          { date: '2026-12-01', vchNo: 'SALEF-05912', type: 'Sales', debit: 14200, credit: 0 },
+          { date: '2026-12-10', vchNo: 'RCPTF-02104', type: 'Receipt', debit: 0, credit: 8000 }
+        ],
+        { totalDebit: 14200, totalCredit: 8000, openingBalance: 2000, closingBalance: 8200 },
+        '451289012345',
+        docOverrides
+      );
+    } else if (docKey === 'item_ledger') {
+      result = await pdfService.generateItemLedgerPdf(
+        { name: 'IFFCO DAP 50KG BAG', itemCode: 'DAP-50', unit: 'Bag', openingStock: 100, caseSize: 1, parentGrp: 'Fertilizers', mfgData: 'IFFCO' },
+        [
+          { date: '2026-12-05', partyName: 'Bayer Agro Depot (PURCF-0112)', address: 'Nagpur', mobileNo: '9820011223', inward: 50, outward: 0 },
+          { date: '2026-12-14', partyName: 'Suresh Thombhare (SALEF-05968)', address: 'Mahadula', mobileNo: '9765011223', inward: 0, outward: 22 }
+        ],
+        { fromDate: '2026-12-01', toDate: '2026-12-15', docOverrides }
+      );
+    } else if (docKey === 'daywise_sales') {
+      result = await pdfService.generateDaywiseSalesPdf({
+        daywiseSales: [
+          { date: '2026-12-14', formattedDate: '14 Dec 2026', dayOfWeek: 'Mon', saleAmount: 48920, billCount: 22, avgBillAmount: 2223.64 },
+          { date: '2026-12-15', formattedDate: '15 Dec 2026', dayOfWeek: 'Tue', saleAmount: 61450, billCount: 28, avgBillAmount: 2194.64 }
+        ],
+        effectiveStartDate: '14 Dec 2026',
+        effectiveEndDate: '15 Dec 2026',
+        totalPeriodSales: 110370,
+        activeDaysCount: 2,
+        avgDailySale: 55185,
+        totalInvoices: 50,
+        avgBillValue: 2207.4,
+        peakDay: { formattedDate: '15 Dec 2026', saleAmount: 61450, billCount: 28 }
+      }, docOverrides);
+    } else if (docKey === 'govt_register') {
+      result = await pdfService.generateGovernmentReportPdf(
+        [
+          { srNo: 1, itemName: 'IFFCO DAP 50KG', mfg: 'IFFCO', openingBalance: 100, purchaseQty: 50, saleQty: 22, closingBal: 128 },
+          { srNo: 2, itemName: 'Roundup Herbicide 1L', mfg: 'Bayer', openingBalance: 40, purchaseQty: 20, saleQty: 18, closingBal: 42 }
+        ],
+        { totalOpening: 140, totalPurchase: 70, totalSale: 40, totalClosing: 170 },
+        { startDate: '01 Dec 2026', endDate: '15 Dec 2026', docOverrides }
+      );
+    } else if (docKey === 'transit_slip') {
+      const transitSlipPdfService = require('../services/transitSlipPdfService');
+      result = await transitSlipPdfService.generateTransitSlipPdf({
+        slipNo: 'TS-2026-084',
+        date: '2026-12-15',
+        salesmanName: 'Rajesh Verma',
+        salesmanPhone: '9823456789',
+        vehicleNo: 'MH40BG4512',
+        notes: 'Hingna - Mahadula Morning Dispatch Route',
+        bills: [{
+          stopNumber: 1,
+          partyName: 'Ramesh Deshmukh',
+          vchNo: 'SALEF-05970',
+          date: '2026-12-15',
+          address: 'Mahadula, Hingna',
+          mobileNo: '9823012345',
+          totalQty: 6,
+          paymentMode: 'COD',
+          toCollect: 6200,
+          items: [
+            { itemName: 'IFFCO DAP 50KG', qty: 4, batchNumber: 'B-881' },
+            { itemName: 'Confidor 100ml', qty: 2, batchNumber: 'C-201' }
+          ]
+        }],
+        docOverrides
+      }, docOverrides);
+    } else {
+      result = await pdfService.generateConsolidatedStockAlertPdf(
+        { name: 'Daily Stock Digest & Reorder Alert', stockThreshold: 10, includeHealthSummary: true },
+        [
+          { name: 'IFFCO DAP 50KG', mfg: 'IFFCO', unit: 'Bag', openingStock: 100, totalInward: 50, totalOutward: 22, closingBalance: 128 },
+          { name: 'Coragen 60ML', mfg: 'FMC', unit: 'Pcs', openingStock: 12, totalInward: 0, totalOutward: 9, closingBalance: 3 }
+        ],
+        { startDate: '2026-12-01', endDate: '2026-12-15' },
+        docOverrides
+      );
+    }
+
+    const pdfBuffer = result?.pdfBuffer;
+    if (!pdfBuffer || !pdfBuffer.length) {
+      throw new Error('Failed to generate test PDF buffer');
+    }
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Preview_${docKey}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    console.error('[TestDocumentPdf]', err);
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -1625,20 +2608,15 @@ router.post('/settings/sync', async (req, res) => {
     // Check fallback common paths if still not found
     if (!folderPath) {
       const fs = require('fs');
-      if (fs.existsSync('C:\\Busy Data')) folderPath = 'C:\\Busy Data';
-      else if (fs.existsSync('C:\\Krushak AI\\BusySync\\Data')) folderPath = 'C:\\Krushak AI\\BusySync\\Data';
-      else if (fs.existsSync(path.join(process.cwd(), '..', 'Data'))) folderPath = path.join(process.cwd(), '..', 'Data');
-      else if (fs.existsSync(path.join(process.cwd(), 'Data'))) folderPath = path.join(process.cwd(), 'Data');
+      const detected = getDefaultBusyDataFolder();
+      if (detected && fs.existsSync(detected)) folderPath = detected;
+      else if (fs.existsSync(path.resolve(__dirname, '../../data'))) folderPath = path.resolve(__dirname, '../../data');
     }
 
     if (!companyCode) {
-      companyCode = settings?.targetCompanyCode;
-      if (!companyCode) {
-        const firstComp = await prisma.company.findFirst({ select: { companyCode: true } });
-        companyCode = firstComp?.companyCode || 'COMP0001';
-      }
+      companyCode = await resolvePrimaryCompanyCode(prisma, settings?.targetCompanyCode);
     }
-    
+
     if (!folderPath || !companyCode) {
       return res.status(400).json({ error: 'Folder path and company code are required to perform synchronization.' });
     }
@@ -1647,7 +2625,7 @@ router.post('/settings/sync', async (req, res) => {
 
     // Check per-company lock: only block if this specific company is already syncing
     if (SyncEngine.isCompanySyncing(cleanCompCode)) {
-      return res.status(409).json({ 
+      return res.status(409).json({
         error: `Synchronization is already running for company "${cleanCompCode}". Other companies can still sync simultaneously.`,
         activeSyncs: Array.from(SyncEngine.activeSyncs)
       });
@@ -1659,9 +2637,9 @@ router.post('/settings/sync', async (req, res) => {
         where: { id: 'default' },
         update: { targetFolderPath: folderPath, targetCompanyCode: cleanCompCode },
         create: { id: 'default', targetFolderPath: folderPath, targetCompanyCode: cleanCompCode }
-      }).catch(() => {});
+      }).catch(() => { });
     }
-    
+
     // Smart routing: If target company is an ADV company, route to dedicated AdvSyncEngine
     if (cleanCompCode.startsWith('PFA_') || cleanCompCode.startsWith('ADV_') || req.body?.software === 'ADV') {
       const advModulePath = fs.existsSync(path.join(__dirname, '..', '..', 'AdvPack'))
@@ -1672,11 +2650,11 @@ router.post('/settings/sync', async (req, res) => {
         const advEngine = new AdvSyncEngine({ folderPath });
         advEngine.runSync({ targetCompanyCode: cleanCompCode, folderPath })
           .catch(err => console.error('[SyncRoute] ADV sync failed:', err.message));
-        return res.json({ 
-          message: `ADV synchronization started successfully for ${cleanCompCode}`, 
-          mode: 'ADV', 
+        return res.json({
+          message: `ADV synchronization started successfully for ${cleanCompCode}`,
+          mode: 'ADV',
           companyCode: cleanCompCode,
-          software: 'ADV' 
+          software: 'ADV'
         });
       }
     }
@@ -1685,10 +2663,10 @@ router.post('/settings/sync', async (req, res) => {
     const syncMode = mode || 'incremental';
     engine.runSync(cleanCompCode, { mode: syncMode }).catch(err => console.error(`Sync failed for ${cleanCompCode}:`, err));
 
-    res.json({ 
+    res.json({
       success: true,
-      message: `Sync started successfully (${syncMode.toUpperCase()} mode for ${cleanCompCode})`, 
-      mode: syncMode, 
+      message: `Sync started successfully (${syncMode.toUpperCase()} mode for ${cleanCompCode})`,
+      mode: syncMode,
       companyCode: cleanCompCode,
       activeSyncs: Array.from(SyncEngine.activeSyncs)
     });
@@ -1703,8 +2681,8 @@ router.post('/settings/sync-all-companies', async (req, res) => {
   try {
     const { folderPath, mode = 'recent' } = req.body || {};
     const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-    const targetFolder = folderPath || settings?.targetFolderPath || 'C:\\Busy Data';
-    const password = settings?.dbPassword || 'ILoveMyINDIA';
+    const targetFolder = folderPath || settings?.targetFolderPath || getDefaultBusyDataFolder();
+    const password = settings?.dbPassword || getDefaultBusyPassword();
 
     const reader = new BusyReaderService(targetFolder);
     const discovered = await reader.scanDataFolder();
@@ -1716,20 +2694,33 @@ router.post('/settings/sync-all-companies', async (req, res) => {
     const companiesToSync = discovered.filter(c => c.companyCode && !SyncEngine.isCompanySyncing(c.companyCode));
 
     if (companiesToSync.length === 0) {
-      return res.status(409).json({ 
-        success: false, 
+      return res.status(409).json({
+        success: false,
         error: 'All discovered companies are already actively synchronizing.',
         activeSyncs: Array.from(SyncEngine.activeSyncs)
       });
     }
 
-    // Launch parallel syncs across available companies concurrently
-    companiesToSync.forEach(comp => {
-      const engine = new SyncEngine(targetFolder, password);
-      engine.runSync(comp.companyCode, { mode })
-        .then(() => console.log(`[SyncAll] Company ${comp.companyCode} synced successfully.`))
-        .catch(err => console.error(`[SyncAll] Sync failed for ${comp.companyCode}:`, err.message));
-    });
+    // Launch bounded concurrent background syncs (worker pool of 2 avoids SQLite/ADODB contention)
+    const MAX_CONCURRENT_COMPANY_SYNCS = 2;
+    const queue = [...companiesToSync];
+    const runWorker = async () => {
+      while (queue.length > 0) {
+        const comp = queue.shift();
+        if (!comp) continue;
+        try {
+          const engine = new SyncEngine(targetFolder, password);
+          await engine.runSync(comp.companyCode, { mode });
+          console.log(`[SyncAll] Company ${comp.companyCode} synced successfully.`);
+        } catch (err) {
+          console.error(`[SyncAll] Sync failed for ${comp.companyCode}:`, err.message);
+        }
+      }
+    };
+    const workerCount = Math.min(MAX_CONCURRENT_COMPANY_SYNCS, queue.length);
+    for (let i = 0; i < workerCount; i++) {
+      void runWorker();
+    }
 
     return res.json({
       success: true,
@@ -1754,8 +2745,8 @@ router.get('/settings/sync-progress', (req, res) => {
   res.flushHeaders();
 
   // Send initial status with both boolean and array of active company locks
-  res.write(`data: ${JSON.stringify({ 
-    status: 'CONNECTED', 
+  res.write(`data: ${JSON.stringify({
+    status: 'CONNECTED',
     isSyncing: SyncEngine.isSyncing,
     activeSyncs: Array.from(SyncEngine.activeSyncs)
   })}\n\n`);
@@ -1765,7 +2756,7 @@ router.get('/settings/sync-progress', (req, res) => {
     try {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
       if (typeof res.flush === 'function') res.flush();
-    } catch  {}
+    } catch { }
   };
 
   progressEmitter.on('progress', sendProgress);
@@ -1791,8 +2782,8 @@ router.post('/settings/sync-reset', (req, res) => {
   }
 
   progressEmitter.emit('progress', { progress: 0, message: 'Sync lock manually cleared.', companyCode });
-  res.json({ 
-    success: true, 
+  res.json({
+    success: true,
     message: released.length > 0 ? `Sync locks released for: ${released.join(', ')}` : 'No active sync locks were set.',
     released,
     activeSyncs: Array.from(SyncEngine.activeSyncs)
@@ -1802,7 +2793,29 @@ router.post('/settings/sync-reset', (req, res) => {
 // Settings - BDS File Watcher Status
 const bdsWatcherService = require('../services/bdsWatcherService');
 router.get('/settings/bds-watcher', (req, res) => {
-  res.json(bdsWatcherService.getStatus());
+  const companyCode = req.query.companyCode || req.query.companyId || null;
+  res.json(bdsWatcherService.getStatus(companyCode));
+});
+router.get('/sync/status', (req, res) => {
+  const companyCode = req.query.companyCode || req.query.companyId || null;
+  res.json(bdsWatcherService.getStatus(companyCode));
+});
+
+// Settings - BDS File Watcher Switch Active Company
+router.post('/sync/switch-company', async (req, res) => {
+  try {
+    const { companyCode, companyId, folderPath } = req.body || {};
+    let code = companyCode;
+    if (!code && companyId) {
+      const comp = await prisma.company.findUnique({ where: { id: companyId }, select: { companyCode: true } });
+      code = comp?.companyCode;
+    }
+    if (!code) return res.status(400).json({ error: 'companyCode is required' });
+    const status = await bdsWatcherService.switchCompany(code, folderPath);
+    res.json({ success: true, status });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Settings - BDS File Watcher Toggle
@@ -1871,57 +2884,57 @@ router.post('/settings/clear-data', async (req, res) => {
       console.log(`[ClearData] Wiping synced records for company ${compCode} (${targetCompany.name})...`);
 
       await prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => {});
+        await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => { });
 
         // 1. Transaction records under Financial Years
         if (fyIds.length > 0) {
-          if (tx.voucherBillSundry) await tx.voucherBillSundry.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
-          if (tx.posSettlement) await tx.posSettlement.deleteMany({ where: { voucher: { financialYearId: { in: fyIds } } } }).catch(() => {});
-          if (tx.voucherItem) await tx.voucherItem.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
-          await tx.voucher.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => {});
+          if (tx.voucherBillSundry) await tx.voucherBillSundry.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
+          if (tx.posSettlement) await tx.posSettlement.deleteMany({ where: { voucher: { financialYearId: { in: fyIds } } } }).catch(() => { });
+          if (tx.voucherItem) await tx.voucherItem.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
+          await tx.voucher.deleteMany({ where: { financialYearId: { in: fyIds } } }).catch(() => { });
         }
 
         // 2. Batches
-        if (tx.batch) await tx.batch.deleteMany({ where: { companyId: compId } }).catch(() => {});
+        if (tx.batch) await tx.batch.deleteMany({ where: { companyId: compId } }).catch(() => { });
 
         // 3. Item Material Center Opening
-        if (tx.itemMaterialCenterOpening) await tx.itemMaterialCenterOpening.deleteMany({ where: { companyId: compId } }).catch(() => {});
+        if (tx.itemMaterialCenterOpening) await tx.itemMaterialCenterOpening.deleteMany({ where: { companyId: compId } }).catch(() => { });
 
         // 4. Item-dependent records (StockAlertItem, FeedbackItem, LoyaltyRule)
         const compItems = await tx.item.findMany({ where: { companyId: compId }, select: { itemCode: true } });
         const itemCodes = compItems.map(i => i.itemCode);
         if (itemCodes.length > 0) {
-          if (tx.stockAlertItem) await tx.stockAlertItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
-          if (tx.feedbackItem) await tx.feedbackItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
-          if (tx.loyaltyRule) await tx.loyaltyRule.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => {});
+          if (tx.stockAlertItem) await tx.stockAlertItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
+          if (tx.feedbackItem) await tx.feedbackItem.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
+          if (tx.loyaltyRule) await tx.loyaltyRule.deleteMany({ where: { itemCode: { in: itemCodes } } }).catch(() => { });
         }
 
         // 5. Account-dependent records (CustomerLoyalty)
         const compAccs = await tx.account.findMany({ where: { companyId: compId }, select: { masterCode: true } });
         const accCodes = compAccs.map(a => a.masterCode);
         if (accCodes.length > 0) {
-          if (tx.customerLoyalty) await tx.customerLoyalty.deleteMany({ where: { accountCode: { in: accCodes } } }).catch(() => {});
+          if (tx.customerLoyalty) await tx.customerLoyalty.deleteMany({ where: { accountCode: { in: accCodes } } }).catch(() => { });
         }
 
         // 6. Accounts & Items
-        if (tx.account) await tx.account.deleteMany({ where: { companyId: compId } }).catch(() => {});
-        if (tx.item) await tx.item.deleteMany({ where: { companyId: compId } }).catch(() => {});
+        if (tx.account) await tx.account.deleteMany({ where: { companyId: compId } }).catch(() => { });
+        if (tx.item) await tx.item.deleteMany({ where: { companyId: compId } }).catch(() => { });
 
         // 7. Material Centers & Sync Logs
-        if (tx.materialCenter) await tx.materialCenter.deleteMany({ where: { companyId: compId } }).catch(() => {});
-        if (tx.syncLog) await tx.syncLog.deleteMany({ where: { companyCode: compCode } }).catch(() => {});
+        if (tx.materialCenter) await tx.materialCenter.deleteMany({ where: { companyId: compId } }).catch(() => { });
+        if (tx.syncLog) await tx.syncLog.deleteMany({ where: { companyCode: compCode } }).catch(() => { });
 
         // 8. Financial Years (wipe cached FY periods; fresh sync will rediscover)
-        if (tx.financialYear) await tx.financialYear.deleteMany({ where: { companyId: compId } }).catch(() => {});
+        if (tx.financialYear) await tx.financialYear.deleteMany({ where: { companyId: compId } }).catch(() => { });
 
-        await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => {});
+        await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => { });
       });
 
       console.log(`[ClearData] Company ${compCode} cleared. Starting full re-sync for ${compCode}...`);
 
       const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-      const folderPath  = settings?.targetFolderPath;
-      const password    = settings?.dbPassword || 'ILoveMyINDIA';
+      const folderPath = settings?.targetFolderPath;
+      const password = settings?.dbPassword || getDefaultBusyPassword();
 
       if (folderPath) {
         const engine = new SyncEngine(folderPath, password);
@@ -1942,7 +2955,7 @@ router.post('/settings/clear-data', async (req, res) => {
     console.log('[ClearData] Wiping ALL companies and synced records from database...');
 
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => {});
+      await tx.$executeRawUnsafe('PRAGMA foreign_keys = OFF;').catch(() => { });
 
       const tables = [
         'scheduledMessage',
@@ -1973,15 +2986,15 @@ router.post('/settings/clear-data', async (req, res) => {
         }
       }
 
-      await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => {});
+      await tx.$executeRawUnsafe('PRAGMA foreign_keys = ON;').catch(() => { });
     });
 
     console.log('[ClearData] All data wiped. Starting full re-sync for all companies...');
 
     const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-    const folderPath     = settings?.targetFolderPath;
+    const folderPath = settings?.targetFolderPath;
     const targetCompCode = companyCode || settings?.targetCompanyCode;
-    const password       = settings?.dbPassword || 'ILoveMyINDIA';
+    const password = settings?.dbPassword || getDefaultBusyPassword();
 
     if (!folderPath) {
       return res.status(200).json({ success: true, message: 'All company data cleared. No saved folder path found — please run a manual sync from Settings.' });
@@ -2015,7 +3028,7 @@ router.get('/settings/preferences', async (req, res) => {
 router.post('/settings/preferences', async (req, res) => {
   try {
     const { autoSyncEnabled, autoBackupOnLogout, hideZeroTxnMasters, syncIntervalMinutes, targetFolderPath, targetCompanyCode } = req.body;
-    
+
     const settings = await prisma.syncSettings.upsert({
       where: { id: 'default' },
       update: {
@@ -2036,14 +3049,14 @@ router.post('/settings/preferences', async (req, res) => {
         targetCompanyCode
       }
     });
-    
+
     if (targetFolderPath || targetCompanyCode) {
       try {
         const bdsWatcherService = require('../services/bdsWatcherService');
-        bdsWatcherService.restart(targetFolderPath, targetCompanyCode).catch(() => {});
-      } catch  {}
+        bdsWatcherService.restart(targetFolderPath, targetCompanyCode).catch(() => { });
+      } catch { }
     }
-    
+
     res.json(settings);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -2077,6 +3090,32 @@ router.post('/outstanding/send-reminder', accountingDashboardController.sendRemi
 const itemDashboardController = require('../controllers/itemDashboardController');
 
 router.get('/expiry-management', itemDashboardController.getExpiryManagement);
+router.get('/item-analytics', itemDashboardController.getItemAnalytics);
+
+// Fast In-Memory Quick Lookup & Search (< 1ms from RAM)
+router.get('/items/quick-lookup', async (req, res) => {
+  try {
+    const code = req.query.code || req.query.barcode || req.query.q;
+    const masterCache = require('../services/masterCacheService');
+    const item = await masterCache.findItemQuick(code, req.resolved);
+    res.json({ success: true, item });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/items/quick-search', async (req, res) => {
+  try {
+    const q = req.query.q || '';
+    const limit = parseInt(req.query.limit, 10) || 25;
+    const masterCache = require('../services/masterCacheService');
+    const items = await masterCache.searchItemsInMemory(q, req.resolved, limit);
+    res.json({ success: true, items });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 router.get('/items', itemDashboardController.getItems);
 router.put('/items/:id/smart-message', itemDashboardController.updateSmartMessage);
 router.put('/items/:id/opening-stock', itemDashboardController.updateOpeningStock);
@@ -2097,6 +3136,81 @@ router.post('/message-queue/send-all', smartMessageDashboardController.sendAll);
 router.delete('/message-queue/all', smartMessageDashboardController.clearMessageQueue);
 router.delete('/message-queue', smartMessageDashboardController.clearMessageQueue);
 router.delete('/message-queue/:id', smartMessageDashboardController.deleteMessageQueueItem);
+
+// 🌿 Agronomy & Smart Messaging Cascade Rules & Status
+const smartGroupRulesService = require('../services/smartGroupRulesService');
+
+router.get('/smart-messaging/status', async (req, res) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const settingsFile = path.resolve(__dirname, '../../data/smart_messaging_settings.json');
+    let enabled = true;
+    if (fs.existsSync(settingsFile)) {
+      try { enabled = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).enabled !== false; } catch (_) {}
+    }
+    res.json({ success: true, enabled });
+  } catch (err) {
+    res.json({ success: true, enabled: true });
+  }
+});
+
+router.post('/smart-messaging/status', async (req, res) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const settingsFile = path.resolve(__dirname, '../../data/smart_messaging_settings.json');
+    const enabled = req.body.enabled !== false;
+    fs.writeFileSync(settingsFile, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2));
+    res.json({ success: true, enabled });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/smart-messaging/group-rules', (req, res) => {
+  try {
+    const rules = smartGroupRulesService.getAllRules();
+    res.json({ success: true, rules });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/smart-messaging/group-rules', (req, res) => {
+  try {
+    smartGroupRulesService.saveRule(req.body);
+    const rules = smartGroupRulesService.getAllRules();
+    res.json({ success: true, rules });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/smart-messaging/group-rules/:id', (req, res) => {
+  try {
+    smartGroupRulesService.deleteRule(req.params.id);
+    const rules = smartGroupRulesService.getAllRules();
+    res.json({ success: true, rules });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/smart-messaging/history', async (req, res) => {
+  try {
+    const stats = await smartMessageDashboardController.getMessageStats ? null : null;
+    const history = await prisma.scheduledMessage.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100
+    });
+    res.json({ success: true, history, stats: { total: history.length } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/smart-messaging/retry/:id', smartMessageDashboardController.sendNow);
 
 
 router.get('/party-analytics', partiesDashboardController.getPartyAnalytics);
@@ -2213,6 +3327,152 @@ router.get('/settings/feedback/download/:id', async (req, res) => {
     res.download(fileInfo.filePath, fileInfo.fileName || 'feedback_log.txt');
   } catch (err) {
     res.status(500).send('Error downloading log file: ' + err.message);
+  }
+});
+
+const { auditFinancialAccuracy } = require('../utils/doubleEntryAuditor');
+router.get('/integrity-audit', async (req, res) => {
+  try {
+    const { companyId, financialYearId } = req.query;
+    const report = await auditFinancialAccuracy(companyId, financialYearId);
+    res.json({ success: true, report });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─── Staff Users & Role Permissions ──────────────────────────────────────────
+router.get('/settings/users', async (req, res) => {
+  try {
+    const users = await basePrisma.user.findMany({
+      select: { id: true, username: true, name: true, role: true, createdAt: true, updatedAt: true },
+      orderBy: { createdAt: 'asc' }
+    });
+    res.json({ success: true, users });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/settings/users', async (req, res) => {
+  try {
+    const { username, password, name, role } = req.body || {};
+    if (!username || !password || !name) {
+      return res.status(400).json({ success: false, error: 'Username, name, and password are required.' });
+    }
+    const cleanUsername = String(username).trim().toLowerCase();
+    const validRoles = ['ADMIN', 'ACCOUNTANT', 'CASHIER', 'VIEWER'];
+    const normRole = validRoles.includes(String(role || '').toUpperCase())
+      ? String(role).toUpperCase()
+      : 'CASHIER';
+    const existing = await basePrisma.user.findUnique({ where: { username: cleanUsername } });
+    if (existing) {
+      return res.status(400).json({ success: false, error: 'Username already exists.' });
+    }
+    const created = await basePrisma.user.create({
+      data: {
+        username: cleanUsername,
+        password: hashPasswordSecure(String(password)),
+        name: String(name).trim(),
+        role: normRole
+      },
+      select: { id: true, username: true, name: true, role: true, createdAt: true, updatedAt: true }
+    });
+    res.json({ success: true, user: created, message: `User "${created.username}" created.` });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/settings/users/:id', async (req, res) => {
+  try {
+    const { name, role, password } = req.body || {};
+    const validRoles = ['ADMIN', 'ACCOUNTANT', 'CASHIER', 'VIEWER'];
+    const data = {};
+    if (name !== undefined && String(name).trim()) data.name = String(name).trim();
+    if (role !== undefined && validRoles.includes(String(role).toUpperCase())) {
+      data.role = String(role).toUpperCase();
+    }
+    if (password && String(password).length >= 4) {
+      data.password = hashPasswordSecure(String(password));
+    }
+    const updated = await basePrisma.user.update({
+      where: { id: String(req.params.id) },
+      data,
+      select: { id: true, username: true, name: true, role: true, createdAt: true, updatedAt: true }
+    });
+    res.json({ success: true, user: updated, message: `Updated user "${updated.username}".` });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/settings/users/:id', async (req, res) => {
+  try {
+    const target = await basePrisma.user.findUnique({ where: { id: String(req.params.id) } });
+    if (!target) return res.status(404).json({ success: false, error: 'User not found.' });
+    if (target.username === 'admin' || (req.user?.id && req.user.id === target.id)) {
+      return res.status(400).json({ success: false, error: 'Primary admin or currently active user cannot be deleted.' });
+    }
+    await basePrisma.user.delete({ where: { id: target.id } });
+    res.json({ success: true, message: `Removed user "${target.username}".` });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─── Company Accounting & Alert Defaults ─────────────────────────────────────
+const BASE_COMPANY_DEFAULTS = {
+  defaultCreditDays: 30,
+  negativeStockMode: 'WARN',
+  defaultPdfFormat: 'A4',
+  lowStockAlertThreshold: 5,
+  whatsappQuietHoursEnabled: false,
+  whatsappQuietStart: '21:00',
+  whatsappQuietEnd: '08:00',
+  showCompanyBrandingOnExport: true
+};
+
+router.get('/settings/company-defaults', async (req, res) => {
+  try {
+    const key = String(req.query.companyId || req.headers['x-company-id'] || 'default').trim() || 'default';
+    const store = readCompanySettingsStore();
+    const record = store[key] || {};
+    res.json({
+      success: true,
+      companyKey: key,
+      defaults: { ...BASE_COMPANY_DEFAULTS, ...record }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/settings/company-defaults', async (req, res) => {
+  try {
+    const key = String(req.body?.companyId || req.headers['x-company-id'] || 'default').trim() || 'default';
+    const store = readCompanySettingsStore();
+    const prev = store[key] || {};
+    const body = req.body || {};
+    const next = {
+      ...BASE_COMPANY_DEFAULTS,
+      ...prev,
+      ...(body.defaultCreditDays !== undefined ? { defaultCreditDays: Math.max(0, Number(body.defaultCreditDays) || 0) } : {}),
+      ...(body.negativeStockMode !== undefined ? { negativeStockMode: String(body.negativeStockMode).toUpperCase() } : {}),
+      ...(body.defaultPdfFormat !== undefined ? { defaultPdfFormat: String(body.defaultPdfFormat).toUpperCase() } : {}),
+      ...(body.lowStockAlertThreshold !== undefined ? { lowStockAlertThreshold: Math.max(0, Number(body.lowStockAlertThreshold) || 0) } : {}),
+      ...(body.whatsappQuietHoursEnabled !== undefined ? { whatsappQuietHoursEnabled: Boolean(body.whatsappQuietHoursEnabled) } : {}),
+      ...(body.whatsappQuietStart !== undefined ? { whatsappQuietStart: String(body.whatsappQuietStart) } : {}),
+      ...(body.whatsappQuietEnd !== undefined ? { whatsappQuietEnd: String(body.whatsappQuietEnd) } : {}),
+      ...(body.showCompanyBrandingOnExport !== undefined ? { showCompanyBrandingOnExport: Boolean(body.showCompanyBrandingOnExport) } : {}),
+      lastSavedAt: new Date().toISOString(),
+      lastSavedBy: req.user?.username || 'admin'
+    };
+    store[key] = next;
+    writeCompanySettingsStore(store);
+    res.json({ success: true, companyKey: key, defaults: next, message: 'Company defaults saved.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

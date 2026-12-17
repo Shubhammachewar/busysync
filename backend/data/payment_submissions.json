@@ -11,7 +11,7 @@
     "voucherId": null,
     "vchNo": "POS03142",
     "notes": "Paid at shop counter via QR code",
-    "status": "PENDING_VERIFICATION",
+    "status": "REJECTED",
     "submittedAt": "2026-10-26T06:17:39.588Z",
     "verifiedAt": null,
     "verifiedBy": null
@@ -28,7 +28,7 @@
     "voucherId": null,
     "vchNo": "26-27/POS04428",
     "notes": "NARRATION",
-    "status": "PENDING_VERIFICATION",
+    "status": "REJECTED",
     "submittedAt": "2026-10-26T06:12:02.325Z",
     "verifiedAt": null,
     "verifiedBy": null

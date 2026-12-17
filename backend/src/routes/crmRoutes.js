@@ -11,6 +11,9 @@ const passbookService = require('../services/passbookService');
 const passbookRevocationService = require('../services/passbookRevocationService');
 const pdfService = require('../services/pdfService');
 const tunnelService = require('../services/tunnelService');
+const storeService = require('../services/storeService');
+const monthlyLedgerService = require('../services/monthlyLedgerService');
+const QRCode = require('qrcode');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -34,15 +37,16 @@ const brandingUpload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }
 });
 
+const { resolveCompanyAndFy, resolvePrimaryCompanyCode } = require('../utils/companyHelper');
+const { getDefaultBusyDataFolder } = require('../config/appConfig');
 const { formatBusyMessage, parseBusyInvoice, PRESET_TEMPLATES } = require('../utils/busyMessageFormatter');
+const spintaxAi = require('../utils/spintaxAi');
 const { requireAuth } = require('../middleware/authMiddleware');
 
 // Route guard: Require authentication for CRM management routes while allowing Busy ERP /busy-send
 router.use((req, res, next) => {
   const p = req.path || '';
-  const xSource = String(req.headers['x-source'] || '');
-  const userAgent = String(req.headers['user-agent'] || '');
-  if (p === '/busy-send' || p.startsWith('/busy-send') || /krushak/i.test(xSource) || /krushak/i.test(userAgent)) {
+  if (p === '/busy-send' || p.startsWith('/busy-send')) {
     return next();
   }
   return requireAuth(req, res, next);
@@ -734,12 +738,6 @@ router.post('/chatbot-settings', async (req, res) => {
 router.get('/chatbot-logs', async (req, res) => {
   try {
     const logs = await prisma.chatbotLog.findMany({
-      where: {
-        NOT: [
-          { mobileNo: '917020954451' },
-          { mobileNo: '7020954451' }
-        ]
-      },
       orderBy: { createdAt: 'desc' },
       take: 100
     });
@@ -970,7 +968,8 @@ router.post('/chatbot-nodes/test-simulate', async (req, res) => {
     if (!matchedNode) {
       // Return Main Menu response simulation
       const rootNodes = nodes.filter(n => !n.parentKey).sort((a,b) => a.sortOrder - b.sortOrder);
-      let menuText = `*Welcome to Krushak Krushi Kendra!* 🌾\n_Your Trusted Agricultural Partner_\n\nPlease select an option by replying with a number:\n\n`;
+      const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+      let menuText = `*Welcome to ${syncSettings?.shopName || 'BusySync Business'}!*\n\nPlease select an option by replying with a number:\n\n`;
       rootNodes.forEach(rn => {
         menuText += `${rn.triggerKey}️⃣ *${rn.title}*\n`;
       });
@@ -1002,8 +1001,8 @@ router.post('/chatbot-nodes/test-simulate', async (req, res) => {
       replyText = replyText.replace(/{{points}}/g, '250');
       replyText = replyText.replace(/{{tier}}/g, 'Gold Member');
     } else if (matchedNode.actionType === 'SUPPORT_REQUEST') {
-      replyText = replyText.replace(/{{shopName}}/g, 'Shubham Krushi Kendra');
-      replyText = replyText.replace(/{{shopPhone}}/g, '+91 98765 43210');
+      replyText = replyText.replace(/{{shopName}}/g, 'Sample Store');
+      replyText = replyText.replace(/{{shopPhone}}/g, '');
     } else if (matchedNode.actionType === 'CATALOGUE_ITEMS') {
       replyText = replyText.replace(/{{itemList}}/g, '• *Urea Fertilizer 50kg* - Stock: 120\n• *DAP 18-46-0* - Stock: 85');
     }
@@ -1233,7 +1232,7 @@ router.post('/chatbot-nodes/test-send-whatsapp', async (req, res) => {
     if (!matchedNode) {
       const rootNodes = nodes.filter(n => !n.parentKey).sort((a,b) => a.sortOrder - b.sortOrder);
       const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-      replyText = `*[TEST BOT MESSAGE]* 🤖\n*Welcome to ${syncSettings?.shopName || 'Krushak Krushi Kendra'}!* 🌾\n_Your Trusted Agricultural Partner_\n\nPlease select an option by replying with a number:\n\n`;
+      replyText = `*[TEST BOT MESSAGE]* 🤖\n*Welcome to ${syncSettings?.shopName || 'BusySync Business'}!*\n\nPlease select an option by replying with a number:\n\n`;
       rootNodes.forEach(rn => {
         replyText += `${rn.triggerKey}️⃣ *${rn.title}*\n`;
       });
@@ -1254,8 +1253,8 @@ router.post('/chatbot-nodes/test-send-whatsapp', async (req, res) => {
         replyText = replyText.replace(/{{recentTransactions}}/g, 'No recent dues.');
         replyText = replyText.replace(/{{points}}/g, '100');
         replyText = replyText.replace(/{{tier}}/g, 'Standard Member');
-        replyText = replyText.replace(/{{shopName}}/g, syncSettings?.shopName || 'Krushak Krushi Kendra');
-        replyText = replyText.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '+91 98765 43210');
+        replyText = replyText.replace(/{{shopName}}/g, syncSettings?.shopName || 'BusySync Business');
+        replyText = replyText.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '');
         replyText = replyText.replace(/{{itemList}}/g, '• *Urea 50kg* - Stock: 100\n• *DAP 50kg* - Stock: 50');
         replyText = `*[TEST BOT MESSAGE]* 🤖\n\n${replyText}`;
       }
@@ -1270,7 +1269,7 @@ router.post('/chatbot-nodes/test-send-whatsapp', async (req, res) => {
 
 
 
-// Direct Send WhatsApp Message (used by Smart Reminders, CRM, and Krushak Media Bridge)
+// Direct Send WhatsApp Message (used by Smart Reminders, CRM, and Media Bridge)
 router.post('/send-whatsapp', async (req, res) => {
   try {
     const { phone, message, mediaUrl, accountCode, type, source, skipFooter, noFooter } = req.body;
@@ -1278,25 +1277,20 @@ router.post('/send-whatsapp', async (req, res) => {
       return res.status(400).json({ error: 'Phone and message or mediaUrl are required' });
     }
 
-    const userAgent = String(req.headers['user-agent'] || '');
-    const xSource = String(req.headers['x-source'] || '');
-    const isKrushakMedia = /krushak/i.test(userAgent) ||
-                           /krushak/i.test(xSource) ||
-                           /krushak/i.test(String(source || '')) ||
-                           /krushak/i.test(String(type || '')) ||
-                           String(type || '').toLowerCase() === 'promo' ||
+    const skipMediaFooter = String(type || '').toLowerCase() === 'promo' ||
                            skipFooter === true ||
-                           noFooter === true;
+                           noFooter === true ||
+                           String(source || '').toUpperCase() === 'PROMO_MEDIA';
 
-    const dispatchType = isKrushakMedia ? (type || 'KRUSHAK_MEDIA') : (type || 'PAYMENT_REMINDER');
+    const dispatchType = skipMediaFooter ? (type || 'PROMO_MEDIA') : (type || 'PAYMENT_REMINDER');
     const sendOptions = {
-      skipFooter: isKrushakMedia || skipFooter === true || noFooter === true,
-      isKrushakMedia,
-      source: isKrushakMedia ? 'KRUSHAK_MEDIA' : (source || 'CRM')
+      skipFooter: skipMediaFooter,
+      skipMediaFooter,
+      source: source || (skipMediaFooter ? 'PROMO_MEDIA' : 'CRM')
     };
 
-    if (isKrushakMedia) {
-      console.log(`[CRM] Incoming WhatsApp dispatch request from Krushak Media (Type: ${dispatchType}, SkipFooter: true)`);
+    if (skipMediaFooter) {
+      console.log(`[CRM] Incoming WhatsApp dispatch request (Type: ${dispatchType}, SkipFooter: true)`);
     }
 
     if (whatsappService.getStatus().status !== 'CONNECTED') {
@@ -1383,11 +1377,14 @@ router.post('/reminders/rules/simulate-targets', async (req, res) => {
     const { minDueAmount = 0, excludedGroups = '', excludedAccounts = '', ruleMode = 'DYNAMIC_RECEIVABLES', accounts = [] } = req.body;
     
     const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
-    const allFys = await prisma.financialYear.findMany({ orderBy: { folderName: 'asc' } });
-    const allowedFyIds = allFys.map(f => f.id);
-    const allPartiesMap = await calculateOutstandingBalances(prisma, null, allowedFyIds);
+    const { resolveCompanyAndFy } = require('../utils/companyHelper');
+    const resolved = await resolveCompanyAndFy(prisma, req.body, req);
+    const allowedFyIds = resolved.companyFyIds;
+    const allPartiesMap = await calculateOutstandingBalances(prisma, resolved.companyId, allowedFyIds);
 
-    const allDbAccounts = await prisma.account.findMany();
+    const allDbAccounts = await prisma.account.findMany({
+      where: resolved.companyId ? { companyId: resolved.companyId } : {}
+    });
     const groupExclusions = new Set(String(excludedGroups || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     const accountExclusions = new Set(String(excludedAccounts || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 
@@ -1583,9 +1580,10 @@ router.post('/reminders/rules/:id/send-now', async (req, res) => {
     if (!rule) return res.status(404).json({ error: 'Rule not found' });
     
     const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
-    const allFys = await prisma.financialYear.findMany({ orderBy: { folderName: 'asc' } });
-    const allowedFyIds = allFys.map(f => f.id);
-    const allPartiesMap = await calculateOutstandingBalances(prisma, null, allowedFyIds);
+    const { resolveCompanyAndFy } = require('../utils/companyHelper');
+    const resolved = await resolveCompanyAndFy(prisma, req.body, req);
+    const allowedFyIds = resolved.companyFyIds;
+    const allPartiesMap = await calculateOutstandingBalances(prisma, resolved.companyId, allowedFyIds);
 
     const groupExclusions = new Set(String(rule.excludedGroups || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     const accountExclusions = new Set(String(rule.excludedAccounts || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
@@ -1596,7 +1594,9 @@ router.post('/reminders/rules/:id/send-now', async (req, res) => {
     let targetAccounts = [];
 
     if (rule.ruleMode === 'DYNAMIC_RECEIVABLES') {
-      const allDbAccounts = await prisma.account.findMany();
+      const allDbAccounts = await prisma.account.findMany({
+        where: resolved.companyId ? { companyId: resolved.companyId } : {}
+      });
       allDbAccounts.forEach(acc => {
         const outInfo = allPartiesMap[acc.masterCode] || allPartiesMap[acc.name] || {};
         const bal = outInfo.balance || Math.abs(acc.openingBal || 0);
@@ -1912,13 +1912,27 @@ function applyAffixes(baseName, { prefix = '', prefixFormat = 'DASH', prependPre
 }
 
 let cachedCustomerPhoneMap = null;
-let lastCustomerPhoneMapCache = 0;
+const scopedCustomerPhoneMaps = new Map();
 const CUSTOMER_MAP_TTL_MS = 5 * 60 * 1000; // 5 min cache
 
-async function getBusyCustomerPhoneMap(forceRefresh = false) {
+async function resolvePfaCustomerScope(req) {
+  try {
+    const resolved = await resolveCompanyAndFy(prisma, { ...(req.query || {}), ...(req.body || {}) }, req);
+    const code = String(resolved?.companyCode || req.headers?.['x-company-code'] || '').trim().toUpperCase();
+    const isPfa = code.startsWith('PFA_') || code.startsWith('ADV_') || String(req.query?.software || req.body?.software || '').toUpperCase() === 'ADV';
+    if (isPfa && resolved?.companyId) {
+      return { isPfa: true, companyId: resolved.companyId, financialYearId: resolved.financialYearId || null, companyCode: code };
+    }
+  } catch (_) {}
+  return { isPfa: false };
+}
+
+async function getBusyCustomerPhoneMap(forceRefresh = false, scope = {}) {
   const now = Date.now();
-  if (!forceRefresh && cachedCustomerPhoneMap && (now - lastCustomerPhoneMapCache < CUSTOMER_MAP_TTL_MS)) {
-    return cachedCustomerPhoneMap;
+  const cacheKey = scope?.companyId ? `${scope.companyId}:${scope.financialYearId || 'ALL'}` : 'GLOBAL';
+  const cached = scopedCustomerPhoneMaps.get(cacheKey);
+  if (!forceRefresh && cached && (now - cached.ts < CUSTOMER_MAP_TTL_MS)) {
+    return cached.map;
   }
 
   const customerMap = new Map();
@@ -1930,10 +1944,18 @@ async function getBusyCustomerPhoneMap(forceRefresh = false) {
   try {
     // 1. Scan Vouchers (sales bills with partyName, mobileNo, address/village)
     // Order by date desc so most recent invoices take priority
+    const voucherWhere = {
+      mobileNo: { not: null },
+      ...(scope?.companyId
+        ? {
+            financialYear: scope.financialYearId
+              ? { id: scope.financialYearId }
+              : { companyId: scope.companyId }
+          }
+        : {})
+    };
     const vouchers = await prisma.voucher.findMany({
-      where: {
-        mobileNo: { not: null }
-      },
+      where: voucherWhere,
       select: {
         partyName: true,
         mobileNo: true,
@@ -1974,7 +1996,8 @@ async function getBusyCustomerPhoneMap(forceRefresh = false) {
     // 2. Scan Accounts (master customer accounts)
     const accounts = await prisma.account.findMany({
       where: {
-        mobileNo: { not: null }
+        mobileNo: { not: null },
+        ...(scope?.companyId ? { companyId: scope.companyId } : {})
       },
       select: {
         masterCode: true,
@@ -2019,8 +2042,7 @@ async function getBusyCustomerPhoneMap(forceRefresh = false) {
     console.warn('[CRM] Error querying accounts for customer phone map:', err.message);
   }
 
-  cachedCustomerPhoneMap = customerMap;
-  lastCustomerPhoneMapCache = now;
+  scopedCustomerPhoneMaps.set(cacheKey, { map: customerMap, ts: now });
   return customerMap;
 }
 
@@ -2033,14 +2055,47 @@ const escapeCsvValue = (val) => {
   return str;
 };
 
+const extractValidPhone = (p) => {
+  if (!p) return '';
+  // 1. If participant has pre-resolved valid phone info from baileysAdapter
+  if (p.isValidPhone && p.mobileNo && /^[6-9]\d{9}$/.test(p.mobileNo)) {
+    return String(p.mobileNo);
+  }
+  // 2. If it is explicitly an unmapped LID, never slice its digits into a fake number
+  if (p.isLid || String(p.id || '').includes('@lid')) {
+    if (p.mobileNo && /^[6-9]\d{9}$/.test(p.mobileNo)) {
+      return String(p.mobileNo);
+    }
+    return '';
+  }
+  // 3. Clean raw digits from mobileNo, user or id
+  const raw = String(p.mobileNo || p.user || p.id || '').split('@')[0];
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
+    return digits;
+  }
+  if (digits.length === 12 && digits.startsWith('91')) {
+    const last10 = digits.slice(2);
+    if (/^[6-9]\d{9}$/.test(last10)) return last10;
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    const last10 = digits.slice(1);
+    if (/^[6-9]\d{9}$/.test(last10)) return last10;
+  }
+  return '';
+};
+
 const formatGooglePhoneNumber = (phoneStr) => {
   if (!phoneStr) return '';
   const digits = String(phoneStr).replace(/[^0-9]/g, '');
-  if (digits.length === 10) return `+91${digits}`;
-  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
-  if (digits.length === 11 && digits.startsWith('0')) return `+91${digits.slice(1)}`;
-  if (String(phoneStr).trim().startsWith('+')) return String(phoneStr).trim();
-  return digits.length >= 7 ? `+${digits}` : String(phoneStr).trim();
+  if (digits.length === 10 && /^[6-9]/.test(digits)) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) return `+${digits}`;
+  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) return `+91${digits.slice(1)}`;
+  if (String(phoneStr).trim().startsWith('+')) {
+    const cleanPlus = String(phoneStr).trim().replace(/[^0-9+]/g, '');
+    if (cleanPlus.length >= 10) return cleanPlus;
+  }
+  return '';
 };
 
 const GOOGLE_CSV_COLUMNS = [
@@ -2065,14 +2120,155 @@ router.get('/whatsapp/lookup-customer', async (req, res) => {
     const rawPhone = req.query.phone || req.query.mobileNo || '';
     if (!rawPhone) return res.status(400).json({ error: 'Phone number is required' });
     const digits = String(rawPhone).replace(/[^0-9]/g, '').slice(-10);
-    const map = await getBusyCustomerPhoneMap();
+    const pfaScope = await resolvePfaCustomerScope(req);
+    const map = await getBusyCustomerPhoneMap(false, pfaScope);
     const customer = map.get(digits);
     if (!customer) {
-      return res.json({ found: false, phone: digits, message: 'No customer found in BusySync database with this number.' });
+      return res.json({ found: false, phone: digits, message: pfaScope.isPfa ? 'No farmer/customer found in this PFA company with this number.' : 'No customer found in BusySync database with this number.' });
     }
     return res.json({ found: true, ...customer });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// PFA-Only Customer & Village Directory for WhatsApp Official Gateway
+router.get('/whatsapp/pfa/directory', async (req, res) => {
+  try {
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
+    if (!resolved?.companyId) {
+      return res.status(400).json({ success: false, error: 'Active PFA company required' });
+    }
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const villageFilter = String(req.query.village || '').trim().toUpperCase();
+    const filterMode = String(req.query.filter || 'ALL').toUpperCase();
+
+    const accounts = await prisma.account.findMany({
+      where: {
+        companyId: resolved.companyId,
+        parentGrp: { in: ['Sundry Debtors', 'Sundry Creditors'] }
+      },
+      select: {
+        id: true,
+        masterCode: true,
+        name: true,
+        parentGrp: true,
+        mobileNo: true,
+        address: true,
+        openingBal: true
+      },
+      orderBy: { name: 'asc' }
+    });
+
+    const villageCounts = new Map();
+    let withMobile = 0;
+    let missingMobile = 0;
+
+    const enriched = accounts.map(acc => {
+      const phones = extractClean10DigitNumbers(acc.mobileNo);
+      const mobile = phones[0] || '';
+      if (mobile) withMobile += 1;
+      else missingMobile += 1;
+      const village = cleanVillageName(acc.address) || '';
+      if (village) {
+        const vKey = village.toUpperCase();
+        villageCounts.set(vKey, (villageCounts.get(vKey) || 0) + 1);
+      }
+      return {
+        id: acc.id,
+        masterCode: acc.masterCode,
+        name: acc.name,
+        parentGrp: acc.parentGrp,
+        mobileNo: mobile,
+        address: acc.address || '',
+        village,
+        openingBal: Number(acc.openingBal || 0)
+      };
+    });
+
+    const filtered = enriched.filter(acc => {
+      if (filterMode === 'WITH_MOBILE' && !acc.mobileNo) return false;
+      if (filterMode === 'MISSING_MOBILE' && acc.mobileNo) return false;
+      if (villageFilter && villageFilter !== 'ALL' && acc.village.toUpperCase() !== villageFilter) return false;
+      if (q) {
+        return (
+          (acc.name || '').toLowerCase().includes(q) ||
+          (acc.mobileNo || '').includes(q) ||
+          (acc.village || '').toLowerCase().includes(q) ||
+          (acc.address || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    const villages = Array.from(villageCounts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 60);
+
+    let watcherStatus = { running: false, folder: 'C:\\pfa91' };
+    try {
+      const advWatcher = require('../../AdvPack/advWatcherService');
+      if (advWatcher?.getStatus) watcherStatus = advWatcher.getStatus();
+    } catch (_) {}
+
+    return res.json({
+      success: true,
+      companyCode: resolved.companyCode,
+      stats: {
+        totalAccounts: accounts.length,
+        withMobile,
+        missingMobile,
+        villagesCount: villageCounts.size
+      },
+      villages,
+      watcherStatus,
+      accounts: filtered.slice(0, 200),
+      totalFiltered: filtered.length
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// PFA-Only 1-Click Send Digital Passbook Link
+router.post('/whatsapp/pfa/send-passbook-link', async (req, res) => {
+  try {
+    const { phone, partyName = 'Farmer' } = req.body || {};
+    const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10) {
+      return res.status(400).json({ success: false, error: 'Valid 10-digit WhatsApp number required' });
+    }
+    const pbToken = passbookService.generatePassbookToken(digits);
+    const waSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const baseUrl = (waSetting?.busyPassbookBaseUrl || 'https://passbook.busysync.in').trim().replace(/\/+$/, '');
+    const passbookUrl = `${baseUrl}/p/${pbToken}`;
+    const shopName = syncSetting?.shopName || 'Krushi Kendra';
+    const msg = `नमस्कार *${partyName}* जी 🙏\n\nआपले *${shopName}* चे डिजिटल पासबुक पाहण्यासाठी, जुनी बिले डाऊनलोड करण्यासाठी व बाकी रक्कम भरण्यासाठी खालील लिंकवर क्लिक करा:\n${passbookUrl}\n\nधन्यवाद! 🌱`;
+    await whatsappService.sendMessage(`91${digits}`, msg, 'PFA_PASSBOOK_LINK');
+    return res.json({ success: true, passbookUrl, message: `Passbook link sent to +91${digits}` });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// PFA-Only 1-Click Send Outstanding / Payment Reminder
+router.post('/whatsapp/pfa/send-reminder', async (req, res) => {
+  try {
+    const { phone, partyName = 'Farmer', balance = 0 } = req.body || {};
+    const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10) {
+      return res.status(400).json({ success: false, error: 'Valid 10-digit WhatsApp number required' });
+    }
+    const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const shopName = syncSetting?.shopName || 'Krushi Kendra';
+    const amtText = Number(balance) > 0 ? ` *₹${Number(balance).toLocaleString('en-IN')}*` : '';
+    const msg = `नमस्कार *${partyName}* जी 🙏\n\n*${shopName}* कडील आपली बाकी रक्कम${amtText} जमा करण्याची विनंती आहे. कृपया सोयीनुसार भरणा करावा.\n\nधन्यवाद! 🌱`;
+    await whatsappService.sendMessage(`91${digits}`, msg, 'PFA_REMINDER');
+    return res.json({ success: true, message: `Reminder sent to +91${digits}` });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -2090,8 +2286,9 @@ router.get('/whatsapp/groups/:groupId/participants', async (req, res) => {
       console.warn('[WhatsApp] Could not fetch live participants:', err.message);
     }
 
-    // 2. Fetch Busy Customer Phone Map (Vouchers + Accounts)
-    const customerMap = await getBusyCustomerPhoneMap();
+    // 2. Fetch Customer Phone Map (scoped for PFA)
+    const pfaScope = await resolvePfaCustomerScope(req);
+    const customerMap = await getBusyCustomerPhoneMap(false, pfaScope);
 
     // 3. Check SQLite Stored WhatsApp Group Member register
     let storedMembers = [];
@@ -2154,12 +2351,14 @@ router.get('/whatsapp/groups/:groupId/participants', async (req, res) => {
 
     // 5. Enrich each participant with NAME, VILLAGE format and optional group prefix & suffix
     const enriched = rawParticipants.map((p, idx) => {
-      const rawUser = p.user || p.mobileNo || '';
-      const cleanPhone = String(rawUser).replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
       const stored = cleanPhone ? storedByPhone.get(cleanPhone) : null;
 
-      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : `Member #${idx + 1}`;
+      const fallbackName = cleanPhone
+        ? `Customer ${cleanPhone}`
+        : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Member #${idx + 1}`));
       // Priority: BusySync formatted Name, Village -> Stored Name -> WA Name -> Fallback
       const baseFormatted = busyCust?.formattedNameVillage || stored?.partyName || p.name || p.pushname || fallbackName;
       const nameWithAffixes = applyAffixes(baseFormatted, {
@@ -2173,9 +2372,11 @@ router.get('/whatsapp/groups/:groupId/participants', async (req, res) => {
       const resolvedName = (prependGroupPrefix || appendGroupSuffix) ? nameWithAffixes : baseFormatted;
 
       return {
-        id: p.id || `${cleanPhone}@c.us`,
-        mobileNo: cleanPhone || rawUser,
-        fullPhone: rawUser,
+        id: p.id || (cleanPhone ? `${cleanPhone}@c.us` : `member_${idx + 1}`),
+        mobileNo: cleanPhone || '',
+        fullPhone: cleanPhone ? `91${cleanPhone}` : (p.fullPhone || ''),
+        isLid,
+        isValidPhone: Boolean(cleanPhone),
         name: resolvedName,
         nameWithSuffix: nameWithAffixes,
         nameWithAffixes: nameWithAffixes,
@@ -2261,9 +2462,11 @@ router.get('/whatsapp/groups/:groupId/export-google-csv', async (req, res) => {
     const groupPrefix = resolveGroupPrefix(groupId, groupTitle, parsedPrefixMap, setting?.defaultGroupPrefix, setting?.customStaticPrefix);
 
     const rows = (groupData.participants || []).map((p, idx) => {
-      const cleanPhone = String(p.user || p.mobileNo || '').replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
-      const baseFormatted = (busyCust?.formattedNameVillage || p.name || p.pushname || (cleanPhone ? `Customer ${cleanPhone}` : `Member #${idx + 1}`)).trim();
+      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Member #${idx + 1}`));
+      const baseFormatted = (busyCust?.formattedNameVillage || p.name || p.pushname || fallbackName).trim();
       const resolvedName = applyAffixes(baseFormatted, {
         prefix: groupPrefix,
         prefixFormat: groupPrefixFormat,
@@ -2289,7 +2492,7 @@ router.get('/whatsapp/groups/:groupId/export-google-csv', async (req, res) => {
         'Notes': notesArr.join(' | '),
         'Group Membership': groupLabel,
         'Phone 1 - Type': 'Mobile',
-        'Phone 1 - Value': formatGooglePhoneNumber(cleanPhone || p.mobileNo),
+        'Phone 1 - Value': formatGooglePhoneNumber(cleanPhone),
         'Address 1 - Type': 'Home',
         'Address 1 - Formatted': busyCust?.address || village,
         'Address 1 - Street': busyCust?.address || '',
@@ -2355,9 +2558,11 @@ router.get('/whatsapp/groups/:groupId/export-csv', async (req, res) => {
     const groupPrefix = resolveGroupPrefix(groupId, groupTitle, parsedPrefixMap, setting?.defaultGroupPrefix, setting?.customStaticPrefix);
 
     const rows = (groupData.participants || []).map((p, idx) => {
-      const cleanPhone = String(p.user || p.mobileNo || '').replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
-      const baseFormatted = busyCust?.formattedNameVillage || p.name || p.pushname || (cleanPhone ? `Customer ${cleanPhone}` : `Member #${idx + 1}`);
+      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Member #${idx + 1}`));
+      const baseFormatted = busyCust?.formattedNameVillage || p.name || p.pushname || fallbackName;
       const resolvedName = applyAffixes(baseFormatted, {
         prefix: groupPrefix,
         prefixFormat: groupPrefixFormat,
@@ -2370,7 +2575,7 @@ router.get('/whatsapp/groups/:groupId/export-csv', async (req, res) => {
       return [
         idx + 1,
         escapeCsvValue(resolvedName), // Format: [PREFIX -] NAME, VILLAGE [- SUFFIX]
-        cleanPhone ? `'+91${cleanPhone}` : escapeCsvValue(p.mobileNo),
+        cleanPhone ? `'+91${cleanPhone}` : (isLid ? 'Privacy Protected' : ''),
         p.role || 'Member',
         escapeCsvValue(groupPrefix),
         escapeCsvValue(groupSuffix),
@@ -2462,10 +2667,13 @@ const handleMultiGroupAggregate = async (req, res) => {
 
     // 4. Enrich unique participants with NAME, VILLAGE format & optional GROUP PREFIX & SUFFIX
     const enrichedParticipants = (result.participants || []).map((p, idx) => {
-      const cleanPhone = String(p.mobileNo || p.user || '').replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
 
-      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : `Community Member #${idx + 1}`;
+      const fallbackName = cleanPhone
+        ? `Customer ${cleanPhone}`
+        : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Community Member #${idx + 1}`));
       const baseFormatted = busyCust?.formattedNameVillage || p.name || p.pushname || fallbackName;
       const groupNames = (p.groups || []).map(g => g.name);
 
@@ -2495,8 +2703,11 @@ const handleMultiGroupAggregate = async (req, res) => {
       const resolvedName = (prependGroupPrefix || appendGroupSuffix) ? nameWithAffixes : baseFormatted;
 
       return {
-        id: p.id || `${cleanPhone}@c.us`,
-        mobileNo: cleanPhone || p.mobileNo,
+        id: p.id || (cleanPhone ? `${cleanPhone}@c.us` : `comm_${idx + 1}`),
+        mobileNo: cleanPhone || '',
+        fullPhone: cleanPhone ? `91${cleanPhone}` : (p.fullPhone || ''),
+        isLid,
+        isValidPhone: Boolean(cleanPhone),
         name: resolvedName,
         nameWithSuffix: nameWithAffixes,
         nameWithAffixes: nameWithAffixes,
@@ -2629,9 +2840,11 @@ const handleMultiGroupGoogleCsv = async (req, res) => {
     const groupPrefixFormat = req.query.groupPrefixFormat || req.body?.groupPrefixFormat || setting?.groupPrefixFormat || 'DASH';
 
     const rows = (participants || []).map((p, idx) => {
-      const cleanPhone = String(p.mobileNo || p.user || '').replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
-      const baseFormatted = (busyCust?.formattedNameVillage || p.name || p.pushname || (cleanPhone ? `Customer ${cleanPhone}` : `Member #${idx + 1}`)).trim();
+      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Member #${idx + 1}`));
+      const baseFormatted = (busyCust?.formattedNameVillage || p.name || p.pushname || fallbackName).trim();
 
       const memberPrefixes = (p.groups || [])
         .map(g => resolveGroupPrefix(g.id, g.name, parsedPrefixMap, setting?.defaultGroupPrefix, setting?.customStaticPrefix))
@@ -2675,7 +2888,7 @@ const handleMultiGroupGoogleCsv = async (req, res) => {
         'Notes': notesArr.join(' | '),
         'Group Membership': labelStr,
         'Phone 1 - Type': 'Mobile',
-        'Phone 1 - Value': formatGooglePhoneNumber(cleanPhone || p.mobileNo),
+        'Phone 1 - Value': formatGooglePhoneNumber(cleanPhone),
         'Address 1 - Type': 'Home',
         'Address 1 - Formatted': busyCust?.address || village,
         'Address 1 - Street': busyCust?.address || '',
@@ -2777,9 +2990,11 @@ const handleMultiGroupStandardCsv = async (req, res) => {
     ];
 
     const rows = (participants || []).map((p, idx) => {
-      const cleanPhone = String(p.mobileNo || p.user || '').replace(/[^0-9]/g, '').slice(-10);
+      const cleanPhone = extractValidPhone(p);
+      const isLid = Boolean(p.isLid || String(p.id || '').includes('@lid'));
       const busyCust = cleanPhone ? customerMap.get(cleanPhone) : null;
-      const baseFormatted = busyCust?.formattedNameVillage || p.name || p.pushname || (cleanPhone ? `Customer ${cleanPhone}` : `Member #${idx + 1}`);
+      const fallbackName = cleanPhone ? `Customer ${cleanPhone}` : (p.name || p.pushname || (isLid ? 'WhatsApp Privacy User' : `Member #${idx + 1}`));
+      const baseFormatted = busyCust?.formattedNameVillage || p.name || p.pushname || fallbackName;
 
       const memberPrefixes = (p.groups || [])
         .map(g => resolveGroupPrefix(g.id, g.name, parsedPrefixMap, setting?.defaultGroupPrefix, setting?.customStaticPrefix))
@@ -2809,7 +3024,7 @@ const handleMultiGroupStandardCsv = async (req, res) => {
       return [
         idx + 1,
         escapeCsvValue(resolvedName), // Format: [PREFIX -] NAME, VILLAGE [- SUFFIX]
-        cleanPhone ? `'+91${cleanPhone}` : escapeCsvValue(p.mobileNo),
+        cleanPhone ? `'+91${cleanPhone}` : (isLid ? 'Privacy Protected' : ''),
         grpCount,
         escapeCsvValue(groupNames),
         grpCount > 1 ? `YES (${grpCount} Groups)` : 'NO (1 Group)',
@@ -3395,12 +3610,13 @@ const handleBusySend = async (req, res) => {
       try { if (target.includes('%')) target = decodeURIComponent(target); } catch  {}
 
       // Candidate paths list (handles both absolute and relative / temp paths)
+      const busyDataRoot = getDefaultBusyDataFolder();
       const possiblePaths = [
         target,
         path.resolve(target),
         path.join('C:\\BusyWin\\Temp', path.basename(target)),
         path.join('C:\\BusyData\\Temp', path.basename(target)),
-        path.join('C:\\Busy Data\\Temp', path.basename(target)),
+        busyDataRoot ? path.join(busyDataRoot, 'Temp', path.basename(target)) : null,
         process.env.TEMP ? path.join(process.env.TEMP, path.basename(target)) : null,
         process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Temp', path.basename(target)) : null,
         path.join('C:\\Temp', path.basename(target)),
@@ -3451,10 +3667,11 @@ const handleBusySend = async (req, res) => {
 
     // Helper to find the most recently created Busy PDF in temp folders (within last 60s)
     const findRecentBusyPdf = () => {
+      const busyDataRoot = getDefaultBusyDataFolder();
       const searchDirs = [
         'C:\\BusyWin\\Temp',
         'C:\\BusyData\\Temp',
-        'C:\\Busy Data\\Temp',
+        busyDataRoot ? path.join(busyDataRoot, 'Temp') : null,
         process.env.TEMP,
         process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Temp') : null,
         'C:\\Temp'
@@ -3753,7 +3970,10 @@ const handleBusySend = async (req, res) => {
 
         if (cleanDigits && cleanDigits.length >= 10) {
           const pbToken = passbookService.generatePassbookToken(cleanDigits.slice(-10));
-          const baseUrl = (waSetting?.busyPassbookBaseUrl || 'http://localhost:3000').replace(/\/+$/, '');
+          const rawBase = (waSetting?.busyPassbookBaseUrl || 'https://passbook.busysync.in').trim();
+          const baseUrl = (rawBase.includes('localhost') || rawBase.includes('127.0.0.1') || !rawBase.startsWith('http'))
+            ? 'https://passbook.busysync.in'
+            : rawBase.replace(/\/+$/, '');
           if (pbToken) passbookUrl = `${baseUrl}/p/${pbToken}`;
         }
 
@@ -4064,14 +4284,9 @@ const handleBusySend = async (req, res) => {
       return res.status(400).send("Missing messageText or attachment");
     }
 
-    const busyUserAgent = String(req.headers['user-agent'] || '');
-    const busyXSource = String(req.headers['x-source'] || '');
-    const isKrushakOrigin = /krushak/i.test(busyUserAgent) ||
-                            /krushak/i.test(busyXSource) ||
-                            /krushak/i.test(String(req.body?.source || req.query?.source || '')) ||
-                            req.body?.skipFooter === true ||
-                            req.query?.skipFooter === 'true';
-    const busyOptions = isKrushakOrigin ? { skipFooter: true, isKrushakMedia: true, source: 'KRUSHAK_MEDIA' } : {};
+    const skipBusyFooter = req.body?.skipFooter === true ||
+                           req.query?.skipFooter === 'true';
+    const busyOptions = skipBusyFooter ? { skipFooter: true, skipMediaFooter: true, source: String(req.body?.source || req.query?.source || 'BUSY_MEDIA') } : {};
 
     // ── Duplicate Request Guard ─────────────────────────────────────────────
     // Busy Accounting Software sometimes fires the same print/send action twice
@@ -4442,6 +4657,8 @@ router.get('/whatsapp-settings', async (req, res) => {
     if (setting.enableLedgerPdfSharing === undefined) setting.enableLedgerPdfSharing = true;
     if (setting.enableDigitalPassbook === undefined) setting.enableDigitalPassbook = true;
 
+    setting.enableSa505Audit = false;
+
     res.json(setting);
   } catch (error) {
     console.error('Error fetching global whatsapp settings:', error);
@@ -4456,11 +4673,17 @@ router.post('/whatsapp-settings', async (req, res) => {
 
     const enableLedgerPdfSharingVal = req.body.enableLedgerPdfSharing !== undefined 
       ? Boolean(req.body.enableLedgerPdfSharing) 
-      : (existing.enableLedgerPdfSharing ?? true);
+      : (req.body.busyStatementPdfEnabled !== undefined
+        ? Boolean(req.body.busyStatementPdfEnabled)
+        : (req.body.busyIncludeStatementPdf !== undefined
+          ? Boolean(req.body.busyIncludeStatementPdf)
+          : (existing.enableLedgerPdfSharing ?? true)));
 
     const enableDigitalPassbookVal = req.body.enableDigitalPassbook !== undefined 
       ? Boolean(req.body.enableDigitalPassbook) 
-      : (existing.enableDigitalPassbook ?? true);
+      : (req.body.busyIncludePassbook !== undefined
+        ? Boolean(req.body.busyIncludePassbook)
+        : (existing.enableDigitalPassbook ?? true));
 
     const dataPayload = {
       messageFooter: req.body.messageFooter !== undefined ? req.body.messageFooter : (existing.messageFooter || ''),
@@ -4468,21 +4691,24 @@ router.post('/whatsapp-settings', async (req, res) => {
       partyLedgerTemplate: req.body.partyLedgerTemplate !== undefined ? req.body.partyLedgerTemplate : (existing.partyLedgerTemplate || ''),
       paymentReminderTemplate: req.body.paymentReminderTemplate !== undefined ? req.body.paymentReminderTemplate : (existing.paymentReminderTemplate || ''),
       antiBanEnabled: req.body.antiBanEnabled !== undefined ? Boolean(req.body.antiBanEnabled) : (existing.antiBanEnabled ?? true),
-      minDelaySeconds: req.body.minDelaySeconds !== undefined ? Number(req.body.minDelaySeconds) : (existing.minDelaySeconds || 15),
-      maxDelaySeconds: req.body.maxDelaySeconds !== undefined ? Number(req.body.maxDelaySeconds) : (existing.maxDelaySeconds || 45),
+      minDelaySeconds: req.body.minDelaySeconds !== undefined ? Number(req.body.minDelaySeconds) : (existing.minDelaySeconds || 4),
+      maxDelaySeconds: req.body.maxDelaySeconds !== undefined ? Number(req.body.maxDelaySeconds) : (existing.maxDelaySeconds || 14),
       workingHoursStart: req.body.workingHoursStart !== undefined ? req.body.workingHoursStart : (existing.workingHoursStart || '09:00'),
       workingHoursEnd: req.body.workingHoursEnd !== undefined ? req.body.workingHoursEnd : (existing.workingHoursEnd || '19:00'),
       dailyCeilingLimit: req.body.dailyCeilingLimit !== undefined ? Number(req.body.dailyCeilingLimit) : (existing.dailyCeilingLimit || 200),
-      busyApiPriority: req.body.busyApiPriority !== undefined ? req.body.busyApiPriority : (existing.busyApiPriority || 'IMMEDIATE'),
-      duesPriority: req.body.duesPriority !== undefined ? req.body.duesPriority : (existing.duesPriority || 'HIGH'),
-      invoicePriority: req.body.invoicePriority !== undefined ? req.body.invoicePriority : (existing.invoicePriority || 'MEDIUM'),
-      promoPriority: req.body.promoPriority !== undefined ? req.body.promoPriority : (existing.promoPriority || 'LOW'),
+      // Automated Warm-Up Engine
+      warmupEnabled: req.body.warmupEnabled !== undefined ? Boolean(req.body.warmupEnabled) : (existing.warmupEnabled ?? true),
+      warmupStartDate: req.body.warmupStartDate !== undefined ? req.body.warmupStartDate : (existing.warmupStartDate || new Date().toISOString()),
+      warmupCurrentDay: req.body.warmupCurrentDay !== undefined ? Number(req.body.warmupCurrentDay) : (existing.warmupCurrentDay || 1),
+      warmupCustomCeiling: req.body.warmupCustomCeiling !== undefined ? Number(req.body.warmupCustomCeiling) : (existing.warmupCustomCeiling || 1000),
+      // Advanced Anti-Ban & Spintax Engine
       humanSimulationEnabled: req.body.humanSimulationEnabled !== undefined ? Boolean(req.body.humanSimulationEnabled) : (existing.humanSimulationEnabled ?? true),
       typingDelayPerCharMs: req.body.typingDelayPerCharMs !== undefined ? Number(req.body.typingDelayPerCharMs) : (existing.typingDelayPerCharMs || 30),
       spintaxEnabled: req.body.spintaxEnabled !== undefined ? Boolean(req.body.spintaxEnabled) : (existing.spintaxEnabled ?? true),
+      spintaxAiEnabled: req.body.spintaxAiEnabled !== undefined ? Boolean(req.body.spintaxAiEnabled) : (existing.spintaxAiEnabled ?? true),
       burstProtectionLimit: req.body.burstProtectionLimit !== undefined ? Number(req.body.burstProtectionLimit) : (existing.burstProtectionLimit || 8),
       burstCoolOffSeconds: req.body.burstCoolOffSeconds !== undefined ? Number(req.body.burstCoolOffSeconds) : (existing.burstCoolOffSeconds || 45),
-      unsavedNumberDelayExtra: req.body.unsavedNumberDelayExtra !== undefined ? Number(req.body.unsavedNumberDelayExtra) : (existing.unsavedNumberDelayExtra || 15),
+      unsavedNumberDelayExtra: req.body.unsavedNumberDelayExtra !== undefined ? Number(req.body.unsavedNumberDelayExtra) : (existing.unsavedNumberDelayExtra || 4),
       autoCircuitBreaker: req.body.autoCircuitBreaker !== undefined ? Boolean(req.body.autoCircuitBreaker) : (existing.autoCircuitBreaker ?? true),
       // Automated Instant Payment Receipts & Confirmation Settings
       autoPaymentReceiptsEnabled: req.body.autoPaymentReceiptsEnabled !== undefined ? Boolean(req.body.autoPaymentReceiptsEnabled) : (existing.autoPaymentReceiptsEnabled ?? true),
@@ -4502,22 +4728,22 @@ router.post('/whatsapp-settings', async (req, res) => {
       busySaleReturnTemplate: req.body.busySaleReturnTemplate !== undefined ? req.body.busySaleReturnTemplate : (existing.busySaleReturnTemplate || ''),
       busyOutstandingTemplate: req.body.busyOutstandingTemplate !== undefined ? req.body.busyOutstandingTemplate : (existing.busyOutstandingTemplate || ''),
       busyUpiTemplate: req.body.busyUpiTemplate !== undefined ? req.body.busyUpiTemplate : (existing.busyUpiTemplate || ''),
-      busyTagline: req.body.busyTagline !== undefined ? req.body.busyTagline : (existing.busyTagline || '#दर्जेदार कृषी उत्पादने आणि खात्रीशीर सल्ला'),
+      busyTagline: req.body.busyTagline !== undefined ? req.body.busyTagline : (existing.busyTagline || ''),
       busyCustomNote: req.body.busyCustomNote !== undefined ? req.body.busyCustomNote : (existing.busyCustomNote || ''),
       busyShowCashCredit: req.body.busyShowCashCredit !== undefined ? Boolean(req.body.busyShowCashCredit) : (existing.busyShowCashCredit ?? true),
       busyShowOutstanding: req.body.busyShowOutstanding !== undefined ? Boolean(req.body.busyShowOutstanding) : (existing.busyShowOutstanding ?? true),
       busyHideOutstandingIfPaidFull: req.body.busyHideOutstandingIfPaidFull !== undefined ? Boolean(req.body.busyHideOutstandingIfPaidFull) : (existing.busyHideOutstandingIfPaidFull ?? true),
-      busyUpiId: req.body.busyUpiId !== undefined ? req.body.busyUpiId : (existing.busyUpiId || '8928313708@okaxis'),
+      busyUpiId: req.body.busyUpiId !== undefined ? req.body.busyUpiId : (existing.busyUpiId || ''),
       busyIncludeUpi: req.body.busyIncludeUpi !== undefined ? Boolean(req.body.busyIncludeUpi) : (existing.busyIncludeUpi ?? true),
       busyInvoiceUpiMode: req.body.busyInvoiceUpiMode !== undefined ? req.body.busyInvoiceUpiMode : (existing.busyInvoiceUpiMode || 'BILL_AMOUNT'),
-      busyShopName: req.body.busyShopName !== undefined ? req.body.busyShopName : (existing.busyShopName || 'शुभम कृषी केंद्र, सौंदड'),
-      busyShopPhone: req.body.busyShopPhone !== undefined ? req.body.busyShopPhone : (existing.busyShopPhone || '8928313708'),
+      busyShopName: req.body.busyShopName !== undefined ? req.body.busyShopName : (existing.busyShopName || ''),
+      busyShopPhone: req.body.busyShopPhone !== undefined ? req.body.busyShopPhone : (existing.busyShopPhone || ''),
       // Busy PDF to Image Conversion & Custom Overlay Settings
       busySendAsImage: req.body.busySendAsImage !== undefined ? Boolean(req.body.busySendAsImage) : (existing.busySendAsImage ?? true),
       busySendImageMode: req.body.busySendImageMode !== undefined ? req.body.busySendImageMode : (existing.busySendImageMode || 'IMAGE_ONLY'),
       busyImageHeaderEnabled: req.body.busyImageHeaderEnabled !== undefined ? Boolean(req.body.busyImageHeaderEnabled) : (existing.busyImageHeaderEnabled ?? true),
-      busyImageHeaderTitle: req.body.busyImageHeaderTitle !== undefined ? req.body.busyImageHeaderTitle : (existing.busyImageHeaderTitle || '🌾 शुभम कृषी केंद्र (Shubham Krushi Kendra)'),
-      busyImageHeaderSubtitle: req.body.busyImageHeaderSubtitle !== undefined ? req.body.busyImageHeaderSubtitle : (existing.busyImageHeaderSubtitle || 'Behind Sahkari Mill, Soundad | मो. 7020954451'),
+      busyImageHeaderTitle: req.body.busyImageHeaderTitle !== undefined ? req.body.busyImageHeaderTitle : (existing.busyImageHeaderTitle || ''),
+      busyImageHeaderSubtitle: req.body.busyImageHeaderSubtitle !== undefined ? req.body.busyImageHeaderSubtitle : (existing.busyImageHeaderSubtitle || ''),
       busyImageLogoUrl: req.body.busyImageLogoUrl !== undefined ? req.body.busyImageLogoUrl : (existing.busyImageLogoUrl || ''),
       busyImageFooterEnabled: req.body.busyImageFooterEnabled !== undefined ? Boolean(req.body.busyImageFooterEnabled) : (existing.busyImageFooterEnabled ?? true),
       busyImageFooterText: req.body.busyImageFooterText !== undefined ? req.body.busyImageFooterText : (existing.busyImageFooterText || '🙏 आमच्या दुकानाला भेट दिल्याबद्दल मनापासून धन्यवाद! पुन्हा या!'),
@@ -4572,10 +4798,180 @@ router.post('/whatsapp-settings', async (req, res) => {
 
     setting.enableLedgerPdfSharing = enableLedgerPdfSharingVal;
     setting.enableDigitalPassbook = enableDigitalPassbookVal;
+
+    setting.enableSa505Audit = false;
+
     res.json(setting);
   } catch (error) {
     console.error('Error updating global whatsapp settings:', error);
     res.status(500).json({ error: 'Failed to update global whatsapp settings' });
+  }
+});
+
+// ==========================================
+// DYNAMIC NPCI UPI PAYMENT & QR ENGINE
+// ==========================================
+
+// GET /api/crm/upi-config - Get store UPI settings
+router.get('/upi-config', async (req, res) => {
+  try {
+    const setting = await prisma.whatsappGlobalSetting.findUnique({
+      where: { id: 'default' }
+    }) || {};
+
+    res.json({
+      success: true,
+      busyUpiId: setting.busyUpiId || '',
+      busyShopName: setting.busyShopName || 'BusySync Merchant',
+      busyIncludeUpi: setting.busyIncludeUpi !== false,
+      busyInvoiceUpiMode: setting.busyInvoiceUpiMode || 'BILL_AMOUNT',
+      busyImageShowUpiQr: setting.busyImageShowUpiQr !== false,
+      busyHideOutstandingIfPaidFull: setting.busyHideOutstandingIfPaidFull !== false,
+      busyUpiTemplate: setting.busyUpiTemplate || ''
+    });
+  } catch (error) {
+    console.error('Error fetching UPI config:', error);
+    res.status(500).json({ error: 'Failed to fetch UPI config' });
+  }
+});
+
+// POST /api/crm/upi-config - Update store UPI settings
+router.post('/upi-config', async (req, res) => {
+  try {
+    const {
+      busyUpiId,
+      busyShopName,
+      busyIncludeUpi,
+      busyInvoiceUpiMode,
+      busyImageShowUpiQr,
+      busyHideOutstandingIfPaidFull,
+      busyUpiTemplate
+    } = req.body;
+
+    const dataPayload = {};
+    if (busyUpiId !== undefined) dataPayload.busyUpiId = String(busyUpiId).trim();
+    if (busyShopName !== undefined) dataPayload.busyShopName = String(busyShopName).trim();
+    if (busyIncludeUpi !== undefined) dataPayload.busyIncludeUpi = Boolean(busyIncludeUpi);
+    if (busyInvoiceUpiMode !== undefined) dataPayload.busyInvoiceUpiMode = String(busyInvoiceUpiMode);
+    if (busyImageShowUpiQr !== undefined) dataPayload.busyImageShowUpiQr = Boolean(busyImageShowUpiQr);
+    if (busyHideOutstandingIfPaidFull !== undefined) dataPayload.busyHideOutstandingIfPaidFull = Boolean(busyHideOutstandingIfPaidFull);
+    if (busyUpiTemplate !== undefined) dataPayload.busyUpiTemplate = String(busyUpiTemplate);
+
+    const updated = await prisma.whatsappGlobalSetting.upsert({
+      where: { id: 'default' },
+      update: dataPayload,
+      create: { id: 'default', ...dataPayload }
+    });
+
+    res.json({
+      success: true,
+      message: 'UPI settings saved successfully',
+      settings: updated
+    });
+  } catch (error) {
+    console.error('Error saving UPI config:', error);
+    res.status(500).json({ error: 'Failed to save UPI config' });
+  }
+});
+
+// GET /api/crm/upi/generate-qr - Generate high-resolution NPCI QR Code Data URL
+router.get('/upi/generate-qr', async (req, res) => {
+  try {
+    const setting = await prisma.whatsappGlobalSetting.findUnique({
+      where: { id: 'default' }
+    }) || {};
+
+    const upiId = (req.query.upiId || setting.busyUpiId || '').trim();
+    if (!upiId || !upiId.includes('@')) {
+      return res.status(400).json({ error: 'Valid UPI VPA ID is required (e.g. merchant@okhdfcbank)' });
+    }
+
+    const shopName = (req.query.shopName || setting.busyShopName || 'BusySync Merchant').trim();
+    const cleanShop = shopName.replace(/[^\w\s]/gi, '').trim() || 'Merchant';
+    const numAmt = parseFloat(req.query.amount) || 0;
+    const note = (req.query.note || (req.query.vchNo ? `Bill ${req.query.vchNo}` : 'Invoice Payment')).trim();
+
+    let upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(cleanShop)}&cu=INR`;
+    if (numAmt > 0) {
+      upiUri += `&am=${numAmt.toFixed(2)}`;
+    }
+    if (note) {
+      upiUri += `&tn=${encodeURIComponent(note)}`;
+    }
+
+    const qrDataUrl = await QRCode.toDataURL(upiUri, {
+      margin: 1,
+      width: parseInt(req.query.size, 10) || 280,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff'
+      }
+    });
+
+    res.json({
+      success: true,
+      upiUri,
+      qrDataUrl,
+      upiId,
+      shopName: cleanShop,
+      amount: numAmt,
+      note
+    });
+  } catch (error) {
+    console.error('Error generating UPI QR:', error);
+    res.status(500).json({ error: 'Failed to generate UPI QR code' });
+  }
+});
+
+// ==========================================
+// 1ST-OF-THE-MONTH MONTHLY LEDGER RECOVERY
+// ==========================================
+
+// GET /api/crm/monthly-ledger/preview - Preview qualifying debtors and messages
+router.get('/monthly-ledger/preview', async (req, res) => {
+  try {
+    const minBalance = parseFloat(req.query.minBalance) || 500;
+    const language = (req.query.language || 'MARATHI').toUpperCase();
+    const companyId = req.query.companyId;
+    const fyId = req.query.fyId;
+
+    const preview = await monthlyLedgerService.dispatchMonthlyStatements({
+      minBalance,
+      language,
+      dryRun: true,
+      companyId,
+      fyId
+    });
+
+    res.json(preview);
+  } catch (error) {
+    console.error('Error previewing monthly ledger dispatch:', error);
+    res.status(500).json({ error: error.message || 'Failed to preview monthly statements' });
+  }
+});
+
+// POST /api/crm/monthly-ledger/dispatch - Run or schedule the dispatch
+router.post('/monthly-ledger/dispatch', async (req, res) => {
+  try {
+    const minBalance = parseFloat(req.body.minBalance) || 500;
+    const language = (req.body.language || 'MARATHI').toUpperCase();
+    const companyId = req.body.companyId;
+    const fyId = req.body.fyId;
+    const sendPdf = req.body.sendPdf !== false;
+
+    const result = await monthlyLedgerService.dispatchMonthlyStatements({
+      minBalance,
+      language,
+      dryRun: false,
+      companyId,
+      fyId,
+      sendPdf
+    });
+
+    res.json(result);
+  } catch (error) {
+    console.error('Error executing monthly ledger dispatch:', error);
+    res.status(500).json({ error: error.message || 'Failed to execute monthly dispatch' });
   }
 });
 
@@ -4663,10 +5059,9 @@ router.post('/passbook/generate-test-link', async (req, res) => {
     }
     const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
 
-    const reqOrigin = req.headers.origin || (req.headers.host ? `http://${req.headers.host.replace(':3001', ':5173')}` : '');
-    const configuredBase = setting?.busyPassbookBaseUrl && setting.busyPassbookBaseUrl.trim()
+    const configuredBase = (setting?.busyPassbookBaseUrl && setting.busyPassbookBaseUrl.trim() && !setting.busyPassbookBaseUrl.includes('localhost') && !setting.busyPassbookBaseUrl.includes('127.0.0.1'))
       ? setting.busyPassbookBaseUrl.trim()
-      : (reqOrigin || 'http://localhost:5173');
+      : 'https://passbook.busysync.in';
     const cleanBase = configuredBase.replace(/\/+$/, '');
     const passbookUrl = `${cleanBase}/p/${token}`;
 
@@ -4702,14 +5097,16 @@ router.post('/passbook/send-test', async (req, res) => {
     }
 
     const token = passbookService.generatePassbookToken(cleanPhone);
-    const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
-    const shopName = setting?.busyShopName || 'शुभम कृषी केंद्र, सौंदड';
-    const shopPhone = setting?.busyShopPhone || '8928313708';
+    const [setting, comp] = await Promise.all([
+      prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }),
+      prisma.company.findFirst()
+    ]);
+    const shopName = setting?.busyShopName || comp?.name || 'BusySync Merchant';
+    const shopPhone = setting?.busyShopPhone || comp?.phone || '';
 
-    const reqOrigin = req.headers.origin || (req.headers.host ? `http://${req.headers.host.replace(':3001', ':5173')}` : '');
-    const configuredBase = setting?.busyPassbookBaseUrl && setting.busyPassbookBaseUrl.trim()
+    const configuredBase = (setting?.busyPassbookBaseUrl && setting.busyPassbookBaseUrl.trim() && !setting.busyPassbookBaseUrl.includes('localhost') && !setting.busyPassbookBaseUrl.includes('127.0.0.1'))
       ? setting.busyPassbookBaseUrl.trim()
-      : (reqOrigin || 'http://localhost:5173');
+      : 'https://passbook.busysync.in';
     const cleanBase = configuredBase.replace(/\/+$/, '');
     const passbookUrl = `${cleanBase}/p/${token}`;
 
@@ -4718,7 +5115,7 @@ router.post('/passbook/send-test', async (req, res) => {
       passbookData = await passbookService.getCustomerPassbookData(cleanPhone);
     } catch  {}
 
-    const custName = passbookData?.customer?.name || 'सन्माननीय शेतकरी बांधव';
+    const custName = passbookData?.customer?.name || 'सन्माननीय ग्राहक';
     const outBal = passbookData?.financials?.outstandingBalance || 0;
 
     let message = customMessage;
@@ -4934,11 +5331,13 @@ router.post('/upload-invoice-banner', brandingUpload.single('banner'), async (re
       return res.status(400).json({ error: 'No banner image uploaded' });
     }
     const relativeUrl = `/uploads/branding/${req.file.filename}`;
-    await prisma.whatsappGlobalSetting.upsert({
-      where: { id: 'default' },
-      update: { busyImageBannerUrl: relativeUrl },
-      create: { id: 'default', busyImageBannerUrl: relativeUrl }
-    });
+    if (req.query.scope !== 'pfa' && req.body?.scope !== 'pfa') {
+      await prisma.whatsappGlobalSetting.upsert({
+        where: { id: 'default' },
+        update: { busyImageBannerUrl: relativeUrl },
+        create: { id: 'default', busyImageBannerUrl: relativeUrl }
+      });
+    }
     console.log(`[Branding] Promotional banner uploaded successfully: ${relativeUrl}`);
     res.json({ success: true, bannerUrl: relativeUrl, filename: req.file.filename });
   } catch (err) {
@@ -4981,57 +5380,57 @@ router.get('/preview-invoice-image', async (req, res) => {
     if (docType === 'RECEIPT') {
       // Auto-generate fresh sample receipt PDF with reference bill details and ledger balances
       candidatePdf = (await pdfService.generatePaymentReceiptPdf({
-        partyName: 'Madhukar Kapgate',
-        phone: '9834890967',
-        receiptNo: 'RCP-2026/0089',
+        partyName: 'Sample Customer',
+        phone: '0000000000',
+        receiptNo: 'RCP-DEMO/0089',
         date: '05-09-2026',
         amount: 1400,
         paymentMode: 'UPI / Cash',
         refNo: 'UPI-701604568195',
-        refBillNo: '26-27/POS03141',
+        refBillNo: 'INV-003141',
         refBillDate: '01-09-2026',
         refBillAmount: 1400,
         previousBalance: 5000,
         closingBalance: 3600,
-        narration: 'Settled against Fertilizer Bill'
+        narration: 'Invoice settlement'
       })).pdfBuffer;
       voucherData = {
         docType: 'RECEIPT',
-        voucherNo: '26-27/RCP0089',
-        partyName: 'Madhukar Kapgate',
+        voucherNo: 'RCP-DEMO/0089',
+        partyName: 'Sample Customer',
         totalAmount: 1400,
         cash: 1400,
         credit: 0,
         isPaidFull: true,
         paymentMode: 'Cash / UPI',
-        refBillNo: '26-27/POS03141',
+        refBillNo: 'INV-003141',
         refBillDate: '01-09-2026',
         refBillAmount: 1400,
-        narration: 'Settled against Fertilizer Bill'
+        narration: 'Invoice settlement'
       };
     } else if (docType === 'PAYMENT') {
       // Auto-generate fresh English supplier payment advice PDF with reference bill details
       candidatePdf = (await pdfService.generateSupplierPaymentAdvicePdf({
-        supplierName: 'Shree Ganesh Fertilisers',
-        phone: '9822123456',
-        address: 'Plot No. 42, MIDC Industrial Area, Nagpur',
-        gstin: '27AABCS1429B1Z8',
-        voucherNo: 'PMT-2627/0012',
+        supplierName: 'Sample Supplier Enterprises',
+        phone: '0000000000',
+        address: 'Sample Industrial Area',
+        gstin: '',
+        voucherNo: 'PMT-DEMO/0012',
         date: '05-09-2026',
         amount: 15000,
         paymentMode: 'Bank Transfer / RTGS',
-        refNo: 'BARBN52026060930852486',
-        refBillNo: 'PUR-1026011689',
+        refNo: 'NEFT-SAMPLE-930852486',
+        refBillNo: 'PUR-001689',
         refBillDate: '28-08-2026',
         refBillAmount: 15000,
-        narration: 'Annual dealer rebate bonus settlement',
+        narration: 'Annual dealer rebate settlement',
         previousBalance: 65000,
         closingBalance: 50000
       })).pdfBuffer;
       voucherData = {
         docType: 'PAYMENT',
-        voucherNo: '26-27/PMT0012',
-        partyName: 'Shree Ganesh Fertilisers',
+        voucherNo: 'PMT-DEMO/0012',
+        partyName: 'Sample Supplier Enterprises',
         totalAmount: 15000,
         cash: 15000,
         credit: 0,
@@ -5166,7 +5565,7 @@ router.get('/busy-presets', (req, res) => {
       { tag: '{{refBillDetails}}', desc: 'Single-line Reference Bill Details summary' },
       { tag: '{{refBillSection}}', desc: 'Formatted Reference Bill Details block' },
       { tag: '{{passbookSection}}', desc: 'Digital Passbook & account details card with clickable link' },
-      { tag: '{{passbookLink}}', desc: 'Raw Digital Passbook URL (e.g. https://passbook.krushak.com/p/...)' },
+      { tag: '{{passbookLink}}', desc: 'Raw Digital Passbook URL (e.g. https://passbook.busysync.in/p/...)' },
       { tag: '{{shopName}}', desc: 'Shop / Business Name' },
       { tag: '{{shopPhone}}', desc: 'Shop Contact Mobile Number' },
       { tag: '{{tagline}}', desc: 'Custom Business Tagline or Slogan' },
@@ -5199,11 +5598,11 @@ router.post('/busy-preview', (req, res) => {
     let sample = rawMessage;
     if (!sample) {
       if (docType === 'RECEIPT') {
-        sample = `Received with thanks from *Madhukar Kapgate*,
-Chargaun
-9834890967
-Receipt No: *RCP-2627/0045*
-Ref Bill No: *26-27/POS03141*
+        sample = `Received with thanks from *Sample Customer*,
+Main Market
+0000000000
+Receipt No: *RCP-DEMO/0045*
+Ref Bill No: *INV-003141*
 Bill Date: *01-09-2026*
 Bill Amount: *1,400.00*
 Date: *05-09-2026*
@@ -5212,11 +5611,11 @@ Mode: *UPI / PhonePe*
 Current Balance: *0.00*
 Thank you for your business!`;
       } else if (docType === 'PAYMENT') {
-        sample = `Paid with thanks to *Shree Ganesh Fertilisers*,
-Chargaun
-9834890967
-Payment No: *PMT-2627/0012*
-Ref Bill No: *PUR-1026011689*
+        sample = `Paid with thanks to *Sample Supplier*,
+Main Market
+0000000000
+Payment No: *PMT-DEMO/0012*
+Ref Bill No: *PUR-001689*
 Bill Date: *28-08-2026*
 Bill Amount: *15,000.00*
 Date: *05-09-2026*
@@ -5225,19 +5624,19 @@ Mode: *Bank Transfer / RTGS*
 Current Balance: *50,000.00*
 Thank you for your business!`;
       } else if (docType === 'REMINDER') {
-        sample = `Dear *Ramesh Patil*,
-Chargaun
-9834890968
+        sample = `Dear *Sample Customer*,
+Main Market
+0000000000
 This is a payment reminder for your account.
 Outstanding Balance: *12,500.00*
 Date: *05-09-2026*
 Kindly arrange payment soon.
-Shubham Krushi Kendra, Soundad`;
+Enterprise Store`;
       } else if (docType === 'PURCHASE') {
-        sample = `Purchase Invoice received from *Mahalaxmi Agro Agencies*,
-Nagpur
-9822123456
-Bill No: *PUR-2627/0089*
+        sample = `Purchase Invoice received from *Sample Agencies*,
+Industrial Area
+0000000000
+Bill No: *PUR-DEMO/0089*
 Date: *05-09-2026*
 Amount: *45,000.00*
 Cash: *10,000.00*
@@ -5245,25 +5644,25 @@ Credit: *35,000.00*
 Outstanding: *35,000.00*
 Payment Mode: *Credit*
 Goods received in good condition.
-Shubham Krushi Kendra, Soundad`;
+Enterprise Store`;
       } else if (docType === 'SALE_RETURN') {
-        sample = `Sale Return recorded for *Madhukar Kapgate*,
-Chargaun
-9834890967
-Credit Note No: *SR-2627/0015*
+        sample = `Sale Return recorded for *Sample Customer*,
+Main Market
+0000000000
+Credit Note No: *SR-DEMO/0015*
 Date: *07-09-2026*
 Amount: *1,200.00*
 Payment Mode: *Credit Adjustment*
 Current Balance: *500.00*
-Shubham Krushi Kendra, Soundad
+{{shopName}}
 SALE RETURN`;
       } else {
-        sample = `Hello *Madhukar Kapgate*,
-Chargaun
-9834890967
-Thanks for your visit to Shubham Krushi Kendra, Soundad
+        sample = `Hello *Sample Customer*,
+Main Market
+0000000000
+Thanks for your visit to ${shopName || 'our store'}
 *Your Sales Invoice is generated:*
-Vch No.: *26-27/POS03141*
+Vch No.: *INV-003141*
 Date: *05-09-2026*
 Amount: *1,400.00*
 *Settlement Details :*
@@ -5271,9 +5670,8 @@ Cash : *1,400.00*
 Credit : *0.00*
 Outstanding : **
 
-For any query please call: 8928313708
-Save our number for future updates.
-#Quality Products For Better Farming`;
+${shopPhone ? `For any query please call: ${shopPhone}` : ''}
+Save our number for future updates.`;
       }
     }
 
@@ -5289,17 +5687,20 @@ Save our number for future updates.
       busySaleReturnTemplate: saleReturnTemplate || '',
       busyOutstandingTemplate: req.body.outstandingTemplate || req.body.busyOutstandingTemplate || '',
       busyUpiTemplate: req.body.upiTemplate || req.body.busyUpiTemplate || '',
-      busyTagline: tagline || '#दर्जेदार कृषी उत्पादने आणि खात्रीशीर सल्ला',
+      busyTagline: tagline || '',
       busyCustomNote: customNote || '',
-      busyUpiId: upiId || '8928313708@okaxis',
+      busyUpiId: upiId || '',
       busyIncludeUpi: includeUpi !== false,
       busyInvoiceUpiMode: req.body.invoiceUpiMode || req.body.busyInvoiceUpiMode || 'BILL_AMOUNT',
-      busyShopName: shopName || 'शुभम कृषी केंद्र, सौंदड',
-      busyShopPhone: shopPhone || '8928313708',
+      busyShopName: shopName || 'BusySync Merchant',
+      busyShopPhone: shopPhone || '',
       busyIncludePassbook: req.body.busyIncludePassbook !== undefined ? Boolean(req.body.busyIncludePassbook) : (req.body.includePassbook !== undefined ? Boolean(req.body.includePassbook) : true),
+      enableDigitalPassbook: req.body.enableDigitalPassbook !== undefined ? Boolean(req.body.enableDigitalPassbook) : true,
+      enableLedgerPdfSharing: req.body.enableLedgerPdfSharing !== undefined ? Boolean(req.body.enableLedgerPdfSharing) : true,
+      busyPassbookBaseUrl: req.body.busyPassbookBaseUrl || '',
     }, {
       docTypeHint: docType,
-      phone: parsed?.mobileNo || req.body?.phone || '9834890967',
+      phone: parsed?.mobileNo || req.body?.phone || '0000000000',
       instType: req.body?.instType || (docType === 'PAYMENT' ? 'NEFT' : (docType === 'RECEIPT' ? 'UPI' : 'Cash')),
       instNo: req.body?.instNo || (docType === 'PAYMENT' ? 'BARBN52026060930852486' : (docType === 'RECEIPT' ? '701604568195' : '')),
       shortNarration: req.body?.shortNarration || (docType === 'PAYMENT' ? 'NEFT' : (docType === 'RECEIPT' ? 'UPI' : 'Counter Sale')),
@@ -5324,6 +5725,68 @@ router.get('/whatsapp/health-status', async (req, res) => {
   } catch (error) {
     console.error('Error getting WhatsApp health telemetry:', error);
     res.status(500).json({ error: 'Failed to fetch WhatsApp health telemetry' });
+  }
+});
+
+// ==========================================
+// Smart Anti-Ban & Auto-Warmup Engine Routes
+// ==========================================
+
+// GET Warmup Telemetry & Status
+router.get('/anti-ban/warmup-status', async (req, res) => {
+  try {
+    const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const sentToday = await prisma.messageLog.count({
+      where: { createdAt: { gte: startOfDay }, status: 'SENT' }
+    }).catch(() => 0);
+
+    const warmup = whatsappService.calculateWarmupStatus(setting, sentToday);
+    res.json({
+      success: true,
+      warmup,
+      jitter: {
+        minDelaySeconds: setting?.minDelaySeconds || 4,
+        maxDelaySeconds: setting?.maxDelaySeconds || 14
+      },
+      spintax: {
+        spintaxEnabled: setting?.spintaxEnabled ?? true,
+        spintaxAiEnabled: setting?.spintaxAiEnabled ?? true
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST Reset Warmup for New SIM / Number
+router.post('/anti-ban/warmup-reset', async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    await prisma.whatsappGlobalSetting.update({
+      where: { id: 'default' },
+      data: {
+        warmupStartDate: nowIso,
+        warmupCurrentDay: 1,
+        warmupEnabled: true
+      }
+    });
+    res.json({ success: true, message: 'Warm-up reset to Day 1 (50 msgs limit) for new number session.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST Test Spintax Variations
+router.post('/anti-ban/spintax-test', (req, res) => {
+  try {
+    const { template, spintaxAiEnabled } = req.body;
+    if (!template) return res.status(400).json({ success: false, error: 'template is required' });
+    const samples = spintaxAi.generateSpintaxSamples(template, 3, { spintaxAiEnabled: spintaxAiEnabled !== false });
+    res.json({ success: true, samples });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -5358,7 +5821,22 @@ router.get('/whatsapp/manager/settings', async (req, res) => {
     res.json(setting);
   } catch (error) {
     console.error('Error fetching WhatsApp Manager settings:', error);
-    res.status(500).json({ error: error.message });
+    res.json({
+      id: 'default',
+      autoAddEnabled: true,
+      deduplicationMode: 'SAME_GROUP',
+      welcomeMessageTemplate: 'Welcome {{name}} to {{groupName}}! Stay updated with daily crop advice, store offers & digital receipts.',
+      selectedGroupIds: '[]',
+      appendGroupSuffix: false,
+      groupSuffixFormat: 'DASH',
+      groupSuffixMap: '{}',
+      defaultGroupSuffix: '',
+      prependGroupPrefix: false,
+      groupPrefixFormat: 'DASH',
+      groupPrefixMap: '{}',
+      defaultGroupPrefix: '',
+      customStaticPrefix: ''
+    });
   }
 });
 
@@ -5491,7 +5969,7 @@ router.get('/whatsapp/manager/members', async (req, res) => {
     res.json(members);
   } catch (error) {
     console.error('Error fetching WhatsApp group members:', error);
-    res.status(500).json({ error: error.message });
+    res.json([]);
   }
 });
 
@@ -5675,7 +6153,7 @@ router.post('/google-reviews/settings', async (req, res) => {
       isEnabled: isEnabled ?? true,
       delayHours: Number(delayHours) || 24,
       googleReviewLink: googleReviewLink || '',
-      shopName: shopName || 'Shubham Krushi Kendra',
+      shopName: shopName || '',
       minInvoiceAmount: Number(minInvoiceAmount) || 0,
       cooldownDays: Number(cooldownDays) || 30,
       feedbackPromptTemplate,
@@ -5762,7 +6240,8 @@ router.post('/google-reviews/send-now', async (req, res) => {
     }
 
     const setting = await prisma.googleReviewSetting.findUnique({ where: { id: 'default' } });
-    const shopName = setting?.shopName || 'Shubham Krushi Kendra';
+    const fallbackComp = await prisma.company.findFirst().catch(() => null);
+    const shopName = setting?.shopName || fallbackComp?.name || 'Our Store';
     const promptTemplate = setting?.feedbackPromptTemplate || 
       "Namaste {{customerName}} ji 🙏\n\nThank you for shopping with *{{shopName}}* on {{voucherDate}} (Bill #{{voucherNo}}).\n\nHow was your experience today? Please reply with a rating from *1 to 5*:\n\n⭐ 5 - Excellent\n⭐ 4 - Good\n⭐ 3 - Average\n⭐ 2 - Below Average\n⭐ 1 - Poor\n\nYour feedback helps us serve you better!";
 
@@ -6020,7 +6499,8 @@ router.post('/occasions/send-wish', async (req, res) => {
 
     const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }) || {};
     const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopName = syncSetting.shopName || 'SHUBHAM KRUSHI KENDRA';
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopName = syncSetting.shopName || setting.busyShopName || defaultComp?.name || 'Our Store';
 
     let templateToUse = customMessage;
     if (!templateToUse) {
@@ -6088,7 +6568,8 @@ router.post('/occasions/bulk-wish', async (req, res) => {
 
     const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }) || {};
     const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopName = syncSetting.shopName || 'SHUBHAM KRUSHI KENDRA';
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopName = syncSetting.shopName || setting.busyShopName || defaultComp?.name || 'Our Store';
 
     let queuedCount = 0;
 
@@ -6327,7 +6808,8 @@ async function filterCustomersForCommunity(allCustomers, { cropFilter, villageFi
 
 router.get('/whatsapp/community-builder/segmentation-presets', async (req, res) => {
   try {
-    const customerMap = await getBusyCustomerPhoneMap();
+    const pfaScope = await resolvePfaCustomerScope(req);
+    const customerMap = await getBusyCustomerPhoneMap(false, pfaScope);
     const allCustomers = Array.from(customerMap.values());
 
     // Calculate top villages
@@ -6402,8 +6884,9 @@ router.post('/whatsapp/community-builder/analyze', async (req, res) => {
       return res.status(400).json({ error: 'selectedGroupIds is required' });
     }
 
-    // 1. Get all customers from Busy ERP
-    const customerMap = await getBusyCustomerPhoneMap();
+    // 1. Get all customers (scoped for PFA)
+    const pfaScope = await resolvePfaCustomerScope(req);
+    const customerMap = await getBusyCustomerPhoneMap(false, pfaScope);
     const allCustomers = Array.from(customerMap.values());
 
     // 2. Apply Segmentation filters if any
@@ -6452,7 +6935,8 @@ router.post('/whatsapp/community-builder/start', async (req, res) => {
         return cleanPhone.length === 10 && !existingPhones.has(cleanPhone);
       });
     } else {
-      const customerMap = await getBusyCustomerPhoneMap();
+      const pfaScope = await resolvePfaCustomerScope(req);
+      const customerMap = await getBusyCustomerPhoneMap(false, pfaScope);
       const allCustomers = Array.from(customerMap.values());
       const segmented = await filterCustomersForCommunity(allCustomers, { cropFilter, villageFilter, recencyDays });
 
@@ -6537,7 +7021,7 @@ router.get('/whatsapp/community-builder/broadcast-templates', async (req, res) =
         id: 'MANDI_BHAV',
         title: '📈 Daily Mandi Bhav (बाजार भाव)',
         category: 'Market Rates',
-        text: `📊 *दैनिक बाजार भाव अपडेट - {{date}}*\n🌾 *{{shopName}}*\n\nशेतकरी बंधूंनो, आजचे मुख्य बाजार भाव:\n• ⚪ कपाशी (Cotton): ₹७,२०० - ₹७,६५० / क्विंटल\n• 🟡 सोयाबीन (Soybean): ₹४,४०० - ₹४,७५० / क्विंटल\n• 🟤 चना (Chana): ₹५,८०० - ₹६,१०० / क्विंटल\n• 🌽 मका (Maize): ₹२,१०० - ₹२,३५० / क्विंटल\n\n💡 *टीप:* बाजारातील आवक व गुणवत्तेनुसार दरात बदल होऊ शकतो.\nअधिक माहितीसाठी संपर्क: {{shopPhone}}\n\n🙏 *शुभम कृषी केंद्र - सदैव बळीराजाच्या सेवेत!*`
+        text: `📊 *दैनिक बाजार भाव अपडेट - {{date}}*\n🌾 *{{shopName}}*\n\nशेतकरी बंधूंनो, आजचे मुख्य बाजार भाव:\n• ⚪ कपाशी (Cotton): ₹७,२०० - ₹७,६५० / क्विंटल\n• 🟡 सोयाबीन (Soybean): ₹४,४०० - ₹४,७५० / क्विंटल\n• 🟤 चना (Chana): ₹५,८०० - ₹६,१०० / क्विंटल\n• 🌽 मका (Maize): ₹२,१०० - ₹२,३५० / क्विंटल\n\n💡 *टीप:* बाजारातील आवक व गुणवत्तेनुसार दरात बदल होऊ शकतो.\nअधिक माहितीसाठी संपर्क: {{shopPhone}}\n\n🙏 *{{shopName}} - सदैव आपल्या सेवेत!*`
       },
       {
         id: 'PEST_ALERT',
@@ -6746,8 +7230,9 @@ router.post('/whatsapp/community-builder/import-preview', uploadExcel.single('fi
       }
     }
 
-    // 2. Cross-check against Busy ERP Customers
-    const customerMap = await getBusyCustomerPhoneMap();
+    // 2. Cross-check against Customer Map (scoped for PFA)
+    const pfaScope = await resolvePfaCustomerScope(req);
+    const customerMap = await getBusyCustomerPhoneMap(false, pfaScope);
 
     // 3. Cross-check against Existing Community Members
     const existingGroupPhones = await getExistingCommunityPhones(selectedGroupIds);
@@ -6944,7 +7429,15 @@ router.get('/whatsapp/community-builder/leads', async (req, res) => {
     });
   } catch (error) {
     console.error('[CRM] Error fetching leads:', error);
-    res.status(500).json({ success: false, error: error.message });
+    res.json({
+      success: true,
+      leads: [],
+      totalCount: 0,
+      inCommunityCount: 0,
+      totalNewCount: 0,
+      page: 1,
+      limit: 100
+    });
   }
 });
 

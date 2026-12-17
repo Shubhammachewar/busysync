@@ -315,8 +315,8 @@ const GoogleContactsModal = ({ isOpen, onClose, onSyncComplete }) => {
   if (!isOpen) return null;
 
   // Live preview formatting
-  const sampleName = 'Ramesh Patil';
-  const sampleTown = 'Soundad';
+  const sampleName = 'Sample Customer';
+  const sampleTown = 'Market City';
   let formattedPreview = sampleName;
   if (includeTownInName) formattedPreview = `${formattedPreview}${townSeparator}${sampleTown}`;
   if (prefixInput) formattedPreview = `${prefixInput} ${formattedPreview}`.trim();
@@ -637,7 +637,7 @@ const GoogleContactsModal = ({ isOpen, onClose, onSyncComplete }) => {
                   </div>
                 </div>
                 <p style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', margin: 0 }}>
-                  Redirect URI: <code style={{ color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '0.15rem 0.4rem', borderRadius: 'var(--radius-sm)', border: 'var(--border-subtle)' }}>http://localhost:3001/api/crm/google-contacts/oauth-callback-popup</code>
+                  Redirect URI: <code style={{ color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '0.15rem 0.4rem', borderRadius: 'var(--radius-sm)', border: 'var(--border-subtle)' }}>{(typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001')}/api/crm/google-contacts/oauth-callback-popup</code>
                 </p>
               </div>
             )}
@@ -785,7 +785,7 @@ const GoogleContactsModal = ({ isOpen, onClose, onSyncComplete }) => {
                   <div style={{ fontSize: '0.71rem', color: 'var(--text-tertiary)', marginTop: '0.1rem' }}>
                     Appends the customer town after name &nbsp;
                     <span style={{ color: 'var(--accent-primary)', fontFamily: 'monospace', fontSize: '0.7rem' }}>
-                      e.g. Shubham Machewar{townSeparator}Soundad
+                      e.g. Sample Customer{townSeparator}Market City
                     </span>
                   </div>
                 </div>

@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const PfaDbfReader = require('../pfaDbfReader');
+const { resolvePrimaryCompanyCode } = require('../../src/utils/companyHelper');
 
 // Try loading PrismaClient from backend
 let PrismaClient;
@@ -21,7 +22,7 @@ try {
 class AdvDataInjector {
   constructor(options = {}) {
     this.options = options;
-    this.pfaDir = options.pfaDir || 'C:\\pfa91';
+    this.pfaDir = options.pfaDir || '';
     this.prisma = null;
     if (PrismaClient) {
       try {
@@ -33,9 +34,10 @@ class AdvDataInjector {
   }
 
   /**
-   * Loads accounts, items, and batches from BUSY ERP database (COMP0001)
+   * Loads accounts, items, and batches from BUSY ERP database
    */
-  async loadBusyData(companyCode = 'COMP0001') {
+  async loadBusyData(companyCode = '') {
+    companyCode = await resolvePrimaryCompanyCode(this.prisma, companyCode);
     let accounts = [];
     let items = [];
     let batches = [];
@@ -104,7 +106,11 @@ class AdvDataInjector {
   /**
    * Injects BUSY accounts and items into target AdvPACK company
    */
-  async injectData(sourceCompanyCode = 'COMP0001', targetCompCode = '26002', limit = null) {
+  async injectData(sourceCompanyCode = '', targetCompCode = '', limit = null) {
+    sourceCompanyCode = await resolvePrimaryCompanyCode(this.prisma, sourceCompanyCode);
+    if (!targetCompCode) {
+      throw new Error('Target AdvPACK company code is required.');
+    }
     const targetDatPath = path.join(this.pfaDir, `$s_${targetCompCode}.dat`);
     const targetBk2Path = path.join(this.pfaDir, `$S_${targetCompCode}.BK2`);
     const targetBk4Path = path.join(this.pfaDir, `$S_${targetCompCode}.BK4`);
@@ -326,7 +332,7 @@ class AdvDataInjector {
         'FoxPro Compound Index files (.CDX, .BK1, .BK3, .BK5) must be updated.',
         '',
         'HOW TO SYNCHRONIZE:',
-        '1. Launch AdvPACK: C:\\pfa91\\PFA91.EXE',
+        '1. Launch AdvPACK / PFA 9.1 executable in your configured AdvPACK folder',
         `2. Select Company: ${targetCompCode}`,
         '3. Navigate to: Utilities -> Database Maintenance -> Reindex Data',
         '4. Once complete, delete this file or click "Clear Advisory" in BusySync.',
@@ -362,7 +368,8 @@ class AdvDataInjector {
   /**
    * Checks if target company has pending CDX reindex requirement
    */
-  static checkReindexStatus(pfaDir = 'C:\\pfa91', targetCompCode = '26002') {
+  static checkReindexStatus(pfaDir = '', targetCompCode = '') {
+    if (!pfaDir || !targetCompCode) return { isPending: false, noticePath: null, details: null };
     const noticePath = path.join(pfaDir, `REINDEX_REQUIRED_${targetCompCode}.txt`);
     const isPending = fs.existsSync(noticePath);
     let details = null;
@@ -381,7 +388,8 @@ class AdvDataInjector {
   /**
    * Clears the pending reindex marker once verified
    */
-  static clearReindexStatus(pfaDir = 'C:\\pfa91', targetCompCode = '26002') {
+  static clearReindexStatus(pfaDir = '', targetCompCode = '') {
+    if (!pfaDir || !targetCompCode) return { success: true, message: 'No reindex marker path specified.' };
     const noticePath = path.join(pfaDir, `REINDEX_REQUIRED_${targetCompCode}.txt`);
     if (fs.existsSync(noticePath)) {
       try {

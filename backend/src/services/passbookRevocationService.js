@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const unifiedPersistence = require('./unifiedPersistenceService');
 
 const dataDir = path.join(__dirname, '..', '..', 'data');
 if (!fs.existsSync(dataDir)) {
@@ -107,6 +108,11 @@ function addPaymentSubmission(submission) {
     verifiedBy: null
   };
 
+  // 1. ACID Unified Persistence in SQLite
+  unifiedPersistence.savePaymentSubmissionToDb(entry).catch(err => {
+    console.warn('[PassbookRevocation] SQLite save payment submission warning:', err.message);
+  });
+
   list.unshift(entry);
   // Keep latest 500 submissions
   const trimmed = list.slice(0, 500);
@@ -124,6 +130,12 @@ function updateSubmissionStatus(id, status, verifiedBy = 'Merchant') {
     item.verifiedAt = new Date().toISOString();
     item.verifiedBy = verifiedBy;
   }
+
+  // 1. ACID Unified Persistence in SQLite
+  unifiedPersistence.savePaymentSubmissionToDb(item).catch(err => {
+    console.warn('[PassbookRevocation] SQLite update payment submission warning:', err.message);
+  });
+
   writeJsonFile(SUBMISSIONS_FILE, list);
   return item;
 }

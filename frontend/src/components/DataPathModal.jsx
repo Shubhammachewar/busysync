@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useState, useEffect } from 'react';
 import {
+  Award,
   Folder,
   FolderOpen,
   Search,
@@ -127,26 +128,29 @@ const ghostBtn = {
   flexShrink: 0
 };
 
+import SoftwareDirectoriesTab from './dataPath/SoftwareDirectoriesTab';
+import ConfirmActionModal from './dataPath/ConfirmActionModal';
+
 /* ─── Tab definition ────────────────────────────────────────────────────────── */
 const TABS = [
-  { id: 'companies',   label: 'Company Manager & Auto-Sync',          icon: Building2, activeColor: '#10b981' },
-  { id: 'directories', label: 'Multi-Software Directories (BUSY / TALLY / ADV)', icon: Layers, activeColor: '#f59e0b' },
-  { id: 'browse',      label: 'Browse Folder Path',                   icon: HardDrive, activeColor: '#3b82f6' },
-  { id: 'create',      label: 'Create Company Folder',                icon: FolderPlus, activeColor: '#06b6d4' },
-  { id: 'backup',      label: 'Backup & Restore',                     icon: Archive,    activeColor: '#8b5cf6' }
+  { id: 'companies',   label: 'Company Manager & Auto-Sync', icon: Building2, activeColor: '#10b981' },
+  { id: 'directories', label: 'Software Data Directories',   icon: Layers,    activeColor: '#f59e0b' },
+  { id: 'browse',      label: 'Browse Folder Path',          icon: HardDrive, activeColor: '#3b82f6' }
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════
    DataPathModal Component
 ═══════════════════════════════════════════════════════════════════════════ */
-const DataPathModal = ({ isOpen, onClose }) => {
+const DataPathModal = ({ isOpen, onClose, initialPath = '', initialErp = '', hostToken = '' }) => {
   const { companies, refetchCompanies, selectedCompany, changeCompany, token: authToken } = useAuth();
 
   const [activeTab, setActiveTab] = useState('companies');
+  const [confirmModal, setConfirmModal] = useState(null);
+  const [bulkSyncing, setBulkSyncing] = useState(false);
   const [availableDrives, setAvailableDrives] = useState(['C:\\', 'D:\\']);
   const [activeTargetDataPath, setActiveTargetDataPath] = useState('');
-  const [currentPath, setCurrentPath] = useState('C:\\Busy Data');
-  const [inputPath, setInputPath] = useState('C:\\Busy Data');
+  const [currentPath, setCurrentPath] = useState('');
+  const [inputPath, setInputPath] = useState('');
   const [directories, setDirectories] = useState([]);
   const [loadingBrowser, setLoadingBrowser] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -156,9 +160,9 @@ const DataPathModal = ({ isOpen, onClose }) => {
   // Multi-Software Directories & Filtering State
   const [softwareFilter, setSoftwareFilter] = useState('ALL'); // 'ALL' | 'BUSY' | 'TALLY' | 'ADV'
   const [softwareDirs, setSoftwareDirs] = useState({
-    busy: { path: 'C:\\Busy Data', enabled: true },
-    tally: { path: 'C:\\Program Files\\TallyPrime\\Data', host: '127.0.0.1', port: 9000, enabled: true },
-    adv: { path: 'C:\\pfa91', enabled: true }
+    busy: { path: '', enabled: true },
+    tally: { path: '', host: '127.0.0.1', port: 9000, enabled: true },
+    adv: { path: '', enabled: true }
   });
   const [savingSoftwareDirs, setSavingSoftwareDirs] = useState(false);
   const [scanningSoftware, setScanningSoftware] = useState(null); // 'ALL' | 'BUSY' | 'TALLY' | 'ADV' | null
@@ -175,9 +179,11 @@ const DataPathModal = ({ isOpen, onClose }) => {
   const [savingCompanyEdit, setSavingCompanyEdit] = useState(false);
   const [backingUpCode, setBackingUpCode] = useState(null);
   const [triggeringWatcher, setTriggeringWatcher] = useState(false);
+  const [togglingWatcher, setTogglingWatcher] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null);
 
   const getAuthHeaders = () => {
-    const token = authToken || localStorage.getItem('busysync_token') || localStorage.getItem('token') || '';
+    const token = authToken || hostToken || localStorage.getItem('busysync_token') || localStorage.getItem('token') || '';
     return {
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
@@ -224,13 +230,13 @@ const DataPathModal = ({ isOpen, onClose }) => {
 
   const handleScanSoftware = async (softwareType = 'ALL') => {
     setScanningSoftware(softwareType);
-    const label = softwareType === 'ALL' ? 'all softwares (BUSY + TALLY + ADV)' : `${softwareType} data`;
+    const label = softwareType === 'ALL' ? 'all softwares (BUSY + TALLY + ADV + VYAPAR + MARG + MYBILLBOOK)' : `${softwareType} data`;
     const toastId = toast.loading(`Scanning ${label}...`);
     try {
       const payload = {
         software: softwareType,
         config: softwareDirs,
-        path: softwareType === 'BUSY' ? softwareDirs.busy?.path : (softwareType === 'ADV' ? softwareDirs.adv?.path : softwareDirs.tally?.path),
+        path: softwareType === 'BUSY' ? softwareDirs.busy?.path : (softwareType === 'ADV' ? softwareDirs.adv?.path : (softwareType === 'VYAPAR' ? softwareDirs.vyapar?.path : (softwareType === 'MARG' ? softwareDirs.marg?.path : (softwareType === 'MYBILLBOOK' ? softwareDirs.mybillbook?.path : softwareDirs.tally?.path)))),
         host: softwareDirs.tally?.host,
         port: softwareDirs.tally?.port
       };
@@ -245,7 +251,11 @@ const DataPathModal = ({ isOpen, onClose }) => {
       if (softwareType === 'TALLY' && data.liveConnected !== undefined) {
         setTallyLiveStatus({ online: data.liveConnected, latencyMs: data.liveLatency });
       }
-      toast.success(`Discovered ${data.companies?.length || 0} company(ies) for ${softwareType}!`, { id: toastId });
+      if ((data.companies?.length || 0) === 0 && data.error) {
+        toast.error(data.error, { id: toastId });
+      } else {
+        toast.success(`Discovered ${data.companies?.length || 0} company(ies) for ${softwareType}!`, { id: toastId });
+      }
     } catch (err) {
       toast.error(err.message, { id: toastId });
     } finally {
@@ -323,7 +333,7 @@ const DataPathModal = ({ isOpen, onClose }) => {
       if (!regRes.ok || !regData.success) throw new Error(regData.error || 'Registration failed');
 
       toast.success(
-        `Discovered ${scanData.companies?.length || 0} companies (${scanData.summary?.busyCount || 0} Busy, ${scanData.summary?.tallyCount || 0} Tally, ${scanData.summary?.advCount || 0} ADV)!`,
+        `Discovered ${scanData.companies?.length || 0} companies (${scanData.summary?.busyCount || 0} Busy, ${scanData.summary?.tallyCount || 0} Tally, ${scanData.summary?.advCount || 0} ADV, ${scanData.summary?.vyaparCount || 0} Vyapar)!`,
         { id: toastId, duration: 5000 }
       );
       if (refetchCompanies) await refetchCompanies();
@@ -338,6 +348,81 @@ const DataPathModal = ({ isOpen, onClose }) => {
   const handleSyncCompanySmart = async (comp) => {
     if (!comp || !comp.companyCode) return;
     const isTally = comp.software === 'TALLY' || String(comp.companyCode).startsWith('TALLY_');
+    const isVyapar = comp.software === 'VYAPAR' || String(comp.companyCode).startsWith('VYAPAR_');
+    const isMarg = comp.software === 'MARG' || String(comp.companyCode).startsWith('MARG_');
+    const isMyBillBook = comp.software === 'MYBILLBOOK' || String(comp.companyCode).startsWith('MBB_');
+
+    if (isVyapar) {
+      setSyncingCompanyCode(comp.companyCode);
+      const toastId = toast.loading(`Synchronizing "${comp.name || comp.companyCode}" from Vyapar...`);
+      try {
+        const res = await fetch('/api/vyapar/sync', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ path: comp.path || comp.sourcePath, companyCode: comp.companyCode })
+        });
+        const data = await safeJson(res);
+        if (data.success) {
+          toast.success(data.message || `Vyapar sync completed for ${comp.name}!`, { id: toastId });
+          if (refetchCompanies) setTimeout(() => refetchCompanies(), 1500);
+        } else {
+          throw new Error(data.error || 'Vyapar sync request failed');
+        }
+      } catch (err) {
+        toast.error(`Vyapar sync error: ${err.message}`, { id: toastId });
+      } finally {
+        setSyncingCompanyCode(null);
+      }
+      return;
+    }
+
+    if (isMarg) {
+      setSyncingCompanyCode(comp.companyCode);
+      const toastId = toast.loading(`Synchronizing "${comp.name || comp.companyCode}" from Marg ERP...`);
+      try {
+        const res = await fetch('/api/marg/sync', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ path: comp.path || comp.sourcePath, companyCode: comp.companyCode })
+        });
+        const data = await safeJson(res);
+        if (data.success) {
+          toast.success(data.message || `Marg ERP sync completed for ${comp.name}!`, { id: toastId });
+          if (refetchCompanies) setTimeout(() => refetchCompanies(), 1500);
+        } else {
+          throw new Error(data.error || 'Marg ERP sync request failed');
+        }
+      } catch (err) {
+        toast.error(`Marg ERP sync error: ${err.message}`, { id: toastId });
+      } finally {
+        setSyncingCompanyCode(null);
+      }
+      return;
+    }
+
+    if (isMyBillBook) {
+      setSyncingCompanyCode(comp.companyCode);
+      const toastId = toast.loading(`Synchronizing "${comp.name || comp.companyCode}" from myBillBook...`);
+      try {
+        const res = await fetch('/api/mybillbook/sync', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ path: comp.path || comp.sourcePath, companyCode: comp.companyCode })
+        });
+        const data = await safeJson(res);
+        if (data.success) {
+          toast.success(data.message || `myBillBook sync completed for ${comp.name}!`, { id: toastId });
+          if (refetchCompanies) setTimeout(() => refetchCompanies(), 1500);
+        } else {
+          throw new Error(data.error || 'myBillBook sync request failed');
+        }
+      } catch (err) {
+        toast.error(`myBillBook sync error: ${err.message}`, { id: toastId });
+      } finally {
+        setSyncingCompanyCode(null);
+      }
+      return;
+    }
 
     if (isTally) {
       setSyncingCompanyCode(comp.companyCode);
@@ -368,13 +453,14 @@ const DataPathModal = ({ isOpen, onClose }) => {
   };
 
   // Create Company state
-  const [newCompanyCode, setNewCompanyCode] = useState('COMP0006');
-  const [newCompanyName, setNewCompanyName] = useState('NEW TRADING CO');
+  const [newCompanyCode, setNewCompanyCode] = useState('');
+  const [newCompanyName, setNewCompanyName] = useState('');
+  const [newCompanyIndustry, setNewCompanyIndustry] = useState('AGRI');
   const [creatingCompany, setCreatingCompany] = useState(false);
   const [createResult, setCreateResult] = useState(null);
 
   // Backup state
-  const [backupCompanyCode, setBackupCompanyCode] = useState('COMP0001');
+  const [backupCompanyCode, setBackupCompanyCode] = useState('');
   const [backupFiles, setBackupFiles] = useState([]);
   const [loadingBackupFiles, setLoadingBackupFiles] = useState(false);
   const [creatingBackup, setCreatingBackup] = useState(false);
@@ -384,7 +470,7 @@ const DataPathModal = ({ isOpen, onClose }) => {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     if (companies && companies.length > 0 && !backupCompanyCode) {
-      setBackupCompanyCode(companies[0].companyCode || 'COMP0001');
+      setBackupCompanyCode(companies[0].companyCode || '');
     }
   }, [companies, backupCompanyCode]);
 
@@ -440,7 +526,7 @@ const DataPathModal = ({ isOpen, onClose }) => {
 
   const handleTriggerWatcher = async () => {
     setTriggeringWatcher(true);
-    const toastId = toast.loading('Testing Real-Time BDS File Watcher sync...');
+    const toastId = toast.loading('Testing Multi-ERP Auto-Sync Watcher...');
     try {
       const res = await fetch('/api/dashboards/settings/bds-watcher/trigger', {
         method: 'POST',
@@ -458,6 +544,42 @@ const DataPathModal = ({ isOpen, onClose }) => {
       toast.error(err.message, { id: toastId });
     } finally {
       setTriggeringWatcher(false);
+    }
+  };
+
+  const handleToggleWatcher = async () => {
+    setTogglingWatcher(true);
+    try {
+      const nextEnabled = bdsWatcherStatus?.isEnabled === false;
+      const res = await fetch('/api/dashboards/settings/bds-watcher/toggle', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ enabled: nextEnabled })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to toggle watcher');
+      setBdsWatcherStatus(data);
+      toast.success(nextEnabled ? 'Multi-ERP Auto-Sync Watcher resumed' : 'Multi-ERP Auto-Sync Watcher paused');
+    } catch (err) {
+      toast.error(err.message || 'Watcher toggle failed');
+    } finally {
+      setTogglingWatcher(false);
+    }
+  };
+
+  const handleResetSyncLocks = async () => {
+    try {
+      const res = await fetch('/api/dashboards/settings/sync-reset', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to reset sync locks');
+      setSyncProgress(null);
+      toast.success(data.message || 'Sync locks cleared');
+    } catch (err) {
+      toast.error(err.message || 'Reset failed');
     }
   };
 
@@ -504,9 +626,8 @@ const DataPathModal = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleDeleteCompany = async (companyCode, companyName) => {
+  const executeDeleteCompany = async (companyCode) => {
     if (!companyCode) return;
-    if (!window.confirm(`Are you sure you want to remove "${companyName || companyCode}" [${companyCode}] from BusySync? This will remove its indexed records from SQLite.`)) return;
     const toastId = toast.loading(`Removing company "${companyCode}"...`);
     try {
       const res = await fetch(`/api/dashboards/settings/company/${companyCode}`, {
@@ -522,10 +643,70 @@ const DataPathModal = ({ isOpen, onClose }) => {
     }
   };
 
+  const handleDeleteCompany = (companyCode, companyName) => {
+    if (!companyCode) return;
+    setConfirmModal({
+      title: 'Remove Company from BusySync',
+      message: `Are you sure you want to remove "${companyName || companyCode}" [${companyCode}] from BusySync? This will remove its indexed records from SQLite (your original ERP files are untouched).`,
+      confirmLabel: 'Remove Company',
+      confirmColor: '#ef4444',
+      requireText: companyCode,
+      onConfirm: () => {
+        setConfirmModal(null);
+        executeDeleteCompany(companyCode);
+      }
+    });
+  };
+
+  const handleRegisterSelectedCompanies = async (selectedList = []) => {
+    if (!selectedList.length) return;
+    setAutoRegistering(true);
+    setError('');
+    try {
+      const regRes = await fetch('/api/dashboards/settings/auto-register-companies', {
+        method: 'POST',
+        headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companies: selectedList })
+      });
+      const regData = await regRes.json();
+      if (!regRes.ok || !regData.success) throw new Error(regData.error || 'Auto-registration failed');
+      toast.success(regData.message || `Registered ${selectedList.length} company(s) to BusySync!`);
+      if (refetchCompanies) await refetchCompanies();
+      setActiveTab('companies');
+    } catch (err) {
+      setError(err.message || 'Failed to register selected companies');
+    } finally {
+      setAutoRegistering(false);
+    }
+  };
+
+  const handleSyncFilteredCompanies = async (list = []) => {
+    if (!list.length || bulkSyncing) return;
+    setBulkSyncing(true);
+    const toastId = toast.loading(`Syncing ${list.length} company(s)...`);
+    let okCount = 0;
+    for (const comp of list) {
+      try {
+        await handleSyncCompanySmart(comp);
+        okCount += 1;
+      } catch (_) {}
+    }
+    toast.success(`Completed bulk sync for ${okCount}/${list.length} company(s)`, { id: toastId });
+    setBulkSyncing(false);
+  };
+
   const loadInitialDataPath = async () => {
     fetchBdsWatcherStatus();
     fetchSoftwareDirs();
     checkTallyLive();
+    if (initialPath) {
+      setActiveTargetDataPath(initialPath);
+      setCurrentPath(initialPath);
+      setInputPath(initialPath);
+      setActiveTab(initialErp && initialErp !== 'ALL' ? 'directories' : 'browse');
+      await fetchDirectoryContent(initialPath);
+      return;
+    }
     try {
       const res = await fetch(`/api/dashboards/settings/preferences`, { headers: getAuthHeaders() });
       if (res.ok) {
@@ -542,10 +723,27 @@ const DataPathModal = ({ isOpen, onClose }) => {
     await fetchDirectoryContent(currentPath);
   };
 
-  useEffect(() => { if (isOpen) { loadInitialDataPath(); } }, [isOpen]);
   useEffect(() => {
-    if (activeTab === 'backup' && isOpen && backupCompanyCode) fetchBackupFiles(backupCompanyCode);
-  }, [activeTab, isOpen, backupCompanyCode]);
+    if (!isOpen) return;
+    loadInitialDataPath();
+    let es;
+    try {
+      es = new EventSource('/api/dashboards/settings/sync-progress');
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          setSyncProgress(data);
+          if (data?.progress >= 100 || data?.status === 'DONE') {
+            fetchBdsWatcherStatus();
+            if (refetchCompanies) refetchCompanies();
+          }
+        } catch (_) {}
+      };
+    } catch (_) {}
+    return () => {
+      try { es?.close(); } catch (_) {}
+    };
+  }, [isOpen, initialPath, initialErp]);
 
   // 1-Click Auto-Detect & Register All Companies from Disk
   const handleAutoRegisterCompanies = async () => {
@@ -690,7 +888,12 @@ const DataPathModal = ({ isOpen, onClose }) => {
       const res = await fetch(`/api/dashboards/settings/create-company-folder`, {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ parentPath: inputPath || currentPath, companyCode: newCompanyCode.trim(), companyName: newCompanyName.trim() })
+        body: JSON.stringify({
+          parentPath: inputPath || currentPath,
+          companyCode: newCompanyCode.trim(),
+          companyName: newCompanyName.trim(),
+          industryType: newCompanyIndustry
+        })
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to create company data folder');
@@ -728,8 +931,7 @@ const DataPathModal = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleRestoreBackup = async (fileName) => {
-    if (!window.confirm(`Are you sure you want to restore company data from "${fileName}"? This will update the company database records.`)) return;
+  const executeRestoreBackup = async (fileName) => {
     setRestoringFile(fileName);
     setError('');
     setBackupMessage('');
@@ -748,6 +950,19 @@ const DataPathModal = ({ isOpen, onClose }) => {
     } finally {
       setRestoringFile(null);
     }
+  };
+
+  const handleRestoreBackup = (fileName) => {
+    setConfirmModal({
+      title: 'Restore Company Backup',
+      message: `Are you sure you want to restore company data from "${fileName}"? This will overwrite current BusySync SQLite records for this company.`,
+      confirmLabel: 'Restore Backup',
+      confirmColor: '#f59e0b',
+      onConfirm: () => {
+        setConfirmModal(null);
+        executeRestoreBackup(fileName);
+      }
+    });
   };
 
   const handleNavigateSubdir = (dirName) => {
@@ -1099,8 +1314,8 @@ const DataPathModal = ({ isOpen, onClose }) => {
                       flexShrink: 0
                     }} />
                     <div>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <span>Real-Time BDS File Watcher:</span>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <span>Multi-ERP Auto-Sync Watcher (Busy .bds / AdvPACK PFA / Tally):</span>
                         <span style={{ color: bdsWatcherStatus?.isEnabled !== false ? '#10b981' : '#f59e0b' }}>
                           {bdsWatcherStatus?.isEnabled !== false ? 'ACTIVE (Zero-Lag Sync)' : 'PAUSED'}
                         </span>
@@ -1111,7 +1326,19 @@ const DataPathModal = ({ isOpen, onClose }) => {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={handleToggleWatcher}
+                      disabled={togglingWatcher}
+                      style={{
+                        ...ghostBtn,
+                        padding: '0.35rem 0.7rem',
+                        fontSize: '0.74rem'
+                      }}
+                    >
+                      <span>{bdsWatcherStatus?.isEnabled !== false ? 'Pause Watcher' : 'Resume Watcher'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleTriggerWatcher}
@@ -1127,20 +1354,64 @@ const DataPathModal = ({ isOpen, onClose }) => {
                       {triggeringWatcher ? <RefreshCw size={12} className="dpm-spin" /> : <Activity size={12} style={{ color: '#10b981' }} />}
                       <span>{triggeringWatcher ? 'Testing…' : 'Test Real-Time Sync'}</span>
                     </button>
+                    {(syncProgress?.isSyncing || (syncProgress?.activeSyncs && syncProgress.activeSyncs.length > 0)) && (
+                      <button
+                        type="button"
+                        onClick={handleResetSyncLocks}
+                        style={{
+                          ...ghostBtn,
+                          padding: '0.35rem 0.7rem',
+                          fontSize: '0.74rem',
+                          color: '#f59e0b'
+                        }}
+                        title="Release stuck sync locks"
+                      >
+                        <span>Reset Stuck Sync</span>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {(syncProgress?.message || typeof syncProgress?.progress === 'number') && (
+                  <div style={{
+                    padding: '0.65rem 0.9rem',
+                    borderRadius: '0.65rem',
+                    background: 'var(--bg-primary)',
+                    border: '1px solid var(--glass-border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.35rem'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <span>{syncProgress.message || 'Synchronizing ERP data…'}</span>
+                      {typeof syncProgress.progress === 'number' && <strong style={{ color: '#10b981' }}>{Math.round(syncProgress.progress)}%</strong>}
+                    </div>
+                    {typeof syncProgress.progress === 'number' && (
+                      <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'var(--glass-bg-active)', overflow: 'hidden' }}>
+                        <div style={{
+                          width: `${Math.min(100, Math.max(0, syncProgress.progress))}%`,
+                          height: '100%',
+                          background: 'linear-gradient(90deg, #10b981, #3b82f6)',
+                          transition: 'width 0.25s ease'
+                        }} />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Companies Section Header & Software Filter Pills */}
                 <div>
                   {(() => {
-                    const softwareCounts = { ALL: (companies || []).length, BUSY: 0, TALLY: 0, ADV: 0 };
+                    const softwareCounts = { ALL: (companies || []).length, BUSY: 0, TALLY: 0, ADV: 0, MARG: 0, VYAPAR: 0 };
                     (companies || []).forEach(c => {
-                      const s = c.software || (String(c.companyCode || '').startsWith('TALLY_') ? 'TALLY' : (String(c.companyCode || '').startsWith('PFA_') ? 'ADV' : 'BUSY'));
+                      const code = String(c.companyCode || '').toUpperCase();
+                      const s = c.software || (code.startsWith('TALLY_') ? 'TALLY' : (code.startsWith('PFA_') || code.startsWith('ADV_') ? 'ADV' : (code.startsWith('MARG_') ? 'MARG' : (code.startsWith('VYAPAR_') ? 'VYAPAR' : 'BUSY'))));
                       if (softwareCounts[s] !== undefined) softwareCounts[s]++;
                     });
 
                     const filteredCompanies = (companies || []).filter(c => {
-                      const s = c.software || (String(c.companyCode || '').startsWith('TALLY_') ? 'TALLY' : (String(c.companyCode || '').startsWith('PFA_') ? 'ADV' : 'BUSY'));
+                      const code = String(c.companyCode || '').toUpperCase();
+                      const s = c.software || (code.startsWith('TALLY_') ? 'TALLY' : (code.startsWith('PFA_') || code.startsWith('ADV_') ? 'ADV' : (code.startsWith('MARG_') ? 'MARG' : (code.startsWith('VYAPAR_') ? 'VYAPAR' : 'BUSY'))));
                       if (softwareFilter !== 'ALL' && s !== softwareFilter) return false;
 
                       if (!companySearch.trim()) return true;
@@ -1179,6 +1450,24 @@ const DataPathModal = ({ isOpen, onClose }) => {
                               <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany?.name || selectedCompany?.companyCode || 'None'}</strong>
                               {selectedCompany && <SoftwareBadge company={selectedCompany} compact />}
                             </span>
+                            {filteredCompanies.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleSyncFilteredCompanies(filteredCompanies)}
+                                disabled={bulkSyncing}
+                                style={{
+                                  ...ghostBtn,
+                                  padding: '0.32rem 0.7rem',
+                                  fontSize: '0.74rem',
+                                  border: '1px solid rgba(16,185,129,0.35)',
+                                  color: '#10b981'
+                                }}
+                                title="Sequentially sync all visible companies"
+                              >
+                                <RefreshCw size={12} className={bulkSyncing ? 'dpm-spin' : ''} />
+                                <span>{bulkSyncing ? 'Syncing All…' : `Sync All (${filteredCompanies.length})`}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -1188,7 +1477,9 @@ const DataPathModal = ({ isOpen, onClose }) => {
                             { id: 'ALL', label: 'All Softwares', count: softwareCounts.ALL, color: '#3b82f6' },
                             { id: 'BUSY', label: 'BUSY ERP', count: softwareCounts.BUSY, color: '#10b981' },
                             { id: 'TALLY', label: 'TALLY PRIME', count: softwareCounts.TALLY, color: '#f59e0b' },
-                            { id: 'ADV', label: 'ADV / PFA 9.1', count: softwareCounts.ADV, color: '#8b5cf6' }
+                            { id: 'ADV', label: 'ADV / PFA 9.1', count: softwareCounts.ADV, color: '#8b5cf6' },
+                            ...(softwareCounts.MARG > 0 ? [{ id: 'MARG', label: 'MARG ERP', count: softwareCounts.MARG, color: '#f43f5e' }] : []),
+                            ...(softwareCounts.VYAPAR > 0 ? [{ id: 'VYAPAR', label: 'VYAPAR', count: softwareCounts.VYAPAR, color: '#06b6d4' }] : [])
                           ].map(pill => (
                             <button
                               key={pill.id}
@@ -1385,6 +1676,14 @@ const DataPathModal = ({ isOpen, onClose }) => {
                                       <span style={{ fontFamily: 'monospace' }}>GST: {comp.gstin}</span>
                                     </>
                                   )}
+                                  {(comp.lastSyncedAt || comp.updatedAt) && (
+                                    <>
+                                      <span>•</span>
+                                      <span title={`Last synced: ${new Date(comp.lastSyncedAt || comp.updatedAt).toLocaleString()}`}>
+                                        Synced: {new Date(comp.lastSyncedAt || comp.updatedAt).toLocaleDateString()}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
 
                                 {/* Financial Year Badges */}
@@ -1559,567 +1858,27 @@ const DataPathModal = ({ isOpen, onClose }) => {
         </div>
       )}
 
-      {/* ══ TAB: MULTI-SOFTWARE DIRECTORIES (BUSY / TALLY / ADV) ══ */}
+      {/* ══ TAB: SOFTWARE DATA DIRECTORIES ══ */}
       {activeTab === 'directories' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* Header & Quick Action Banner */}
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(59, 130, 246, 0.05) 100%)',
-            border: '1px solid rgba(245, 158, 11, 0.25)',
-            borderRadius: '0.85rem',
-            padding: '1.15rem 1.35rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '1.25rem',
-            flexWrap: 'wrap'
-          }}>
-            <div style={{ minWidth: 260, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-                <Layers size={18} style={{ color: '#f59e0b' }} />
-                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Multi-Software Data Directories Manager
-                </h3>
-              </div>
-              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                Configure independent storage repositories and live connectors for <strong>BUSY ERP</strong> (BDS/MDB), <strong>TALLY PRIME</strong> (XML Gateway &amp; Data Path), and <strong>ADV / PFA 9.1</strong> (DBF).
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleSaveSoftwareDirs}
-                disabled={savingSoftwareDirs}
-                style={{
-                  ...ghostBtn,
-                  padding: '0.55rem 0.95rem',
-                  fontSize: '0.8rem',
-                  border: '1px solid var(--glass-border)'
-                }}
-                title="Save all configured paths to software_directories.json"
-              >
-                {savingSoftwareDirs ? <RefreshCw size={14} className="dpm-spin" /> : <Save size={14} style={{ color: '#10b981' }} />}
-                <span>{savingSoftwareDirs ? 'Saving…' : 'Save Config'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDetectAndAutoRegisterAll}
-                disabled={autoRegistering}
-                style={{
-                  ...primaryBtn('linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', '245,158,11'),
-                  padding: '0.55rem 1.1rem',
-                  fontSize: '0.82rem'
-                }}
-                title="Scan BUSY, TALLY, and ADV directories and auto-register all discovered companies"
-              >
-                {autoRegistering ? <RefreshCw size={14} className="dpm-spin" /> : <Zap size={14} />}
-                <span>{autoRegistering ? 'Scanning All…' : 'Auto-Detect All Softwares'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Software Cards Container */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-
-            {/* ── 1. BUSY ERP CARD ── */}
-            <div style={{
-              background: 'var(--bg-primary)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              borderRadius: '0.85rem',
-              padding: '1.15rem 1.25rem',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.05)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                  <div style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '0.5rem',
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#10b981'
-                  }}>
-                    <Database size={18} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-primary)' }}>BUSY Accounting ERP</span>
-                      <span style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        padding: '0.12rem 0.5rem',
-                        borderRadius: 999,
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        color: '#10b981',
-                        border: '1px solid rgba(16, 185, 129, 0.3)'
-                      }}>
-                        BDS / MDB Jet Databases
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                      Folder containing COMP0001, COMP0002... company folders
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenExplorer(softwareDirs.busy?.path || 'C:\\Busy Data')}
-                    style={{ ...ghostBtn, padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                    title="Open BUSY data folder in Windows File Explorer"
-                  >
-                    <FolderOpen size={13} style={{ color: '#3b82f6' }} />
-                    <span>Explorer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleScanSoftware('BUSY')}
-                    disabled={scanningSoftware === 'BUSY'}
-                    style={{
-                      ...primaryBtn('linear-gradient(135deg, #10b981 0%, #059669 100%)', '16,185,129'),
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.75rem'
-                    }}
-                  >
-                    {scanningSoftware === 'BUSY' ? <RefreshCw size={13} className="dpm-spin" /> : <Search size={13} />}
-                    <span>{scanningSoftware === 'BUSY' ? 'Scanning…' : 'Scan BUSY Data'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Path Input */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                  BUSY Data Folder Directory Path:
-                </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <input
-                    type="text"
-                    value={softwareDirs.busy?.path || ''}
-                    onChange={(e) => setSoftwareDirs(prev => ({
-                      ...prev,
-                      busy: { ...(prev.busy || {}), path: e.target.value }
-                    }))}
-                    placeholder="e.g. C:\Busy Data"
-                    style={{ ...monoInputStyle, padding: '0.55rem 0.85rem', fontSize: '0.82rem' }}
-                  />
-                </div>
-
-                {/* Preset drive buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Common paths:</span>
-                  {['C:\\Busy Data', 'D:\\Busy Data', 'E:\\Busy Data', 'C:\\BusyData'].map(p => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setSoftwareDirs(prev => ({ ...prev, busy: { ...(prev.busy || {}), path: p } }))}
-                      style={{
-                        fontSize: '0.7rem',
-                        padding: '0.15rem 0.5rem',
-                        borderRadius: '0.35rem',
-                        background: softwareDirs.busy?.path === p ? 'rgba(16,185,129,0.18)' : 'var(--glass-bg-subtle)',
-                        border: `1px solid ${softwareDirs.busy?.path === p ? '#10b981' : 'var(--glass-border)'}`,
-                        color: softwareDirs.busy?.path === p ? '#10b981' : 'var(--text-secondary)',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* ── 2. TALLY PRIME CARD ── */}
-            <div style={{
-              background: 'var(--bg-primary)',
-              border: '1px solid rgba(245, 158, 11, 0.35)',
-              borderRadius: '0.85rem',
-              padding: '1.15rem 1.25rem',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.05)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                  <div style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '0.5rem',
-                    background: 'rgba(245, 158, 11, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#f59e0b'
-                  }}>
-                    <Activity size={18} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-primary)' }}>TallyPrime / Tally.ERP 9</span>
-                      <span style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        padding: '0.12rem 0.5rem',
-                        borderRadius: 999,
-                        background: 'rgba(245, 158, 11, 0.15)',
-                        color: '#f59e0b',
-                        border: '1px solid rgba(245, 158, 11, 0.3)'
-                      }}>
-                        XML Gateway &amp; Disk
-                      </span>
-                      {tallyLiveStatus?.online ? (
-                        <span style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 700,
-                          padding: '0.12rem 0.5rem',
-                          borderRadius: 999,
-                          background: 'rgba(16, 185, 129, 0.15)',
-                          color: '#10b981',
-                          border: '1px solid rgba(16, 185, 129, 0.3)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem'
-                        }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
-                          Live Gateway ({tallyLiveStatus.latencyMs || 14}ms)
-                        </span>
-                      ) : (
-                        <span style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 600,
-                          padding: '0.12rem 0.5rem',
-                          borderRadius: 999,
-                          background: 'rgba(239, 68, 68, 0.12)',
-                          color: '#f87171',
-                          border: '1px solid rgba(239, 68, 68, 0.25)'
-                        }}>
-                          Gateway Offline
-                        </span>
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                      {tallyLiveStatus?.activeCompany
-                        ? `Active Tally Company: "${tallyLiveStatus.activeCompany}"`
-                        : 'Connects to TallyPrime via XML Gateway (Port 9000) or disk data folder'}
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => checkTallyLive(true)}
-                    style={{ ...ghostBtn, padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                    title="Test ping connection to Tally XML Gateway"
-                  >
-                    <Activity size={13} style={{ color: '#f59e0b' }} />
-                    <span>Test Gateway</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenExplorer(softwareDirs.tally?.path || 'C:\\Program Files\\TallyPrime\\Data')}
-                    style={{ ...ghostBtn, padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                    title="Open Tally Data folder in Windows Explorer"
-                  >
-                    <FolderOpen size={13} style={{ color: '#3b82f6' }} />
-                    <span>Explorer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleScanSoftware('TALLY')}
-                    disabled={scanningSoftware === 'TALLY'}
-                    style={{
-                      ...primaryBtn('linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', '245,158,11'),
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.75rem'
-                    }}
-                  >
-                    {scanningSoftware === 'TALLY' ? <RefreshCw size={13} className="dpm-spin" /> : <Search size={13} />}
-                    <span>{scanningSoftware === 'TALLY' ? 'Fetching…' : 'Fetch Tally'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Tally Host / Port & Data Path inputs */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                    XML Gateway Host:
-                  </label>
-                  <input
-                    type="text"
-                    value={softwareDirs.tally?.host || '127.0.0.1'}
-                    onChange={(e) => setSoftwareDirs(prev => ({
-                      ...prev,
-                      tally: { ...(prev.tally || {}), host: e.target.value }
-                    }))}
-                    placeholder="127.0.0.1"
-                    style={{ ...monoInputStyle, padding: '0.55rem 0.85rem', fontSize: '0.82rem' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                    Gateway Port (default 9000):
-                  </label>
-                  <input
-                    type="number"
-                    value={softwareDirs.tally?.port || 9000}
-                    onChange={(e) => setSoftwareDirs(prev => ({
-                      ...prev,
-                      tally: { ...(prev.tally || {}), port: parseInt(e.target.value) || 9000 }
-                    }))}
-                    placeholder="9000"
-                    style={{ ...monoInputStyle, padding: '0.55rem 0.85rem', fontSize: '0.82rem' }}
-                  />
-                </div>
-
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                    Local Tally Data Folder Path (Optional disk fallback):
-                  </label>
-                  <input
-                    type="text"
-                    value={softwareDirs.tally?.path || ''}
-                    onChange={(e) => setSoftwareDirs(prev => ({
-                      ...prev,
-                      tally: { ...(prev.tally || {}), path: e.target.value }
-                    }))}
-                    placeholder="e.g. C:\Program Files\TallyPrime\Data"
-                    style={{ ...monoInputStyle, padding: '0.55rem 0.85rem', fontSize: '0.82rem' }}
-                  />
-                  {/* Common Tally paths */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Common paths:</span>
-                    {['C:\\Program Files\\TallyPrime\\Data', 'C:\\TallyPrime\\Data', 'C:\\Tally.ERP9\\Data', 'D:\\TallyPrime\\Data'].map(p => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setSoftwareDirs(prev => ({ ...prev, tally: { ...(prev.tally || {}), path: p } }))}
-                        style={{
-                          fontSize: '0.7rem',
-                          padding: '0.15rem 0.5rem',
-                          borderRadius: '0.35rem',
-                          background: softwareDirs.tally?.path === p ? 'rgba(245,158,11,0.18)' : 'var(--glass-bg-subtle)',
-                          border: `1px solid ${softwareDirs.tally?.path === p ? '#f59e0b' : 'var(--glass-border)'}`,
-                          color: softwareDirs.tally?.path === p ? '#f59e0b' : 'var(--text-secondary)',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* ── 3. ADV / AdvPACK (PFA 9.1) CARD ── */}
-            <div style={{
-              background: 'var(--bg-primary)',
-              border: '1px solid rgba(139, 92, 246, 0.35)',
-              borderRadius: '0.85rem',
-              padding: '1.15rem 1.25rem',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.05)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                  <div style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '0.5rem',
-                    background: 'rgba(139, 92, 246, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#8b5cf6'
-                  }}>
-                    <Layers size={18} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-primary)' }}>ADV / AdvPACK (PFA 9.1)</span>
-                      <span style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        padding: '0.12rem 0.5rem',
-                        borderRadius: 999,
-                        background: 'rgba(139, 92, 246, 0.15)',
-                        color: '#8b5cf6',
-                        border: '1px solid rgba(139, 92, 246, 0.3)'
-                      }}>
-                        FoxPro DBF Data
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                      Directory containing PFA 9.1 data files ($s_*.dat / DBF tables)
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenExplorer(softwareDirs.adv?.path || 'C:\\pfa91')}
-                    style={{ ...ghostBtn, padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                    title="Open ADV/PFA data folder in Windows File Explorer"
-                  >
-                    <FolderOpen size={13} style={{ color: '#3b82f6' }} />
-                    <span>Explorer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleScanSoftware('ADV')}
-                    disabled={scanningSoftware === 'ADV'}
-                    style={{
-                      ...primaryBtn('linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)', '139,92,246'),
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.75rem'
-                    }}
-                  >
-                    {scanningSoftware === 'ADV' ? <RefreshCw size={13} className="dpm-spin" /> : <Search size={13} />}
-                    <span>{scanningSoftware === 'ADV' ? 'Scanning…' : 'Scan ADV Data'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Path Input */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                  ADV / PFA Data Folder Directory Path:
-                </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <input
-                    type="text"
-                    value={softwareDirs.adv?.path || ''}
-                    onChange={(e) => setSoftwareDirs(prev => ({
-                      ...prev,
-                      adv: { ...(prev.adv || {}), path: e.target.value }
-                    }))}
-                    placeholder="e.g. C:\pfa91"
-                    style={{ ...monoInputStyle, padding: '0.55rem 0.85rem', fontSize: '0.82rem' }}
-                  />
-                </div>
-
-                {/* Preset drive buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Common paths:</span>
-                  {['C:\\pfa91', 'D:\\pfa91', 'C:\\Advpack', 'D:\\Advpack'].map(p => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setSoftwareDirs(prev => ({ ...prev, adv: { ...(prev.adv || {}), path: p } }))}
-                      style={{
-                        fontSize: '0.7rem',
-                        padding: '0.15rem 0.5rem',
-                        borderRadius: '0.35rem',
-                        background: softwareDirs.adv?.path === p ? 'rgba(139,92,246,0.18)' : 'var(--glass-bg-subtle)',
-                        border: `1px solid ${softwareDirs.adv?.path === p ? '#8b5cf6' : 'var(--glass-border)'}`,
-                        color: softwareDirs.adv?.path === p ? '#8b5cf6' : 'var(--text-secondary)',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ── 4. SCAN RESULTS PREVIEW (if scanSummary exists) ── */}
-          {scanSummary && (
-            <div style={{
-              background: 'var(--bg-primary)',
-              border: '1px solid var(--glass-border)',
-              borderRadius: '0.85rem',
-              padding: '1.15rem 1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.75rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <CheckCircle2 size={16} style={{ color: '#10b981' }} />
-                  <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700 }}>
-                    Scan Results: {scanSummary.software} ({scanSummary.companies?.length || 0} Companies Found)
-                  </h4>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={handleRegisterScanSummary}
-                    disabled={autoRegistering || !scanSummary.companies?.length}
-                    style={{
-                      ...primaryBtn('linear-gradient(135deg, #10b981 0%, #059669 100%)', '16,185,129'),
-                      padding: '0.35rem 0.85rem',
-                      fontSize: '0.76rem'
-                    }}
-                  >
-                    {autoRegistering ? <RefreshCw size={13} className="dpm-spin" /> : <Sparkles size={13} />}
-                    <span>Register All to BusySync</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('companies')}
-                    style={{ ...ghostBtn, padding: '0.35rem 0.75rem', fontSize: '0.76rem' }}
-                  >
-                    View in Company Manager &rarr;
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '220px', overflowY: 'auto' }}>
-                {scanSummary.companies?.map((comp, idx) => {
-                  const isTally = comp.software === 'TALLY' || String(comp.companyCode).startsWith('TALLY_');
-                  const isAdv = comp.software === 'ADV' || String(comp.companyCode).startsWith('PFA_');
-                  const badgeColor = isTally ? '#f59e0b' : (isAdv ? '#8b5cf6' : '#10b981');
-                  const label = isTally ? 'TALLY PRIME' : (isAdv ? 'ADV / PFA' : 'BUSY ERP');
-
-                  return (
-                    <div
-                      key={comp.companyCode || idx}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '0.55rem 0.85rem',
-                        borderRadius: '0.5rem',
-                        background: 'var(--glass-bg-subtle)',
-                        border: '1px solid var(--glass-border-subtle)',
-                        fontSize: '0.8rem'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <span style={{
-                          fontSize: '0.65rem',
-                          fontWeight: 700,
-                          padding: '0.1rem 0.4rem',
-                          borderRadius: 999,
-                          background: `${badgeColor}18`,
-                          color: badgeColor,
-                          border: `1px solid ${badgeColor}40`
-                        }}>
-                          {label}
-                        </span>
-                        <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{comp.name}</span>
-                        <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>[{comp.companyCode}]</span>
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {comp.path || comp.source || 'Active Server'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <SoftwareDirectoriesTab
+          softwareDirs={softwareDirs}
+          setSoftwareDirs={setSoftwareDirs}
+          savingSoftwareDirs={savingSoftwareDirs}
+          autoRegistering={autoRegistering}
+          scanningSoftware={scanningSoftware}
+          scanSummary={scanSummary}
+          companies={companies}
+          onSaveSoftwareDirs={handleSaveSoftwareDirs}
+          onDetectAndAutoRegisterAll={handleDetectAndAutoRegisterAll}
+          onScanSoftware={handleScanSoftware}
+          onOpenExplorer={handleOpenExplorer}
+          onTestTally={() => checkTallyLive(true)}
+          onRegisterSelectedCompanies={handleRegisterSelectedCompanies}
+          onSwitchToCompanies={() => setActiveTab('companies')}
+          getAuthHeaders={getAuthHeaders}
+          primaryBtn={primaryBtn}
+          ghostBtn={ghostBtn}
+        />
       )}
 
             {/* ══ TAB 2: BROWSE & SELECT TAB ══ */}
@@ -2524,12 +2283,12 @@ const DataPathModal = ({ isOpen, onClose }) => {
                       type="text"
                       value={newCompanyCode}
                       onChange={(e) => setNewCompanyCode(e.target.value.toUpperCase())}
-                      placeholder="COMP0006"
+                      placeholder="e.g. COMP0001"
                       style={monoInputStyle}
                       required
                     />
                     <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.3rem', display: 'block' }}>
-                      e.g. COMP0001, COMP0005, COMP0006 …
+                      Unique company folder code
                     </span>
                   </div>
 
@@ -2542,12 +2301,29 @@ const DataPathModal = ({ isOpen, onClose }) => {
                       type="text"
                       value={newCompanyName}
                       onChange={(e) => setNewCompanyName(e.target.value)}
-                      placeholder="e.g. SHUBHAM AGRO INDUSTRIES"
+                      placeholder="e.g. APEX TRADING ENTERPRISES"
                       style={inputStyle}
                       required
                     />
                     <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.3rem', display: 'block' }}>
                       Display name for the company
+                    </span>
+                  </div>
+
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label style={{ ...sectionLabel, marginBottom: '0.45rem' }}>
+                      <Award size={12} color="#f59e0b" /> Industry Vertical Suite (Permanent Database Schema)
+                    </label>
+                    <select
+                      className="dpm-input"
+                      value={newCompanyIndustry}
+                      onChange={(e) => setNewCompanyIndustry(e.target.value)}
+                      style={{ ...inputStyle, fontWeight: 700, color: '#10b981' }}
+                    >
+                      <option value="AGRI">🌾 AgriHub (Crop Advisory, Sathi Seed Traceability)</option>
+                    </select>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.3rem', display: 'block' }}>
+                      This profile will be permanently assigned to the company in SQLite database.
                     </span>
                   </div>
                 </div>
@@ -2584,163 +2360,6 @@ const DataPathModal = ({ isOpen, onClose }) => {
                   }
                 </button>
               </form>
-            )}
-
-            {/* ══ TAB 4: BACKUP & RESTORE TAB ══ */}
-            {activeTab === 'backup' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                <div>
-                  <div style={{ ...sectionLabel, marginBottom: '0.55rem' }}>
-                    <Building2 size={12} /> Target Company Workspace
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
-                    <select
-                      value={backupCompanyCode}
-                      onChange={(e) => { setBackupCompanyCode(e.target.value); fetchBackupFiles(e.target.value); }}
-                      className="dpm-input"
-                      style={{ ...inputStyle, flex: 1, minWidth: '200px', fontWeight: 600 }}
-                    >
-                      {companies?.length > 0 ? (
-                        companies.map(comp => (
-                          <option key={comp.id} value={comp.companyCode}>
-                            {formatCompanyOptionLabel(comp)}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="">Select Company / No companies found</option>
-                      )}
-                    </select>
-                    <button
-                      onClick={handleCreateBackup}
-                      disabled={creatingBackup}
-                      className="dpm-primary-btn"
-                      style={primaryBtn('linear-gradient(135deg,#10b981,#059669)', '16,185,129')}
-                    >
-                      {creatingBackup
-                        ? <><RefreshCw size={15} className="dpm-spin" /><span>Generating…</span></>
-                        : <><Download size={15} /><span>Create Backup</span></>
-                      }
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{
-                  background: 'var(--bg-primary)',
-                  border: '1px solid var(--glass-border-subtle)',
-                  borderRadius: '0.875rem',
-                  padding: '0.9rem 1.1rem',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <div style={{
-                      width: '38px', height: '38px',
-                      borderRadius: '0.6rem',
-                      background: 'rgba(16,185,129,0.1)',
-                      border: '1px solid rgba(16,185,129,0.2)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      color: '#10b981', flexShrink: 0
-                    }}>
-                      <Archive size={18} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.1rem' }}>
-                        Backup Storage Path
-                      </div>
-                      <code style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontFamily: 'monospace' }}>
-                        C:\BusySync\Backups\
-                      </code>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => fetchBackupFiles(backupCompanyCode)}
-                    className="dpm-ghost-btn"
-                    style={ghostBtn}
-                  >
-                    <RefreshCw size={13} />
-                    <span>Refresh</span>
-                  </button>
-                </div>
-
-                <div>
-                  <div style={{ ...sectionLabel, marginBottom: '0.55rem' }}>
-                    <FileCode size={12} /> Available Backup Snapshots
-                    <span style={{
-                      marginLeft: '0.3rem',
-                      background: 'var(--glass-bg-active)',
-                      border: '1px solid var(--glass-border)',
-                      borderRadius: '99px',
-                      padding: '0.05rem 0.5rem',
-                      fontSize: '0.67rem', color: 'var(--text-secondary)', fontWeight: 600
-                    }}>
-                      {backupFiles.length}
-                    </span>
-                  </div>
-
-                  <div style={{ ...panelCard, maxHeight: '280px', overflowY: 'auto' }} className="dpm-scrollbar">
-                    {loadingBackupFiles ? (
-                      <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem' }}>
-                        <RefreshCw size={16} className="dpm-spin" />
-                        Scanning backup folder…
-                      </div>
-                    ) : backupFiles.length > 0 ? (
-                      backupFiles.map((file) => (
-                        <div
-                          key={file.fileName}
-                          className="dpm-backup-row"
-                          style={{
-                            padding: '0.75rem 1rem',
-                            borderBottom: '1px solid var(--glass-border-subtle)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden', flex: 1, minWidth: 0 }}>
-                            <div style={{
-                              width: '36px', height: '36px',
-                              borderRadius: '0.5rem',
-                              background: file.fileName.endsWith('.sql') ? 'rgba(59,130,246,0.1)' : 'rgba(245,158,11,0.1)',
-                              border: `1px solid ${file.fileName.endsWith('.sql') ? 'rgba(59,130,246,0.2)' : 'rgba(245,158,11,0.2)'}`,
-                              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                            }}>
-                              {file.fileName.endsWith('.sql')
-                                ? <FileCode size={16} style={{ color: '#3b82f6' }} />
-                                : <FileText size={16} style={{ color: '#f59e0b' }} />
-                              }
-                            </div>
-                            <div style={{ overflow: 'hidden', minWidth: 0 }}>
-                              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'monospace', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                                {file.fileName}
-                              </div>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', display: 'flex', gap: '0.75rem' }}>
-                                <span>{file.sizeFormatted}</span>
-                                <span>{new Date(file.modifiedAt).toLocaleString()}</span>
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleRestoreBackup(file.fileName)}
-                            disabled={restoringFile === file.fileName}
-                            className="dpm-ghost-btn"
-                            style={{ ...ghostBtn, fontSize: '0.78rem', padding: '0.4rem 0.85rem', color: restoringFile === file.fileName ? 'var(--text-tertiary)' : 'var(--accent-primary)' }}
-                          >
-                            {restoringFile === file.fileName
-                              ? <><RefreshCw size={13} className="dpm-spin" /><span>Restoring…</span></>
-                              : <><RotateCcw size={13} /><span>Restore</span></>
-                            }
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <div style={{ padding: '2.5rem 1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>
-                        <Archive size={32} style={{ opacity: 0.15, display: 'block', margin: '0 auto 0.75rem' }} />
-                        <p style={{ margin: '0 0 0.4rem', fontWeight: 600, color: 'var(--text-secondary)' }}>No backup snapshots found</p>
-                        <p style={{ margin: 0, fontSize: '0.78rem' }}>
-                          Click <strong>Create Backup</strong> above to generate your first snapshot.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
             )}
           </div>
 
@@ -2788,16 +2407,21 @@ const DataPathModal = ({ isOpen, onClose }) => {
                 Folder will be created under your configured data directory
               </div>
             )}
-            {activeTab === 'backup' && (
-              <div style={{ fontSize: '0.775rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Archive size={13} style={{ color: '#10b981' }} />
-                Backups are stored in BusySync&apos;s local Backups directory
-              </div>
-            )}
           </div>
 
         </div>
       </div>
+
+      <ConfirmActionModal
+        isOpen={Boolean(confirmModal)}
+        title={confirmModal?.title || ''}
+        message={confirmModal?.message || ''}
+        confirmLabel={confirmModal?.confirmLabel || 'Confirm'}
+        confirmColor={confirmModal?.confirmColor || '#ef4444'}
+        requireText={confirmModal?.requireText || ''}
+        onConfirm={confirmModal?.onConfirm}
+        onCancel={() => setConfirmModal(null)}
+      />
     </>
   );
 };

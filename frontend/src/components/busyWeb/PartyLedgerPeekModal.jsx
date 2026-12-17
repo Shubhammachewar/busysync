@@ -133,9 +133,6 @@ export default function PartyLedgerPeekModal({
                     {data.parentGroup}
                   </span>
                 )}
-                <code style={{ fontSize: '0.72rem', background: 'rgba(255,255,255,0.06)', padding: '0.1rem 0.35rem', borderRadius: 4, color: 'var(--text-tertiary)' }}>
-                  Code: {partyCode}
-                </code>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.2rem', fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)' }}>
                 {data?.mobileNo && (

@@ -17,9 +17,10 @@ class DailyClosingService {
       });
 
       const syncSetting = await prisma.syncSettings.findFirst().catch(() => null);
+      const comp = await prisma.company.findFirst().catch(() => null);
 
-      const shopName = (setting && setting.busyShopName) || (syncSetting && syncSetting.shopName) || 'Shubham Krushi Kendra , Soundad';
-      const shopPhone = (setting && setting.busyShopPhone) || (syncSetting && syncSetting.shopPhone) || '7020954451';
+      const shopName = (setting && setting.busyShopName) || (syncSetting && syncSetting.shopName) || comp?.name || 'BusySync Enterprise';
+      const shopPhone = (setting && setting.busyShopPhone) || (syncSetting && syncSetting.shopPhone) || comp?.phone || '';
       const defaultPhone = (setting && setting.dailyClosingRecipientPhone) || shopPhone;
 
       const defaultTemplate = `📊 *Daily Business Summary - {{date}}*
@@ -53,12 +54,12 @@ class DailyClosingService {
       return {
         enabled: true,
         time: '20:30',
-        recipientPhone: '7020954451',
+        recipientPhone: '',
         includeTopItems: true,
         includeSettlement: true,
         template: '',
-        shopName: 'Shubham Krushi Kendra , Soundad',
-        shopPhone: '7020954451'
+        shopName: 'BusySync Enterprise',
+        shopPhone: ''
       };
     }
   }
@@ -98,7 +99,7 @@ class DailyClosingService {
   /**
    * Calculate business sales, settlement modes, receipts, and bestsellers for a specific date
    */
-  async calculateDailyMetrics(targetDate = new Date()) {
+  async calculateDailyMetrics(targetDate = new Date(), companyId = null) {
     try {
       const d = new Date(targetDate);
       // Format to YYYY-MM-DD in Asia/Kolkata
@@ -113,11 +114,14 @@ class DailyClosingService {
       const startOfDay = new Date(`${istDateStr}T00:00:00.000+05:30`);
       const endOfDay = new Date(`${istDateStr}T23:59:59.999+05:30`);
 
+      const compVchFilter = companyId ? { financialYear: { companyId } } : {};
+
       // 1. Query Sales Vouchers on target date
       const salesVouchers = await prisma.voucher.findMany({
         where: {
           type: 'SALES',
-          date: { gte: startOfDay, lte: endOfDay }
+          date: { gte: startOfDay, lte: endOfDay },
+          ...compVchFilter
         },
         include: {
           posSettlement: true,
@@ -150,11 +154,16 @@ class DailyClosingService {
           chequeSales += chq;
           creditSales += cred;
         } else {
-          // Without POS record: accountCode '1' or 'Cash' is cash sale, else credit
-          const isCash = (vch.accountCode === '1') || 
+          // Without POS record: accountCode '1' (or accountCode2 '1') or 'Cash' is cash sale, else credit
+          const isCash = (vch.accountCode === '1' || vch.accountCode2 === '1') || 
                          (vch.partyName && vch.partyName.trim().toLowerCase() === 'cash');
+          const settled = Math.min(vchAmt, Math.max(0, parseFloat(vch.settledAmt) || 0));
+
           if (isCash) {
             cashSales += vchAmt;
+          } else if (settled > 0) {
+            cashSales += settled;
+            creditSales += Math.max(0, vchAmt - settled);
           } else {
             creditSales += vchAmt;
           }
@@ -181,7 +190,8 @@ class DailyClosingService {
       const receiptVouchers = await prisma.voucher.findMany({
         where: {
           type: 'RECEIPT',
-          date: { gte: startOfDay, lte: endOfDay }
+          date: { gte: startOfDay, lte: endOfDay },
+          ...compVchFilter
         },
         select: { totalAmt: true }
       });
@@ -198,7 +208,8 @@ class DailyClosingService {
 
       const itemDetails = await prisma.item.findMany({
         where: {
-          itemCode: { in: sortedItemCodes.map(i => i.code) }
+          itemCode: { in: sortedItemCodes.map(i => i.code) },
+          ...(companyId ? { companyId } : {})
         },
         select: { itemCode: true, name: true }
       });
@@ -335,7 +346,11 @@ class DailyClosingService {
         await this.dispatchSummary(settings.recipientPhone, false, now);
       }
     } catch (err) {
-      console.error('[DailyClosing] Error in scheduled closing check:', err.message);
+      if (String(err?.message || '').toLowerCase().includes('not connected')) {
+        console.warn('[DailyClosing] Skipped scheduled digest: WhatsApp gateway is not connected.');
+      } else {
+        console.error('[DailyClosing] Error in scheduled closing check:', err.message);
+      }
     }
   }
 }

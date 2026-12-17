@@ -20,16 +20,35 @@ const PfaDbfReader = require('./pfaDbfReader');
 const PfaSyncService = require('./pfaSyncService');
 const AdvSyncEngine = require('./advSyncEngine');
 const { advWatcherService } = require('./advWatcherService');
+const { getDefaultPfaFolder } = require('../src/config/appConfig');
+const { getSharedPrisma } = require('../src/utils/prismaClient');
+const { calculateCashAndBankBalances } = require('../src/utils/cashHelper');
+
+function resolveDefaultAdvPath(explicitPath = null) {
+  if (explicitPath && String(explicitPath).trim()) return String(explicitPath).trim();
+  const configPath = SOFTWARE_DIRECTORIES_PATH;
+  if (fs.existsSync(configPath)) {
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (config.adv?.path && fs.existsSync(config.adv.path)) return config.adv.path;
+    } catch (_) {}
+  }
+  return getDefaultPfaFolder();
+}
 
 function getPrisma() {
   try {
-    const backendPrismaPath = path.join(__dirname, '..', 'node_modules', '@prisma/client');
-    const { PrismaClient } = fs.existsSync(backendPrismaPath)
-      ? require(backendPrismaPath)
-      : require('@prisma/client');
-    return new PrismaClient();
+    return getSharedPrisma();
   } catch (_) {
-    return null;
+    try {
+      const backendPrismaPath = path.join(__dirname, '..', 'node_modules', '@prisma/client');
+      const { PrismaClient } = fs.existsSync(backendPrismaPath)
+        ? require(backendPrismaPath)
+        : require('@prisma/client');
+      return new PrismaClient();
+    } catch (_) {
+      return null;
+    }
   }
 }
 
@@ -58,25 +77,27 @@ async function getEffectivePublicBaseUrl(req) {
     try {
       const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
       if (setting && (setting.busyPassbookBaseUrl || setting.passbookBaseUrl)) {
-        return (setting.busyPassbookBaseUrl || setting.passbookBaseUrl).replace(/\/+$/, '');
+        const configured = (setting.busyPassbookBaseUrl || setting.passbookBaseUrl).trim();
+        if (!configured.includes('localhost') && !configured.includes('127.0.0.1')) {
+          return configured.replace(/\/+$/, '');
+        }
       }
     } catch (_) {}
   }
 
-  if (req && req.get('host')) {
+  if (req && req.get('host') && !req.get('host').includes('localhost') && !req.get('host').includes('127.0.0.1')) {
     const proto = req.protocol || 'http';
     return `${proto}://${req.get('host')}`;
   }
 
-  const port = process.env.PORT || '3001';
-  return `http://localhost:${port}`;
+  return 'https://passbook.busysync.in';
 }
 
 // 1. Connection & Status Info
 router.get('/status', async (req, res) => {
   try {
     const configPath = SOFTWARE_DIRECTORIES_PATH;
-    let configuredPath = 'C:\\pfa91';
+    let configuredPath = getDefaultPfaFolder();
     let enabled = true;
 
     if (fs.existsSync(configPath)) {
@@ -87,12 +108,12 @@ router.get('/status', async (req, res) => {
       } catch (_) {}
     }
 
-    const exists = fs.existsSync(configuredPath);
+    const exists = Boolean(configuredPath && fs.existsSync(configuredPath));
     let datCount = 0;
     if (exists) {
       try {
         const files = fs.readdirSync(configuredPath);
-        datCount = files.filter(f => f.toLowerCase().startsWith('$s_') && f.toLowerCase().endsWith('.dat')).length;
+        datCount = files.filter(f => /^\$[a-z]_.*\.dat$/i.test(f)).length;
       } catch (_) {}
     }
 
@@ -118,11 +139,11 @@ router.get('/status', async (req, res) => {
 // 2. Discover Companies in ADV Folder
 router.get('/companies', async (req, res) => {
   try {
-    const targetPath = req.query.path || 'C:\\pfa91';
-    if (!fs.existsSync(targetPath)) {
+    const targetPath = resolveDefaultAdvPath(req.query.path);
+    if (!targetPath || !fs.existsSync(targetPath)) {
       return res.status(404).json({
         success: false,
-        error: `ADV directory not found at: ${targetPath}`,
+        error: `ADV directory not found at: ${targetPath || '(not configured)'}`,
         companies: []
       });
     }
@@ -278,20 +299,12 @@ router.post('/watcher/restart', (req, res) => {
 router.get('/inspect/:companyCode', async (req, res) => {
   try {
     const rawCode = req.params.companyCode;
-    let targetPath = req.query.path || 'C:\\pfa91';
+    const targetPath = resolveDefaultAdvPath(req.query.path);
 
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath) && !req.query.path) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
-    }
-
-    if (!fs.existsSync(targetPath)) {
+    if (!targetPath || !fs.existsSync(targetPath)) {
       return res.status(404).json({
         success: false,
-        error: `ADV directory not found at: ${targetPath}`
+        error: `ADV directory not found at: ${targetPath || '(not configured)'}`
       });
     }
 
@@ -300,8 +313,8 @@ router.get('/inspect/:companyCode', async (req, res) => {
     const rawComp = compMatch ? compMatch[2] : (rawCode.replace(/\D/g, '').slice(-3) || '001');
 
     const allFiles = fs.readdirSync(targetPath);
-    // Find files matching $s_*${rawComp}.* or company.dat
-    const tablePattern = new RegExp(`^\\$s_(\\d{2})?${rawComp}\\.`, 'i');
+    // Find files matching $<x>_*${rawComp}.* or company.dat
+    const tablePattern = new RegExp(`^\\$[a-z]_(\\d{2})?${rawComp}\\.`, 'i');
     const matchedFiles = allFiles.filter(f => tablePattern.test(f) || f.toLowerCase() === 'company.dat');
 
     const tableDetails = [];
@@ -400,7 +413,7 @@ router.get('/inspect/:companyCode', async (req, res) => {
 // 9. Send WhatsApp Bill Receipt Endpoint for AdvPACK Voucher
 router.post('/send-bill-whatsapp', async (req, res) => {
   try {
-    const { voucherCode, phone, companyName = 'SHUBHAM KRUSHI KENDRA' } = req.body || {};
+    const { voucherCode, phone, companyName } = req.body || {};
     if (!voucherCode) {
       return res.status(400).json({ success: false, error: 'voucherCode is required' });
     }
@@ -484,18 +497,10 @@ router.get('/mapping', (req, res) => {
 router.post('/backup', async (req, res) => {
   try {
     const { companyCode, folderPath } = req.body || {};
-    let targetPath = folderPath || 'C:\\pfa91';
+    const targetPath = resolveDefaultAdvPath(folderPath);
 
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath) && !folderPath) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
-    }
-
-    if (!fs.existsSync(targetPath)) {
-      return res.status(404).json({ success: false, error: `ADV directory not found at: ${targetPath}` });
+    if (!targetPath || !fs.existsSync(targetPath)) {
+      return res.status(404).json({ success: false, error: `ADV directory not found at: ${targetPath || '(not configured)'}` });
     }
 
     const backupDir = path.join(targetPath, 'Backups');
@@ -513,11 +518,11 @@ router.post('/backup', async (req, res) => {
     const matchedFiles = allFiles.filter(f => {
       const lower = f.toLowerCase();
       if (compFilter) {
-        const fileMatch = lower.match(/\$s_(\d{2})?(\d{3})\./i);
+        const fileMatch = lower.match(/^\$[a-z]_(\d{2})?(\d{3})\./i);
         if (fileMatch && fileMatch[2] !== compFilter) return false;
       }
       return (
-        lower.startsWith('$s_') && (
+        /^\$[a-z]_/i.test(lower) && (
           lower.endsWith('.dat') ||
           lower.includes('.bk') ||
           lower.endsWith('.cdx') ||
@@ -569,13 +574,9 @@ router.post('/backup', async (req, res) => {
 // 12. List Backups History Endpoint
 router.get('/backups', (req, res) => {
   try {
-    let targetPath = req.query.path || 'C:\\pfa91';
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath) && !req.query.path) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
+    const targetPath = resolveDefaultAdvPath(req.query.path);
+    if (!targetPath) {
+      return res.json({ success: true, count: 0, backups: [] });
     }
 
     const backupDir = path.join(targetPath, 'Backups');
@@ -911,7 +912,7 @@ router.get('/farmer-outstanding/:companyCode', async (req, res) => {
     if (multiYearRequested) {
       try {
         const rawCompCode = comp.companyCode.replace(/^PFA_(\d{2})?/, '') || '001';
-        const advPath = req.query.path || 'C:\\pfa91';
+        const advPath = resolveDefaultAdvPath(req.query.path);
         const parser = new PfaDataParser(advPath);
         const multiYearList = parser.getMultiYearFarmerBalances(rawCompCode);
         for (const item of multiYearList) {
@@ -1010,10 +1011,16 @@ router.get('/invoice-html/:voucherCode', async (req, res) => {
     if (!voucher) return res.status(404).send(`Voucher ${voucherCode} not found`);
 
     const comp = voucher.financialYear?.company || {
-      name: 'SHUBHAM KRUSHI KENDRA',
-      address: 'BEHIND SAHKARI MILL, SOUNDAD / GONDIA - 441807',
-      gstin: '27BETPM1437B1ZI'
+      name: 'Business Entity',
+      address: '',
+      gstin: ''
     };
+    const syncSetting = await prisma.syncSettings.findFirst().catch(() => null);
+    const displayShopName = syncSetting?.shopName || comp.name || 'Business Entity';
+    const displayShopAddress = syncSetting?.shopAddress || comp.address || '';
+    const displayShopGstin = syncSetting?.shopGstin || comp.gstin || '';
+    const displayShopPhone = syncSetting?.shopPhone || '';
+    const displayUpiId = syncSetting?.busyUpiId || '';
 
     const itemCodes = (voucher.items || []).map(i => i.itemCode);
     const itemsMaster = await prisma.item.findMany({
@@ -1134,10 +1141,10 @@ router.get('/invoice-html/:voucherCode', async (req, res) => {
   </div>
 
   <div class="header">
-    <div class="title">${comp.name}</div>
-    <div>${comp.address}</div>
-    <div>GSTIN: ${comp.gstin || '27BETPM1437B1ZI'}</div>
-    <div>PH: 9423414169 / 9823055416</div>
+    <div class="title">${displayShopName}</div>
+    ${displayShopAddress ? `<div>${displayShopAddress}</div>` : ''}
+    ${displayShopGstin ? `<div>GSTIN: ${displayShopGstin}</div>` : ''}
+    ${displayShopPhone ? `<div>PH: ${displayShopPhone}</div>` : ''}
     <div style="font-weight: bold; margin-top: 4px;">*** RETAIL CASH MEMO ***</div>
   </div>
 
@@ -1229,10 +1236,9 @@ router.get('/invoice-html/:voucherCode', async (req, res) => {
     <table class="header-table">
       <tr>
         <td style="vertical-align: top;">
-          <div class="brand-title">🌾 ${comp.name}</div>
-          <div style="font-size: 13px; color: #475569;">${comp.address}</div>
-          <div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 2px;">GSTIN: ${comp.gstin || '27BETPM1437B1ZI'} | State: 27 (Maharashtra)</div>
-          <div class="lic-badge">Seed Lic: AG/GND/SD/042 • Fert Lic: AG/GND/FR/118 • Pest Lic: AG/GND/PS/089</div>
+          <div class="brand-title">${displayShopName}</div>
+          ${displayShopAddress ? `<div style="font-size: 13px; color: #475569;">${displayShopAddress}</div>` : ''}
+          ${displayShopGstin ? `<div style="font-size: 13px; font-weight: 600; color: #334155; margin-top: 2px;">GSTIN: ${displayShopGstin}</div>` : ''}
         </td>
         <td style="text-align: right; vertical-align: top;">
           <div style="font-size: 18px; font-weight: 800; color: #0f766e; text-transform: uppercase;">TAX INVOICE</div>
@@ -1283,10 +1289,10 @@ router.get('/invoice-html/:voucherCode', async (req, res) => {
         <div class="words-box">
           <strong>Amount in Words:</strong><br>${words}
         </div>
-        <div style="font-size: 12px; color: #475569; padding: 10px; background: #f1f5f9; border-radius: 6px;">
+        ${displayUpiId ? `<div style="font-size: 12px; color: #475569; padding: 10px; background: #f1f5f9; border-radius: 6px;">
           <strong>Digital UPI Payment / Passbook:</strong><br>
-          UPI ID: <strong>shubhamkrushikendra@sbi</strong> | Scan QR via PhonePe / GPay / Paytm
-        </div>
+          UPI ID: <strong>${displayUpiId}</strong> | Scan QR via PhonePe / GPay / Paytm
+        </div>` : ''}
       </div>
 
       <div class="total-box">
@@ -1620,7 +1626,7 @@ router.get('/gstr1-export/:companyCode', async (req, res) => {
     const items = await prisma.item.findMany({ where: { companyId: comp.id } });
     const itemMap = new Map(items.map(i => [i.itemCode, i]));
 
-    const gstin = comp.gstin || '27BETPM1437B1ZI';
+    const gstin = comp.gstin || '';
     const now = new Date();
     const fp = `${String(now.getMonth() + 1).padStart(2, '0')}${now.getFullYear()}`;
 
@@ -1753,10 +1759,15 @@ router.get('/party-ledger-html/:masterCode', async (req, res) => {
     if (!acc) return res.status(404).send(`Account ${rawMaster} not found`);
 
     const comp = await prisma.company.findUnique({ where: { id: acc.companyId } }) || {
-      name: 'SHUBHAM KRUSHI KENDRA',
-      address: 'BEHIND SAHKARI MILL, SOUNDAD / GONDIA - 441807',
-      gstin: '27BETPM1437B1ZI'
+      name: 'Business Entity',
+      address: '',
+      gstin: ''
     };
+    const syncSetting = await prisma.syncSettings.findFirst().catch(() => null);
+    const displayShopName = syncSetting?.shopName || comp.name || 'Business Entity';
+    const displayShopAddress = syncSetting?.shopAddress || comp.address || '';
+    const displayShopGstin = syncSetting?.shopGstin || comp.gstin || '';
+    const displayUpiId = syncSetting?.busyUpiId || '';
 
     const vouchers = await prisma.voucher.findMany({
       where: {
@@ -1833,9 +1844,9 @@ router.get('/party-ledger-html/:masterCode', async (req, res) => {
 
   <div class="card">
     <div class="header">
-      <div class="title">🌾 ${comp.name}</div>
-      <div style="font-size: 13px; color: #475569;">${comp.address}</div>
-      <div style="font-size: 13px; font-weight: 600; color: #334155;">GSTIN: ${comp.gstin || '27BETPM1437B1ZI'} | Statement of Account</div>
+      <div class="title">${displayShopName}</div>
+      ${displayShopAddress ? `<div style="font-size: 13px; color: #475569;">${displayShopAddress}</div>` : ''}
+      <div style="font-size: 13px; font-weight: 600; color: #334155;">${displayShopGstin ? `GSTIN: ${displayShopGstin} | ` : ''}Statement of Account</div>
     </div>
 
     <div class="party-box">
@@ -1879,10 +1890,10 @@ router.get('/party-ledger-html/:masterCode', async (req, res) => {
     </table>
 
     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-      <div style="font-size: 12px; color: #475569; padding: 10px; background: #f1f5f9; border-radius: 6px; flex: 1; margin-right: 20px;">
+      ${displayUpiId ? `<div style="font-size: 12px; color: #475569; padding: 10px; background: #f1f5f9; border-radius: 6px; flex: 1; margin-right: 20px;">
         <strong>UPI Digital Settlement:</strong><br>
-        UPI ID: <strong>shubhamkrushikendra@sbi</strong> | Please mention account name in payment remarks.
-      </div>
+        UPI ID: <strong>${displayUpiId}</strong> | Please mention account name in payment remarks.
+      </div>` : '<div></div>'}
 
       <div class="summary-box">
         <div class="summary-line"><span>Total Debits:</span> <span style="font-weight: 600; color: #16a34a;">₹${totalDebit.toFixed(2)}</span></div>
@@ -2251,108 +2262,115 @@ router.get('/daily-cashflow/:companyCode', async (req, res) => {
 
     if (!comp) return res.status(404).json({ success: false, error: `Company ${rawCode} not found` });
 
-    // Cash and Bank accounts
-    const cashAcc = await prisma.account.findFirst({
+    // Authoritative Cash-in-hand & Bank Accounts sets (never use naive substring match or single findFirst)
+    const liquidityAccounts = await prisma.account.findMany({
       where: {
         companyId: comp.id,
-        OR: [
-          { name: { contains: 'CASH' } },
-          { parentGrp: 'Cash-in-hand' }
-        ]
-      }
+        parentGrp: { in: ['Cash-in-hand', 'Bank Accounts'] }
+      },
+      select: { masterCode: true, parentGrp: true }
     });
+    const cashCodeSet = new Set(liquidityAccounts.filter(a => a.parentGrp === 'Cash-in-hand').map(a => a.masterCode));
+    const bankCodeSet = new Set(liquidityAccounts.filter(a => a.parentGrp === 'Bank Accounts').map(a => a.masterCode));
 
-    const bankAcc = await prisma.account.findFirst({
-      where: {
-        companyId: comp.id,
-        OR: [
-          { name: { contains: 'BANK' } },
-          { parentGrp: 'Bank Accounts' }
-        ]
-      }
-    });
-
-    // Date filter
+    // Date filter (ISO day bounds)
     const targetDate = dateParam ? new Date(dateParam) : new Date();
-    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
+    const dayStr = targetDate.toISOString().slice(0, 10);
+    const startOfDay = new Date(`${dayStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dayStr}T23:59:59.999Z`);
 
-    // Opening balances
-    const openingCash = Number(cashAcc?.openingBal || 0);
-    const openingBank = Number(bankAcc?.openingBal || 0);
+    const cashSummary = await calculateCashAndBankBalances(prisma, comp.id, null, {
+      startDate: dayStr,
+      endDate: dayStr
+    });
 
-    // Today's receipts & payments
+    // Today's cash/bank vouchers & POS cash settlements
     const todayVouchers = await prisma.voucher.findMany({
       where: {
         financialYear: { companyId: comp.id },
         date: { gte: startOfDay, lte: endOfDay }
       },
+      include: { posSettlement: true },
       orderBy: { date: 'asc' }
     });
 
-    let cashIn = 0;
-    let cashOut = 0;
-    let bankIn = 0;
-    let bankOut = 0;
     const transactions = [];
 
     for (const v of todayVouchers) {
       const amt = Number(v.totalAmt || 0);
-      const isBank = (v.accountCode && bankAcc && v.accountCode === bankAcc.masterCode) || (v.instType && v.instType !== 'CASH');
+      const posCash = Number(v.posSettlement?.cashAmt || 0);
+      const acc1Cash = v.accountCode && cashCodeSet.has(v.accountCode);
+      const acc2Cash = v.accountCode2 && cashCodeSet.has(v.accountCode2);
+      const acc1Bank = v.accountCode && bankCodeSet.has(v.accountCode);
+      const acc2Bank = v.accountCode2 && bankCodeSet.has(v.accountCode2);
 
-      if (v.type === 'SALES' || v.type === 'RECEIPT') {
-        if (isBank) {
-          bankIn += amt;
-        } else {
-          cashIn += amt;
-        }
+      if (!acc1Cash && !acc2Cash && !acc1Bank && !acc2Bank && posCash <= 0) {
+        continue;
+      }
+
+      if (acc1Cash || (posCash > 0 && !acc2Cash)) {
         transactions.push({
           time: new Date(v.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
           vchCode: v.vchCode,
           type: v.type,
           party: v.partyName || 'CASH COUNTER',
-          mode: isBank ? 'BANK / UPI' : 'PHYSICAL CASH',
+          mode: 'PHYSICAL CASH',
           flow: 'INFLOW',
-          amount: amt
+          amount: acc1Cash ? amt : posCash
         });
-      } else if (v.type === 'PURCHASE' || v.type === 'PAYMENT') {
-        if (isBank) {
-          bankOut += amt;
-        } else {
-          cashOut += amt;
-        }
+      }
+      if (acc2Cash) {
         transactions.push({
           time: new Date(v.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
           vchCode: v.vchCode,
           type: v.type,
-          party: v.partyName || 'VENDOR PAYMENT',
-          mode: isBank ? 'BANK / NEFT' : 'PHYSICAL CASH',
+          party: v.partyName || 'CASH PAYMENT',
+          mode: 'PHYSICAL CASH',
+          flow: 'OUTFLOW',
+          amount: amt
+        });
+      }
+      if (acc1Bank) {
+        transactions.push({
+          time: new Date(v.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          vchCode: v.vchCode,
+          type: v.type,
+          party: v.partyName || 'BANK RECEIPT',
+          mode: 'BANK / UPI',
+          flow: 'INFLOW',
+          amount: amt
+        });
+      }
+      if (acc2Bank) {
+        transactions.push({
+          time: new Date(v.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          vchCode: v.vchCode,
+          type: v.type,
+          party: v.partyName || 'BANK PAYMENT',
+          mode: 'BANK / NEFT',
           flow: 'OUTFLOW',
           amount: amt
         });
       }
     }
 
-    const closingCash = openingCash + cashIn - cashOut;
-    const closingBank = openingBank + bankIn - bankOut;
-
     return res.json({
       success: true,
       software: 'AdvPACK / PFA 9.1 + BusySync',
       companyCode: comp.companyCode,
       companyName: comp.name,
-      statementDate: startOfDay.toISOString().slice(0, 10),
+      statementDate: dayStr,
       cashDrawer: {
-        openingCash: Math.round(openingCash * 100) / 100,
-        cashInflow: Math.round(cashIn * 100) / 100,
-        cashOutflow: Math.round(cashOut * 100) / 100,
-        closingCashInDrawer: Math.round(closingCash * 100) / 100
+        openingCash: Math.round((cashSummary.openingCash || 0) * 100) / 100,
+        cashInflow: Math.round((cashSummary.cashInflow || 0) * 100) / 100,
+        cashOutflow: Math.round((cashSummary.cashOutflow || 0) * 100) / 100,
+        closingCashInDrawer: Math.round((cashSummary.closingCash || 0) * 100) / 100
       },
       bankAccount: {
-        openingBank: Math.round(openingBank * 100) / 100,
-        bankInflow: Math.round(bankIn * 100) / 100,
-        bankOutflow: Math.round(bankOut * 100) / 100,
-        closingBankBalance: Math.round(closingBank * 100) / 100
+        openingBank: Math.round((cashSummary.openingBank || 0) * 100) / 100,
+        bankInflow: Math.round((cashSummary.bankInflow || 0) * 100) / 100,
+        bankOutflow: Math.round((cashSummary.bankOutflow || 0) * 100) / 100,
+        closingBankBalance: Math.round((cashSummary.closingBank || 0) * 100) / 100
       },
       transactionsCount: transactions.length,
       transactions
@@ -2918,52 +2936,54 @@ router.get('/diagnostics/:companyCode', async (req, res) => {
   try {
     const rawCode = req.params.companyCode;
     const targetComp = rawCode.replace(/\D/g, '').slice(-3) || '001';
-    let targetPath = 'C:\\pfa91';
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath)) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
+    const targetPath = resolveDefaultAdvPath();
+    if (!targetPath) {
+      return res.status(404).json({ success: false, error: 'AdvPACK / PFA folder path not configured' });
     }
 
     const checks = [];
     let healthyCount = 0;
 
-    // 1. Data Folder & Main Dat File
-    const datFile = `$s_26${targetComp}.dat`;
-    const datPath = path.join(targetPath, datFile);
-    if (fs.existsSync(datPath)) {
+    // 1. Data Folder & Main Dat File (auto-discovers active $h_/$s_ table prefix)
+    const { datFile, datPath, datExists, bk2Exists, bk4Exists, yearCode } = PfaDataParser.resolveCompanyHealthFiles(targetPath, targetComp);
+    const matchingTables = fs.readdirSync(targetPath).filter(f => f.toUpperCase().includes(`${yearCode}${targetComp}`));
+    if (datExists) {
       const stats = fs.statSync(datPath);
+      const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
       checks.push({
-        name: 'Main Database Table ($s_*.dat)',
+        name: 'Main Database Table',
+        label: `Main Database Table (${datFile})`,
         status: 'PASS',
-        details: `File ${datFile} exists (${(stats.size / 1024).toFixed(1)} KB, modified ${stats.mtime.toLocaleTimeString()})`
+        summary: `File ${datFile} exists (${sizeMb} MB, modified ${stats.mtime.toLocaleTimeString()})`,
+        details: {
+          tableCount: matchingTables.length,
+          fileSizeMB: sizeMb
+        }
       });
       healthyCount++;
     } else {
       checks.push({
-        name: 'Main Database Table ($s_*.dat)',
+        name: 'Main Database Table',
+        label: `Main Database Table (${datFile})`,
         status: 'FAIL',
-        details: `File ${datFile} not found in ${targetPath}`
+        summary: `File ${datFile} not found in ${targetPath}`,
+        details: { tableCount: matchingTables.length, fileSizeMB: '0.00' }
       });
     }
 
     // 2. Auxiliary BK2 (Balances) & BK4 (Batches)
-    const bk2Path = path.join(targetPath, `$S_26${targetComp}.BK2`);
-    const bk4Path = path.join(targetPath, `$S_26${targetComp}.BK4`);
-    const bk2Exists = fs.existsSync(bk2Path);
-    const bk4Exists = fs.existsSync(bk4Path);
     checks.push({
       name: 'Auxiliary DBF Ledgers (.BK2 / .BK4)',
+      label: 'Auxiliary DBF Ledgers (.BK2 / .BK4)',
       status: (bk2Exists && bk4Exists) ? 'PASS' : 'WARN',
-      details: `BK2 (Balances): ${bk2Exists ? 'Present' : 'Missing'} | BK4 (Batch Stock): ${bk4Exists ? 'Present' : 'Missing'}`
+      summary: `BK2 (Balances): ${bk2Exists ? 'Present' : 'Missing'} | BK4 (Batch Stock): ${bk4Exists ? 'Present' : 'Missing'}`,
+      details: { bk2Exists, bk4Exists }
     });
     if (bk2Exists && bk4Exists) healthyCount++;
 
     // 3. FoxPro File Lock Check
     let fileLocked = false;
-    if (fs.existsSync(datPath)) {
+    if (datExists) {
       try {
         const fd = fs.openSync(datPath, 'r');
         fs.closeSync(fd);
@@ -2973,44 +2993,60 @@ router.get('/diagnostics/:companyCode', async (req, res) => {
     }
     checks.push({
       name: 'FoxPro Concurrent Lock Check',
+      label: 'FoxPro Concurrent Lock Check',
       status: fileLocked ? 'WARN' : 'PASS',
-      details: fileLocked ? 'File is actively locked by PFA91.EXE; sync engine will use backoff retry' : 'File is unlocked and readable'
+      summary: fileLocked ? 'File is actively locked by PFA91.EXE; sync engine will use backoff retry' : 'File is unlocked and readable',
+      details: { accessible: !fileLocked }
     });
     if (!fileLocked) healthyCount++;
 
     // 4. Prisma SQLite Database Sync Check
     const prisma = getPrisma();
     let compDb = null;
+    let accCount = 0;
     let vchCount = 0;
     let itemCount = 0;
     if (prisma) {
       compDb = await prisma.company.findFirst({
         where: {
-          OR: [{ companyCode: `PFA_26${targetComp}` }, { companyCode: rawCode }]
+          OR: [{ companyCode: `PFA_${yearCode}${targetComp}` }, { companyCode: `PFA_26${targetComp}` }, { companyCode: rawCode }]
         }
       });
       if (compDb) {
-        vchCount = await prisma.voucher.count({ where: { financialYear: { companyId: compDb.id } } });
-        itemCount = await prisma.item.count({ where: { companyId: compDb.id } });
+        [accCount, vchCount, itemCount] = await Promise.all([
+          prisma.account.count({ where: { companyId: compDb.id } }),
+          prisma.voucher.count({ where: { financialYear: { companyId: compDb.id } } }),
+          prisma.item.count({ where: { companyId: compDb.id } })
+        ]);
       }
     }
     checks.push({
       name: 'Prisma SQLite Sync State',
+      label: 'SQLite Mirror Sync State',
       status: compDb ? 'PASS' : 'WARN',
-      details: compDb
-        ? `Company ${compDb.name} synced: ${vchCount} vouchers, ${itemCount} item masters`
-        : 'Company record not yet registered in SQLite'
+      summary: compDb
+        ? `Company ${compDb.name} synced: ${accCount} accounts, ${itemCount} items, ${vchCount} vouchers`
+        : 'Company record not yet registered in SQLite',
+      details: {
+        sqliteAccounts: accCount,
+        sqliteItems: itemCount,
+        sqliteVouchers: vchCount
+      }
     });
     if (compDb) healthyCount++;
 
     // 5. Quantity Integrity Verification on Sales Vouchers
     let anomalyCount = 0;
+    let totalSalesVouchers = 0;
+    let totalLineItems = 0;
     if (prisma && compDb) {
       const salesVchs = await prisma.voucher.findMany({
         where: { financialYear: { companyId: compDb.id }, type: 'SALES' },
         include: { items: true }
       });
+      totalSalesVouchers = salesVchs.length;
       for (const sv of salesVchs) {
+        totalLineItems += (sv.items || []).length;
         if (!sv.items || sv.items.length === 0 || sv.items.some(it => it.qty <= 0 || it.amount <= 0)) {
           anomalyCount++;
         }
@@ -3018,10 +3054,16 @@ router.get('/diagnostics/:companyCode', async (req, res) => {
     }
     checks.push({
       name: 'Sales Quantity & Rate Integrity',
+      label: 'Sales Quantity & Rate Integrity',
       status: anomalyCount === 0 ? 'PASS' : 'WARN',
-      details: anomalyCount === 0
+      summary: anomalyCount === 0
         ? 'All sales vouchers have verified non-zero authentic quantities and per-unit rates'
-        : `${anomalyCount} vouchers detected with missing or zero quantities`
+        : `${anomalyCount} vouchers detected with missing or zero quantities`,
+      details: {
+        totalSalesVouchers,
+        totalLineItems,
+        rateAnomalies: anomalyCount
+      }
     });
     if (anomalyCount === 0) healthyCount++;
 
@@ -3032,38 +3074,41 @@ router.get('/diagnostics/:companyCode', async (req, res) => {
     } catch (_) {}
 
     let reindexPending = false;
-    let reindexDetails = null;
     if (AdvDataInjector) {
-      const status1 = AdvDataInjector.checkReindexStatus(targetPath, `26${targetComp}`);
+      const status1 = AdvDataInjector.checkReindexStatus(targetPath, `${yearCode}${targetComp}`);
       const status2 = AdvDataInjector.checkReindexStatus(targetPath, targetComp);
       if (status1.isPending || status2.isPending) {
         reindexPending = true;
-        reindexDetails = (status1.details || status2.details || '').trim();
       }
     }
     checks.push({
       name: 'FoxPro CDX Index Consistency',
+      label: 'FoxPro CDX Index Consistency',
       status: reindexPending ? 'WARN' : 'PASS',
-      details: reindexPending
+      summary: reindexPending
         ? 'FoxPro CDX Reindex required following data injection. Launch AdvPACK and execute Utilities -> Reindex Data'
-        : 'Compound index structures (.CDX, .BK1, .BK3, .BK5) synchronized'
+        : 'Compound index structures (.CDX, .BK1, .BK3, .BK5) synchronized',
+      details: { reindexPending }
     });
     if (!reindexPending) healthyCount++;
 
     const healthPct = Math.round((healthyCount / checks.length) * 100);
+    const overallStatus = healthPct >= 80 ? 'EXCELLENT' : (healthPct >= 60 ? 'GOOD' : 'ATTENTION_NEEDED');
 
     return res.json({
       success: true,
       software: 'AdvPACK / PFA 9.1',
-      companyCode: `PFA_26${targetComp}`,
-      healthScore: `${healthPct}%`,
-      status: healthPct >= 80 ? 'EXCELLENT' : (healthPct >= 60 ? 'GOOD' : 'ATTENTION_NEEDED'),
+      companyCode: compDb?.companyCode || `PFA_${yearCode}${targetComp}`,
+      healthScore: healthPct,
+      overallStatus,
+      status: overallStatus,
+      serverTime: new Date().toLocaleTimeString(),
       checks,
       reindexPending,
       recommendations: [
         'Keep real-time watcher active in background for sub-second auto-sync upon saving bills in PFA 9.1.',
         'Create periodic ZIP backups via AdvPACK Backup Vault before performing month-end closing.',
-        'Use the WhatsApp Bill link to share instant receipts with local farmers.'
+        'Use AdvPACK Studio to auto-share branded GST bills and receipts on WhatsApp.'
       ]
     });
   } catch (err) {
@@ -3076,13 +3121,9 @@ router.get('/reindex-status/:companyCode', (req, res) => {
   try {
     const rawCode = req.params.companyCode;
     const targetComp = rawCode.replace(/\D/g, '').slice(-3) || '001';
-    let targetPath = 'C:\\pfa91';
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath)) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
+    const targetPath = resolveDefaultAdvPath();
+    if (!targetPath) {
+      return res.status(404).json({ success: false, error: 'AdvPACK / PFA folder path not configured' });
     }
     let AdvDataInjector;
     try {
@@ -3110,13 +3151,9 @@ router.post('/clear-reindex/:companyCode', (req, res) => {
   try {
     const rawCode = req.params.companyCode;
     const targetComp = rawCode.replace(/\D/g, '').slice(-3) || '001';
-    let targetPath = 'C:\\pfa91';
-    const configPath = SOFTWARE_DIRECTORIES_PATH;
-    if (fs.existsSync(configPath)) {
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.adv?.path && fs.existsSync(config.adv.path)) targetPath = config.adv.path;
-      } catch (_) {}
+    const targetPath = resolveDefaultAdvPath();
+    if (!targetPath) {
+      return res.status(404).json({ success: false, error: 'AdvPACK / PFA folder path not configured' });
     }
     let AdvDataInjector;
     try {
@@ -3259,8 +3296,8 @@ router.post('/send-bill-whatsapp/:voucherCode', async (req, res) => {
     if (!voucher) return res.status(404).json({ success: false, error: `Voucher ${voucherCode} not found` });
 
     const comp = voucher.financialYear?.company || {
-      name: 'SHUBHAM KRUSHI KENDRA',
-      address: 'BEHIND SAHKARI MILL, SOUNDAD / GONDIA - 441807'
+      name: 'Business Entity',
+      address: ''
     };
 
     const targetPhone = (customPhone || voucher.mobileNo || '').replace(/\D/g, '').slice(-10);

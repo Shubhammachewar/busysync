@@ -65,7 +65,7 @@ const GovernmentReport = () => {
   const fetchSchedules = useCallback(async () => {
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/government-report/whatsapp/schedules`);
+      const res = await fetch(`/api/dashboards/government-report/whatsapp/schedules`);
       const data = await res.json();
       if (data.schedules) setSchedulesList(data.schedules);
     } catch (err) {
@@ -82,7 +82,7 @@ const GovernmentReport = () => {
     setWaMessageStatus(null);
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/government-report/whatsapp/share`, {
+      const res = await fetch(`/api/dashboards/government-report/whatsapp/share`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -115,7 +115,7 @@ const GovernmentReport = () => {
     setWaMessageStatus(null);
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/government-report/whatsapp/schedule`, {
+      const res = await fetch(`/api/dashboards/government-report/whatsapp/schedule`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -144,7 +144,7 @@ const GovernmentReport = () => {
   const handleDeleteSchedule = async (id) => {
     try {
       const host = window.location.hostname || 'localhost';
-      await fetch(`http://${host}:3001/api/dashboards/government-report/whatsapp/schedule/${id}`, {
+      await fetch(`/api/dashboards/government-report/whatsapp/schedule/${id}`, {
         method: 'DELETE'
       });
       fetchSchedules();
@@ -156,10 +156,9 @@ const GovernmentReport = () => {
   /* Load Items Catalog and Shop Settings on Mount */
   useEffect(() => {
     setLoading(true);
-    const host = window.location.hostname || 'localhost';
     
     // Fetch Stock Movement Items
-    fetch(`http://${host}:3001/api/dashboards/stock-movement`)
+    fetch('/api/dashboards/stock-movement')
       .then(r => r.json())
       .then(res => {
         if (res && Array.isArray(res.items)) {
@@ -172,8 +171,8 @@ const GovernmentReport = () => {
     // Fetch Shop Profile Details
     const compId = selectedCompany?.id || selectedCompany?.companyCode;
     const profileUrl = compId
-      ? `http://${host}:3001/api/dashboards/settings/shop-profile?companyId=${encodeURIComponent(compId)}`
-      : `http://${host}:3001/api/dashboards/settings/shop-profile`;
+      ? `/api/dashboards/settings/shop-profile?companyId=${encodeURIComponent(compId)}`
+      : `/api/dashboards/settings/shop-profile`;
     fetch(profileUrl, { headers: compId ? { 'x-company-id': compId } : {} })
       .then(r => r.json())
       .then(res => setShopDetails(res))
@@ -183,9 +182,8 @@ const GovernmentReport = () => {
   // Re-fetch Shop Profile Details when selectedCompany changes
   useEffect(() => {
     if (selectedCompany?.id || selectedCompany?.companyCode) {
-      const host = window.location.hostname || 'localhost';
       const compId = selectedCompany?.id || selectedCompany?.companyCode;
-      fetch(`http://${host}:3001/api/dashboards/settings/shop-profile?companyId=${encodeURIComponent(compId)}`, {
+      fetch(`/api/dashboards/settings/shop-profile?companyId=${encodeURIComponent(compId)}`, {
         headers: { 'x-company-id': compId }
       })
         .then(r => r.json())
@@ -198,7 +196,7 @@ const GovernmentReport = () => {
   const fetchGovtFormatReport = useCallback(() => {
     setGovtLoading(true);
     const host = window.location.hostname || 'localhost';
-    let url = `http://${host}:3001/api/dashboards/government-report?category=${encodeURIComponent(govtCategory)}`;
+    let url = `/api/dashboards/government-report?category=${encodeURIComponent(govtCategory)}`;
     if (startDate) url += `&startDate=${startDate}`;
     if (endDate) url += `&endDate=${endDate}`;
 
@@ -299,8 +297,7 @@ const GovernmentReport = () => {
   const handleOpenItemRegister = (item) => {
     setActiveItemModal(item);
     setModalLoading(true);
-    const host = window.location.hostname || 'localhost';
-    fetch(`http://${host}:3001/api/dashboards/stock-movement?itemCode=${encodeURIComponent(item.itemCode)}`)
+    fetch(`/api/dashboards/stock-movement?itemCode=${encodeURIComponent(item.itemCode)}`)
       .then(r => r.json())
       .then(res => {
         setLedgerData(res);
@@ -442,7 +439,7 @@ const GovernmentReport = () => {
     setPdfGenerating(true);
     try {
       const host = window.location.hostname || 'localhost';
-      const response = await fetch(`http://${host}:3001/api/dashboards/government-report/pdf`, {
+      const response = await fetch(`/api/dashboards/government-report/pdf`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1131,7 +1128,7 @@ const GovernmentReport = () => {
                 const sd = shopDetails || {};
                 const layout = sd.reportHeaderLayout || 'centered';
                 const accent = sd.reportHeaderAccentColor || '#1a56db';
-                const name = sd.reportHeaderTitle || sd.shopName || 'SHUBHAM KRUSHI KENDRA';
+                const name = sd.reportHeaderTitle || sd.shopName || selectedCompany?.name || 'STOCK REGISTER';
                 const tagline = sd.reportHeaderTagline || '';
                 const showLogo = sd.reportHeaderShowLogo !== false;
                 const showAddr = sd.reportHeaderShowAddress !== false;
@@ -1253,7 +1250,7 @@ const GovernmentReport = () => {
                     {tagline && <div style={{ fontSize: '0.8rem', color: accent, fontWeight: 700, marginBottom: '0.3rem', marginTop: '0.15rem' }}>{tagline}</div>}
                     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '1.1rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', flexWrap: 'wrap', marginTop: '0.3rem' }}>
                       {showAddr && sd.shopAddress && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><MapPin size={13} color={accent} />{sd.shopAddress}</span>}
-                      {showPhone && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Phone size={13} color="#22c55e" /><strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone || '7020954451'}</strong></span>}
+                      {showPhone && sd.shopPhone && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Phone size={13} color="#22c55e" /><strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone}</strong></span>}
                       {showGstin && sd.shopGstin && <span>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></span>}
                       {showEmail && sd.shopEmail && <span>✉ <strong style={{ color: 'var(--text-primary)' }}>{sd.shopEmail}</strong></span>}
                     </div>
@@ -1286,7 +1283,7 @@ const GovernmentReport = () => {
                         {tagline && <div style={{ fontSize: '0.78rem', color: accent, fontWeight: 700, marginBottom: '0.3rem' }}>{tagline}</div>}
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem 1rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
                           {showAddr && sd.shopAddress && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><MapPin size={12} color={accent} />{sd.shopAddress}</span>}
-                          {showPhone && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Phone size={12} color="#22c55e" /><strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone || '7020954451'}</strong></span>}
+                          {showPhone && sd.shopPhone && <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Phone size={12} color="#22c55e" /><strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone}</strong></span>}
                           {showGstin && sd.shopGstin && <span>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></span>}
                           {showEmail && sd.shopEmail && <span>✉ {sd.shopEmail}</span>}
                         </div>
@@ -1310,7 +1307,7 @@ const GovernmentReport = () => {
                         {tagline && <div style={{ fontSize: '0.72rem', color: accent, fontWeight: 700 }}>{tagline}</div>}
                       </div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600, textAlign: 'right' }}>
-                        {showPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end' }}><Phone size={12} color="#22c55e" />{sd.shopPhone || '7020954451'}</div>}
+                        {showPhone && sd.shopPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end' }}><Phone size={12} color="#22c55e" />{sd.shopPhone}</div>}
                         {showGstin && sd.shopGstin && <div>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></div>}
                         <div style={{ fontSize: '0.72rem', color: accent, fontWeight: 700 }}>DATE: {startDate ? fmtDate(startDate) : '01-Apr-2025'} – {endDate ? fmtDate(endDate) : fmtDate(new Date())}</div>
                       </div>
@@ -1330,7 +1327,7 @@ const GovernmentReport = () => {
                     <div style={{ height: 2, background: accent, margin: '0.5rem 0', opacity: 0.5 }} />
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '1.1rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
                       {showAddr && sd.shopAddress && <span>📍 {sd.shopAddress}</span>}
-                      {showPhone && <span>📞 <strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone || '7020954451'}</strong></span>}
+                      {showPhone && sd.shopPhone && <span>📞 <strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone}</strong></span>}
                       {showGstin && sd.shopGstin && <span>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></span>}
                       {showEmail && sd.shopEmail && <span>✉ {sd.shopEmail}</span>}
                     </div>
@@ -1357,7 +1354,7 @@ const GovernmentReport = () => {
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem 1rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                       {showAddr && sd.shopAddress && <span>📍 {sd.shopAddress}</span>}
-                      {showPhone && <span>📞 <strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone || '7020954451'}</strong></span>}
+                      {showPhone && sd.shopPhone && <span>📞 <strong style={{ color: 'var(--text-primary)' }}>{sd.shopPhone}</strong></span>}
                       {showGstin && sd.shopGstin && <span>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></span>}
                       {showEmail && sd.shopEmail && <span>✉ {sd.shopEmail}</span>}
                     </div>
@@ -1384,7 +1381,7 @@ const GovernmentReport = () => {
                       </div>
                       <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         {showGstin && sd.shopGstin && <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{sd.shopGstin}</span></div>}
-                        {showPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 600 }}><Phone size={12} color="#22c55e" />{sd.shopPhone || '7020954451'}</div>}
+                        {showPhone && sd.shopPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 600 }}><Phone size={12} color="#22c55e" />{sd.shopPhone}</div>}
                         <div style={{ fontSize: '0.75rem', color: accent, fontWeight: 700, marginTop: '0.15rem' }}>DATE: {dateText}</div>
                       </div>
                     </div>
@@ -1406,7 +1403,7 @@ const GovernmentReport = () => {
                       </div>
                       <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         {showGstin && sd.shopGstin && <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{sd.shopGstin}</span></div>}
-                        {showPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 600 }}><Phone size={12} color="#22c55e" />{sd.shopPhone || '7020954451'}</div>}
+                        {showPhone && sd.shopPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 600 }}><Phone size={12} color="#22c55e" />{sd.shopPhone}</div>}
                         <div style={{ fontSize: '0.75rem', color: accent, fontWeight: 700, marginTop: '0.15rem' }}>DATE: {dateText}</div>
                       </div>
                     </div>
@@ -1430,7 +1427,7 @@ const GovernmentReport = () => {
                         {showAddr && sd.shopAddress && <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}><MapPin size={12} color={accent} />{sd.shopAddress}</div>}
                       </div>
                       <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        {showPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 700, color: 'var(--text-primary)' }}><Phone size={13} color="#22c55e" />{sd.shopPhone || '7020954451'}</div>}
+                        {showPhone && sd.shopPhone && <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end', fontWeight: 700, color: 'var(--text-primary)' }}><Phone size={13} color="#22c55e" />{sd.shopPhone}</div>}
                         {showGstin && sd.shopGstin && <div>GSTIN: <strong style={{ color: 'var(--text-primary)' }}>{sd.shopGstin}</strong></div>}
                         {showEmail && sd.shopEmail && <div>✉ {sd.shopEmail}</div>}
                         <div style={{ fontSize: '0.78rem', color: accent, fontWeight: 700, marginTop: '0.25rem' }}>DATE: {startDate ? fmtDate(startDate) : '01-Apr-2025'} – {endDate ? fmtDate(endDate) : fmtDate(new Date())}</div>

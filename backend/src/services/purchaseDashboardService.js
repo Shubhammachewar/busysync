@@ -1,9 +1,15 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { resolveParty } = require('../utils/dashboardHelper');
+const { getOrCompute } = require('../utils/dashboardCache');
 
 class PurchaseDashboardService {
   async getPurchaseDashboard(filter, selectedMode = 'ALL') {
+    const cacheKey = `${selectedMode || 'ALL'}::${JSON.stringify(filter || {})}`;
+    return getOrCompute('purchaseDash', cacheKey, () => this._computePurchaseDashboard(filter, selectedMode), 120000);
+  }
+
+  async _computePurchaseDashboard(filter, selectedMode = 'ALL') {
     const grossPurchaseAgg = await prisma.voucher.aggregate({ _sum: { totalAmt: true }, where: { type: 'PURCHASE', ...filter } });
     const purchaseReturnAgg = await prisma.voucher.aggregate({ _sum: { totalAmt: true }, where: { type: 'PURCHASE_RETURN', ...filter } });
     

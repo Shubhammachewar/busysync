@@ -1,5 +1,7 @@
 'use strict';
 
+const { getCurrentIndianFy } = require('../src/utils/fyHelper');
+
 /**
  * High-performance, zero-dependency Tally XML Parser.
  * Accurately translates Tally's hierarchical XML structure into clean JavaScript objects.
@@ -161,8 +163,8 @@ class TallyParser {
           name: currentComp,
           companyCode: 'TALLY_' + currentComp.replace(/[^A-Za-z0-9]/g, '_').slice(0, 10).toUpperCase(),
           formalName: currentComp,
-          startingFrom: new Date('2025-04-01'),
-          endingAt: new Date('2026-03-31'),
+          startingFrom: getCurrentIndianFy().startDate,
+          endingAt: getCurrentIndianFy().endDate,
           gstin: '',
           address: '',
           state: '',
@@ -188,8 +190,8 @@ class TallyParser {
         companyCode,
         name,
         formalName: getTagValue(block, 'BASICCOMPANYFORMALNAME') || name,
-        startingFrom: parseTallyDate(getTagValue(block, 'STARTINGFROM')) || new Date('2025-04-01'),
-        endingAt: parseTallyDate(getTagValue(block, 'ENDINGAT')) || new Date('2026-03-31'),
+        startingFrom: parseTallyDate(getTagValue(block, 'STARTINGFROM')) || getCurrentIndianFy().startDate,
+        endingAt: parseTallyDate(getTagValue(block, 'ENDINGAT')) || getCurrentIndianFy().endDate,
         gstin: getTagValue(block, 'GSTREGISTRATIONNUMBER') || getTagValue(block, 'PARTYGSTIN'),
         address: addrLines.join(', ') || getTagValue(block, 'ADDRESS'),
         state: getTagValue(block, 'STATENAME'),

@@ -1,5 +1,23 @@
 [
   {
+    "id": "RUN-1795264064850",
+    "runDate": "2026-11-21T12:27:44.850Z",
+    "type": "MANUAL",
+    "companyId": "da5c86ab-304c-4c60-8522-a8975ac32ec5",
+    "companyCode": "COMP0001",
+    "triggerBy": "VERIFY_TEST",
+    "totalParties": 282,
+    "partiesWithVyaaj": 228,
+    "totalPrincipal": 14287618,
+    "totalVyaaj": 437238,
+    "grandTotal": 14724856,
+    "recoveredLastMonth": 0,
+    "highRiskCount": 177,
+    "highRiskVyaaj": 415955,
+    "whatsappStatus": "FAILED: Baileys WhatsApp gateway is not connected",
+    "summaryMessage": "🏛️ *DEMO ENTERPRISE - MONTHLY VYAAJ CLOSING REPORT*\n📅 *Closing Date:* 21 Nov 2026 (08:00 AM)\n━━━━━━━━━━━━━━━━━━━━━━━━━\n📊 *Executive Overview:*\n• Total Debit Accounts: *282*\n• Accounts with Vyaaj: *228*\n• Total Principal: *₹1,42,87,618*\n• Total Accrued Vyaaj: *₹4,37,238*\n• Grand Total Receivable: *₹1,47,24,856*\n• Settled / Recovered (30d): *₹0*\n\n🚨 *High-Risk Defaulters (>90d @ 2.5%):*\n• *177 Parties* owe *₹4,15,955* in interest.\n━━━━━━━━━━━━━━━━━━━━━━━━━\n⚡ *Action Required:*\nOpen BusySync ➔ Operations ➔ Overdue Interest to review queue and blast 1-click settlement reminders.\n\n_Automated by BusySync Vyaaj Supervisor_"
+  },
+  {
     "id": "RUN-1793012867052",
     "runDate": "2026-10-26T11:07:47.052Z",
     "type": "MANUAL",

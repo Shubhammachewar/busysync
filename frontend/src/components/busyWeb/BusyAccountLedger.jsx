@@ -9,7 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 export default function BusyAccountLedger({ initialAccountCode, onEditVoucher }) {
   const { selectedCompany } = useAuth();
-  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
   // Accounts list
   const [accounts, setAccounts] = useState([]);
@@ -23,6 +23,7 @@ export default function BusyAccountLedger({ initialAccountCode, onEditVoucher })
   const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [loading, setLoading] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(25);
   const [ledgerData, setLedgerData] = useState({
     entries: [],
     openingBalance: 0,
@@ -79,8 +80,12 @@ export default function BusyAccountLedger({ initialAccountCode, onEditVoucher })
   };
 
   useEffect(() => {
+    setVisibleCount(25);
     fetchLedger();
   }, [selectedAccountCode, startDate, endDate, companyCode]);
+
+  const entriesList = Array.isArray(ledgerData.entries) ? ledgerData.entries : [];
+  const displayedEntries = entriesList.slice(0, visibleCount);
 
   const selectedAccountObj = accounts.find(a => String(a.masterCode) === String(selectedAccountCode) || String(a.id) === String(selectedAccountCode)) || {};
 
@@ -247,8 +252,8 @@ export default function BusyAccountLedger({ initialAccountCode, onEditVoucher })
       </div>
 
       {/* ── TRANSACTIONS TABLE ── */}
-      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '8px', overflow: 'hidden' }}>
-        <table className="table" style={{ margin: 0, fontSize: '0.82rem' }}>
+      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '8px', overflowX: 'auto', width: '100%' }}>
+        <table className="table" style={{ margin: 0, fontSize: '0.82rem', minWidth: '920px' }}>
           <thead>
             <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)' }}>
               <th style={{ width: '90px', padding: '0.6rem 0.75rem' }}>Date</th>
@@ -289,14 +294,14 @@ export default function BusyAccountLedger({ initialAccountCode, onEditVoucher })
                   Loading statement records from BUSY BDS...
                 </td>
               </tr>
-            ) : ledgerData.entries?.length === 0 ? (
+            ) : entriesList.length === 0 ? (
               <tr>
                 <td colSpan={9} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
                   No transactions recorded for this account in the selected date range.
                 </td>
               </tr>
             ) : (
-              ledgerData.entries.map((e, idx) => (
+              displayedEntries.map((e, idx) => (
                 <tr key={e.id || e.vchCode || idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                   <td style={{ padding: '0.55rem 0.75rem' }}>
                     {e.date?.slice(0, 10)}
@@ -370,6 +375,46 @@ export default function BusyAccountLedger({ initialAccountCode, onEditVoucher })
           </tfoot>
         </table>
       </div>
+
+      {entriesList.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.76rem', color: 'var(--text-tertiary)' }}>
+          <span>Showing {displayedEntries.length} of {entriesList.length} ledger entries</span>
+          {entriesList.length > 25 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              {visibleCount < entriesList.length && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(v => Math.min(entriesList.length, v + 25))}
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show 25 More ({Math.min(25, entriesList.length - visibleCount)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(entriesList.length)}
+                    className="btn btn-ghost btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show All ({entriesList.length})
+                  </button>
+                </>
+              )}
+              {visibleCount > 25 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(25)}
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: '0.74rem' }}
+                >
+                  Show First 25
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
     </div>
   );

@@ -89,7 +89,7 @@ export default function PosTerminal({
 
   // ── 6. DYNAMIC UPI QR STATE ──
   const [merchantUpiVpa, setMerchantUpiVpa] = useState(() => {
-    return localStorage.getItem('pos_upi_vpa') || 'shubhamagro@upi';
+    return localStorage.getItem('pos_upi_vpa') || '';
   });
   const [editingUpiVpa, setEditingUpiVpa] = useState(false);
   const [tempUpiVpa, setTempUpiVpa] = useState(merchantUpiVpa);
@@ -2574,13 +2574,17 @@ export default function PosTerminal({
                 {/* Dynamic QR snippet if UPI split portion is active */}
                 {parseFloat(splitAmounts.upi) > 0 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', background: '#090d16', padding: '0.45rem', borderRadius: 6, border: '1px solid rgba(56, 189, 248, 0.3)', marginTop: 2 }}>
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=70x70&data=${encodeURIComponent(
-                        `upi://pay?pa=${merchantUpiVpa}&pn=${encodeURIComponent(selectedCompany?.name || 'BusySync POS')}&am=${(parseFloat(splitAmounts.upi) || 0).toFixed(2)}&cu=INR&tn=POS-Split`
-                      )}`}
-                      alt="Split UPI QR"
-                      style={{ width: 48, height: 48, background: '#fff', padding: 2, borderRadius: 4 }}
-                    />
+                    {merchantUpiVpa ? (
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=70x70&data=${encodeURIComponent(
+                          `upi://pay?pa=${merchantUpiVpa}&pn=${encodeURIComponent(selectedCompany?.name || 'BusySync POS')}&am=${(parseFloat(splitAmounts.upi) || 0).toFixed(2)}&cu=INR&tn=POS-Split`
+                        )}`}
+                        alt="Split UPI QR"
+                        style={{ width: 48, height: 48, background: '#fff', padding: 2, borderRadius: 4 }}
+                      />
+                    ) : (
+                      <div style={{ width: 48, height: 48, background: '#1e293b', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.55rem', color: '#94a3b8', textAlign: 'center' }}>No UPI</div>
+                    )}
                     <div style={{ fontSize: '0.72rem', color: '#38bdf8' }}>
                       <strong>UPI Portion: ₹{(parseFloat(splitAmounts.upi) || 0).toFixed(2)}</strong>
                       <div style={{ fontSize: '0.64rem', color: 'var(--text-tertiary)' }}>Live QR auto-synced to Screen 2</div>
@@ -2604,13 +2608,20 @@ export default function PosTerminal({
               alignItems: 'center'
             }}>
               <div style={{ background: '#fff', padding: 4, borderRadius: 6, display: 'flex' }}>
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(
-                    `upi://pay?pa=${merchantUpiVpa}&pn=${encodeURIComponent(selectedCompany?.name || 'BusySync POS')}&am=${payableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('POS' + (selectedParty?.name ? '-' + selectedParty.name.slice(0, 10) : ''))}`
-                  )}`}
-                  alt="Dynamic UPI QR"
-                  style={{ width: 95, height: 95, display: 'block' }}
-                />
+                {merchantUpiVpa ? (
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(
+                      `upi://pay?pa=${merchantUpiVpa}&pn=${encodeURIComponent(selectedCompany?.name || 'BusySync POS')}&am=${payableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('POS' + (selectedParty?.name ? '-' + selectedParty.name.slice(0, 10) : ''))}`
+                    )}`}
+                    alt="Dynamic UPI QR"
+                    style={{ width: 95, height: 95, display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: 95, height: 95, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#1e293b', borderRadius: 4, color: '#94a3b8', fontSize: '0.65rem', textAlign: 'center', padding: '0.25rem' }}>
+                    <span>No UPI ID</span>
+                    <span style={{ fontSize: '0.58rem', color: '#64748b', marginTop: 2 }}>Click edit below</span>
+                  </div>
+                )}
               </div>
 
               <div style={{ flex: 1, minWidth: 0, fontSize: '0.75rem' }}>
@@ -2623,7 +2634,7 @@ export default function PosTerminal({
 
                 {!editingUpiVpa ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ color: '#fff', fontWeight: 600, fontSize: '0.7rem' }}>VPA: {merchantUpiVpa}</span>
+                    <span style={{ color: merchantUpiVpa ? '#fff' : '#fbbf24', fontWeight: 600, fontSize: '0.7rem' }}>VPA: {merchantUpiVpa || 'Not Configured (Click Edit)'}</span>
                     <button
                       type="button"
                       onClick={() => { setTempUpiVpa(merchantUpiVpa); setEditingUpiVpa(true); }}

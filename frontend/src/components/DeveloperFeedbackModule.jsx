@@ -1,24 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { 
+import {
   AlertCircle, Send, CheckCircle2, RefreshCw, FileText, 
   Building2, Phone, MessageSquare, Clock, Download, 
   Terminal, ChevronDown, ChevronUp, Copy, Check, RotateCcw, 
-  Bug, Sparkles, AlertTriangle, ShieldCheck, User, Zap, Globe
+  Bug, Sparkles, AlertTriangle, ShieldCheck, User, Zap, Globe, Layers
 } from 'lucide-react';
+import { getSupportPhone, getSupportWhatsAppUrl } from '../config/appDefaults';
 
 const DeveloperFeedbackModule = () => {
   // Config state
   const [devConfig, setDevConfig] = useState({
-    developerPhone: '8928313708',
-    companyName: 'Shubham Krushi Kendra',
-    companyCode: 'COMP0001',
+    developerPhone: getSupportPhone(),
+    companyName: 'BusySync Business',
+    companyCode: '',
     whatsappStatus: 'INITIALIZING',
     activeBaseUrl: '',
     tunnelRunning: false
   });
   const [editingDevPhone, setEditingDevPhone] = useState(false);
-  const [tempDevPhone, setTempDevPhone] = useState('8928313708');
+  const [tempDevPhone, setTempDevPhone] = useState(getSupportPhone());
   const [savingConfig, setSavingConfig] = useState(false);
 
   // Form state
@@ -65,7 +66,7 @@ const DeveloperFeedbackModule = () => {
       if (res.ok) {
         const data = await res.json();
         setDevConfig(data);
-        setTempDevPhone(data.developerPhone || '8928313708');
+        setTempDevPhone(data.developerPhone || getSupportPhone());
       }
     } catch (err) {
       console.error('Failed to load feedback config:', err);
@@ -364,7 +365,7 @@ const DeveloperFeedbackModule = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Phone size={16} color="#10b981" />
               <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
-                {devConfig.developerPhone || '8928313708'}
+                {devConfig.developerPhone || 'Not configured'}
               </span>
             </div>
           ) : (
@@ -568,7 +569,7 @@ const DeveloperFeedbackModule = () => {
                   type="text"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
-                  placeholder="e.g. Shubham / Operator"
+                  placeholder="e.g. Store Manager / Operator"
                   style={{
                     width: '100%',
                     padding: '0.5rem 0.75rem',
@@ -827,7 +828,7 @@ const DeveloperFeedbackModule = () => {
             </p>
 
             <a
-              href={`https://wa.me/91${devConfig.developerPhone || '8928313708'}?text=${encodeURIComponent(`Hi, I am reaching out from ${devConfig.companyName} (${devConfig.companyCode}) regarding BusySync.`)}`}
+              href={getSupportWhatsAppUrl(`Hi, I am reaching out from ${devConfig.companyName}${devConfig.companyCode ? ` (${devConfig.companyCode})` : ''} regarding BusySync.`, devConfig.developerPhone)}
               target="_blank"
               rel="noreferrer"
               style={{
@@ -845,7 +846,7 @@ const DeveloperFeedbackModule = () => {
               }}
             >
               <MessageSquare size={15} />
-              Open WhatsApp Chat ({devConfig.developerPhone || '8928313708'})
+              Open WhatsApp Chat{devConfig.developerPhone ? ` (${devConfig.developerPhone})` : ''}
             </a>
           </div>
 
@@ -1005,6 +1006,55 @@ const DeveloperFeedbackModule = () => {
             </table>
           </div>
         )}
+      </div>
+
+      {/* ── BUSYSYNC DESIGN LANGUAGE & SYSTEM UI EXPORT CARD ── */}
+      <div className="glass-panel" style={{ padding: '1.4rem 1.6rem', borderLeft: '4px solid #2563eb' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem' }}>
+            <div style={{
+              width: 44,
+              height: 44,
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(37, 99, 235, 0.12)',
+              color: '#2563eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <Layers size={22} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  BusySync Design Language &amp; System UI Package
+                </h3>
+                <span className="badge badge-blue">v2.5 Release</span>
+              </div>
+              <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.835rem', color: 'var(--text-secondary)', maxWidth: 650, lineHeight: 1.5 }}>
+                Export the complete BusySync design system for use in another software, website, or mobile application. Includes standalone CSS tokens, W3C JSON tokens, Tailwind CSS preset, TypeScript definitions, component specs, and an interactive offline HTML styleguide.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.75rem' }}>
+                <span className="badge badge-neutral">CSS Tokens</span>
+                <span className="badge badge-neutral">W3C Tokens.json</span>
+                <span className="badge badge-neutral">Tailwind Preset</span>
+                <span className="badge badge-neutral">Interactive Showcase</span>
+                <span className="badge badge-neutral">TypeScript Types</span>
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <a
+              href="/api/download/design-system"
+              download="busysync-design-system.zip"
+              className="btn btn-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+            >
+              <Download size={15} /> Download Design System (.ZIP)
+            </a>
+          </div>
+        </div>
       </div>
 
     </div>

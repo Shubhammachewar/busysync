@@ -28,7 +28,7 @@ class BusyItemCacheService extends EventEmitter {
   }
 
   _normalizeCode(companyCode) {
-    return String(companyCode || 'COMP0001').trim().toUpperCase();
+    return String(companyCode || 'DEFAULT').trim().toUpperCase();
   }
 
   /**

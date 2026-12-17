@@ -11,6 +11,7 @@ import {
 import toast from 'react-hot-toast';
 import PartyLedgerModal from '../components/PartyLedgerModal';
 import { useLedger } from '../contexts/LedgerContext';
+import { useAuth } from '../contexts/AuthContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { downloadGoogleContactsCsv } from '../utils/googleContactsCsv';
 
@@ -25,6 +26,7 @@ const TIER_COLORS = {
 };
 
 const CustomerDashboard = () => {
+  const { selectedCompany } = useAuth();
   const { openPartyLedger } = useLedger();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -143,7 +145,7 @@ const CustomerDashboard = () => {
   // CSV Export Handlers
   const exportDirectoryCsv = () => {
     if (filteredDirectory.length === 0) return;
-    const headers = ['Sr No', 'Customer Name', 'Account Code', 'Town / Station', 'Mobile', 'Recency (Days Inactive)', 'RFM Tier', 'Outstanding Dues (INR)', 'Lifetime Sales (INR)', 'Sales Share %', 'Invoices Count'];
+    const headers = ['Sr No', 'Customer Name', 'Customer ID', 'Town / Station', 'Mobile', 'Recency (Days Inactive)', 'RFM Tier', 'Outstanding Dues (INR)', 'Lifetime Sales (INR)', 'Sales Share %', 'Invoices Count'];
     const rows = filteredDirectory.map((c, idx) => [
       idx + 1,
       `"${(c.name || '').replace(/"/g, '""')}"`,
@@ -224,7 +226,7 @@ const CustomerDashboard = () => {
       }
 
       const res = downloadGoogleContactsCsv(targetList, 'google_contacts_customers', {
-        shopName: 'Shubham Krushi Kendra',
+        shopName: selectedCompany?.name || 'Customer',
         groupLabel: activeTab === 'atRisk' ? 'At-Risk Customers' : 'BusySync Customers',
         includeTownInName: true
       });
@@ -266,9 +268,9 @@ const CustomerDashboard = () => {
         <div className="page-header-left">
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <Users size={26} color="var(--accent-primary)" />
-            Customer Analytics &amp; Directory
+            Customer Summary &amp; Directory
           </h1>
-          <p className="page-subtitle">Master customer accounts, RFM lifecycle segmentation, credit exposure, and churn risk action center.</p>
+          <p className="page-subtitle">All customer accounts, regular vs inactive customers, credit dues, and follow-up actions.</p>
         </div>
 
         {/* Action Controls & Navigation Tabs */}
@@ -684,7 +686,7 @@ const CustomerDashboard = () => {
                 <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
                 <input 
                   type="text" 
-                  placeholder="Search customer, mobile, town, code…" 
+                  placeholder="Search customer, mobile, town…" 
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   style={{

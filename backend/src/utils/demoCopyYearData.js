@@ -100,23 +100,28 @@ function chunkArray(arr, size = 1000) {
 }
 
 /**
- * Copies one full year of realistic accounting data from COMP0001 to DEMO_CORP
+ * Copies one full year of realistic accounting data from the primary company to DEMO_CORP
  * with deterministic tweaking of names, phone numbers, addresses, and amounts.
  */
-async function copyOneYearDataToDemo() {
+async function copyOneYearDataToDemo(preferredCompanyCode = null) {
   console.log('=== STARTING 1-YEAR DEMO DATA COPY & ANONYMIZATION ===');
   const tStart = Date.now();
+  const { resolvePrimaryCompanyCode } = require('./companyHelper');
+  const { getPreviousIndianFy } = require('./fyHelper');
+  const prevFy = getPreviousIndianFy();
 
   // 1. Find source company & financial year
-  const srcComp = await prisma.company.findUnique({
-    where: { companyCode: 'COMP0001' }
-  });
-  if (!srcComp) throw new Error('Source company COMP0001 not found.');
+  const srcCompanyCode = await resolvePrimaryCompanyCode(prisma, preferredCompanyCode);
+  const srcComp = srcCompanyCode
+    ? await prisma.company.findUnique({ where: { companyCode: srcCompanyCode } })
+    : await prisma.company.findFirst({ where: { companyCode: { not: 'DEMO_CORP' } }, orderBy: { createdAt: 'asc' } });
+  if (!srcComp) throw new Error('No source company found to seed demo data.');
 
   const srcFy = await prisma.financialYear.findFirst({
-    where: { companyId: srcComp.id, folderName: 'FY 12025' }
+    where: { companyId: srcComp.id },
+    orderBy: { startDate: 'desc' }
   });
-  if (!srcFy) throw new Error('Source financial year FY 12025 not found.');
+  if (!srcFy) throw new Error(`No source financial year found for ${srcComp.companyCode}.`);
 
   console.log(`[Source] Company: ${srcComp.name} (${srcComp.companyCode}), FY: ${srcFy.folderName} [${srcFy.id}]`);
 
@@ -138,25 +143,27 @@ async function copyOneYearDataToDemo() {
     });
   }
 
-  // 3. Ensure DEMO_CORP has FY 2025-26
-  let demoFy = demoComp.financialYears && demoComp.financialYears.find(f => f.folderName === 'FY 2025-26');
+  // 3. Ensure DEMO_CORP has an active Financial Year
+  const targetStartDate = srcFy.startDate || prevFy.startDate;
+  const targetEndDate = srcFy.endDate || prevFy.endDate;
+  const targetLabel = prevFy.label;
+  let demoFy = demoComp.financialYears && demoComp.financialYears.find(f => f.folderName === targetLabel);
   if (!demoFy && demoComp.financialYears && demoComp.financialYears.length > 0) {
-    // Update existing FY to FY 2025-26
     demoFy = await prisma.financialYear.update({
       where: { id: demoComp.financialYears[0].id },
       data: {
-        folderName: 'FY 2025-26',
-        startDate: new Date('2025-04-01T00:00:00.000Z'),
-        endDate: new Date('2026-03-31T23:59:59.000Z')
+        folderName: targetLabel,
+        startDate: targetStartDate,
+        endDate: targetEndDate
       }
     });
   } else if (!demoFy) {
     demoFy = await prisma.financialYear.create({
       data: {
         companyId: demoComp.id,
-        folderName: 'FY 2025-26',
-        startDate: new Date('2025-04-01T00:00:00.000Z'),
-        endDate: new Date('2026-03-31T23:59:59.000Z')
+        folderName: targetLabel,
+        startDate: targetStartDate,
+        endDate: targetEndDate
       }
     });
   }

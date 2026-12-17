@@ -10,7 +10,7 @@ import InvoiceSlipModal from './InvoiceSlipModal';
 
 export default function BusyDayBook({ onEditVoucher }) {
   const { selectedCompany } = useAuth();
-  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [loading, setLoading] = useState(false);

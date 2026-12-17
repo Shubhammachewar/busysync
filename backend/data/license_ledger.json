@@ -1,94 +1,80 @@
 [
   {
-    "id": "LIC-MVT7EGWI-XCY4",
-    "client": "Suchiket",
-    "hwid": "UNIVERSAL",
-    "expires": "2027-04-29",
-    "issued": "2026-10-29",
-    "tier": "ENTERPRISE",
-    "disabled": [],
-    "licenseType": "COMMERCIAL",
-    "maxUsers": 5,
-    "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJTdWNoaWtldCIsImh3aWQiOiJVTklWRVJTQUwiLCJpc3N1ZWQiOiIyMDI2LTEwLTI5IiwiZXhwaXJlcyI6IjIwMjctMDQtMjkiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.hybmCmNWAeqJdOg202aJ-M57sBA8-okRKQ7-G28e1Zam5M-BhNyIDoJy8f_LkylSs_1xiXhHrWHWmpETEyS4Bg",
-    "createdAt": "2026-10-29T07:10:14.034Z"
-  },
-  {
     "id": "LIC-MV4O2TMX-2N0A",
     "client": "Genuine Client",
     "hwid": "BS-MACH-7823-2A7C-0E91-158C",
     "expires": "2028-01-01",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJHZW51aW5lIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTc4MjMtMkE3Qy0wRTkxLTE1OEMiLCJpc3N1ZWQiOiIyMDI2LTEwLTI0IiwiZXhwaXJlcyI6IjIwMjgtMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.E9BhpUyVUBbdLEo_Z20Q-3vfDZJfNtCNv_jzb_dKC8gNHuRsw81LwRnwoy8lNYO_h4vWe9vRx19_5HUHxaS6Ag",
-    "createdAt": "2026-10-24T08:22:08.994Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJHZW51aW5lIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTc4MjMtMkE3Qy0wRTkxLTE1OEMiLCJpc3N1ZWQiOiIyMDI2LTExLTI5IiwiZXhwaXJlcyI6IjIwMjgtMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.avmAYP5zu4wjruS0HN6-0tSiAs1rlQpH_LHbRwhpuwugra1ixkuIw1zSew1wES9O_NGiX1HxGpc-4UR-H648AA",
+    "createdAt": "2026-11-29T09:10:32.829Z"
   },
   {
     "id": "LIC-MV4O2TMV-7INW",
     "client": "Expired Client",
     "hwid": "BS-MACH-7823-2A7C-0E91-158C",
     "expires": "2020-01-01",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJFeHBpcmVkIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTc4MjMtMkE3Qy0wRTkxLTE1OEMiLCJpc3N1ZWQiOiIyMDI2LTEwLTI0IiwiZXhwaXJlcyI6IjIwMjAtMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.-oz5ksK2XJrUcZvtX_SWnVPdq4dq7aHqUin2fN5Be1Diu9twcwM0ieNe0ZK_AFFRVmSMxBPnL026m1eTBROkDA",
-    "createdAt": "2026-10-24T08:22:08.992Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJFeHBpcmVkIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTc4MjMtMkE3Qy0wRTkxLTE1OEMiLCJpc3N1ZWQiOiIyMDI2LTExLTI5IiwiZXhwaXJlcyI6IjIwMjAtMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.TGYUBUn3TQc9V0qOMesRdXEsQF2Z3Ck-pIzCblJ4ek_dOS70OGE7FrW5Uyp2CXc_wtgzgaluNMYSyMQXwQkXBA",
+    "createdAt": "2026-11-29T09:10:32.825Z"
   },
   {
     "id": "LIC-MV4O2TMT-2CTS",
     "client": "Mismatched PC Client",
     "hwid": "BS-MACH-0000-1111-2222-3333",
     "expires": "2029-01-01",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJNaXNtYXRjaGVkIFBDIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTAwMDAtMTExMS0yMjIyLTMzMzMiLCJpc3N1ZWQiOiIyMDI2LTEwLTI0IiwiZXhwaXJlcyI6IjIwMjktMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.H1KEMgeEnfzaEIRUtXftfj6J3OMlH_uNbr28RQO-pOVOf9LPTyBofYS1maivIzxHay6h0DD4BcDAsOgY62vzAQ",
-    "createdAt": "2026-10-24T08:22:08.990Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJNaXNtYXRjaGVkIFBDIENsaWVudCIsImh3aWQiOiJCUy1NQUNILTAwMDAtMTExMS0yMjIyLTMzMzMiLCJpc3N1ZWQiOiIyMDI2LTExLTI5IiwiZXhwaXJlcyI6IjIwMjktMDEtMDEiLCJkaXNhYmxlZCI6W10sInR5cGUiOiJDT01NRVJDSUFMIiwibWF4VXNlcnMiOjUsIm5vdGVzIjoiIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.yqxoRZt3kqHBWCbG4ESa6IXVwNQdMlSuzKbuuQJQVikIMe4_hjoAzfsJWwkJEynCJHKxfSkCZ9G1UgLtA10_DQ",
+    "createdAt": "2026-11-29T09:10:32.819Z"
   },
   {
     "id": "LIC-MV4O2TMS-0RQE",
     "client": "Legacy Client",
     "hwid": "BS-MACH-7823-2A7C-0E91-158C",
     "expires": "2029-01-01",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-eyJjbGllbnQiOiJMZWdhY3kgQ2xpZW50IiwiaHdpZCI6IkJTLU1BQ0gtNzgyMy0yQTdDLTBFOTEtMTU4QyIsImlzc3VlZCI6IjIwMjYtMTAtMjQiLCJleHBpcmVzIjoiMjAyOS0wMS0wMSIsImRpc2FibGVkIjpbXSwidHlwZSI6IkNPTU1FUkNJQUwiLCJtYXhVc2VycyI6NSwibm90ZXMiOiIiLCJ2IjoyLCJhbGdvIjoiaG1hYy1zaGEyNTYifQ.ca70f046f40997312816b7d27cefbe7595ce4b86c0caf22a225e72d4c556f651",
-    "createdAt": "2026-10-24T08:22:08.988Z"
+    "licenseKey": "BS-LIC-eyJjbGllbnQiOiJMZWdhY3kgQ2xpZW50IiwiaHdpZCI6IkJTLU1BQ0gtNzgyMy0yQTdDLTBFOTEtMTU4QyIsImlzc3VlZCI6IjIwMjYtMTEtMjkiLCJleHBpcmVzIjoiMjAyOS0wMS0wMSIsImRpc2FibGVkIjpbXSwidHlwZSI6IkNPTU1FUkNJQUwiLCJtYXhVc2VycyI6NSwibm90ZXMiOiIiLCJ2IjoyLCJhbGdvIjoiaG1hYy1zaGEyNTYifQ.c41309416924b1fc802438afaa9c0f7ffedf12513246ec1862e7ac92f9f1db0f",
+    "createdAt": "2026-11-29T09:10:32.817Z"
   },
   {
     "id": "LIC-MV4O2TMP-DNHU",
     "client": "Valid Client",
     "hwid": "BS-MACH-7823-2A7C-0E91-158C",
     "expires": "2029-01-01",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "ENTERPRISE",
     "disabled": [],
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJWYWxpZCBDbGllbnQiLCJod2lkIjoiQlMtTUFDSC03ODIzLTJBN0MtMEU5MS0xNThDIiwiaXNzdWVkIjoiMjAyNi0xMC0yNCIsImV4cGlyZXMiOiIyMDI5LTAxLTAxIiwiZGlzYWJsZWQiOltdLCJ0eXBlIjoiQ09NTUVSQ0lBTCIsIm1heFVzZXJzIjo1LCJub3RlcyI6IiIsInYiOjMsImFsZ28iOiJlZDI1NTE5In0.PHEK93yW4sRY8YLi4AK0y1sSu0CdYdtF6JR0hodyd7yZt-dAUiPDYdhNFMwJj4XMXQSdmTBkNCltEmQV2lDzBg",
-    "createdAt": "2026-10-24T08:22:08.985Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJWYWxpZCBDbGllbnQiLCJod2lkIjoiQlMtTUFDSC03ODIzLTJBN0MtMEU5MS0xNThDIiwiaXNzdWVkIjoiMjAyNi0xMS0yOSIsImV4cGlyZXMiOiIyMDI5LTAxLTAxIiwiZGlzYWJsZWQiOltdLCJ0eXBlIjoiQ09NTUVSQ0lBTCIsIm1heFVzZXJzIjo1LCJub3RlcyI6IiIsInYiOjMsImFsZ28iOiJlZDI1NTE5In0.bbTqI40BZAYwUJAT5DxXHVCKPJ_QE9ejOkBXw-00eBs-ToWO7Us_CwRTdSE6O_yBpE8ljdwCRNzF8KERSuELBw",
+    "createdAt": "2026-11-29T09:10:32.812Z"
   },
   {
     "id": "LIC-MV4O2TMM-O3UW",
     "client": "Test Client Kendra",
     "hwid": "BS-MACH-7823-2A7C-0E91-158C",
     "expires": "2028-12-31",
-    "issued": "2026-10-24",
+    "issued": "2026-11-29",
     "tier": "CUSTOM",
     "disabled": [
       "loyalty",
@@ -97,21 +83,7 @@
     "licenseType": "COMMERCIAL",
     "maxUsers": 5,
     "notes": "",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJUZXN0IENsaWVudCBLZW5kcmEiLCJod2lkIjoiQlMtTUFDSC03ODIzLTJBN0MtMEU5MS0xNThDIiwiaXNzdWVkIjoiMjAyNi0xMC0yNCIsImV4cGlyZXMiOiIyMDI4LTEyLTMxIiwiZGlzYWJsZWQiOlsibG95YWx0eSIsImFpX2NmbyJdLCJ0eXBlIjoiQ09NTUVSQ0lBTCIsIm1heFVzZXJzIjo1LCJub3RlcyI6IiIsInYiOjMsImFsZ28iOiJlZDI1NTE5In0.GCBv8qw6oAOwMzzumsGAD7eaGBbyvIe8h6E6T4Ty8bnIljAn-_X90a7XuX6AQYHF9gFdRk7Az1oZBV5jsnTYBA",
-    "createdAt": "2026-10-24T08:22:08.982Z"
-  },
-  {
-    "id": "LIC-MUZ7UJOG-PUFP",
-    "client": "Shubham Krushi Kendra (Licensed Machine)",
-    "hwid": "BS-MACH-7823-2A7C-0E91-158C",
-    "expires": "2029-12-31",
-    "issued": "2026-10-08",
-    "tier": "ENTERPRISE",
-    "disabled": [],
-    "licenseType": "ENTERPRISE",
-    "maxUsers": 5,
-    "notes": "Renewed on 2026-10-08. Primary Master Server License.",
-    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJTaHViaGFtIEtydXNoaSBLZW5kcmEgKExpY2Vuc2VkIE1hY2hpbmUpIiwiaHdpZCI6IkJTLU1BQ0gtNzgyMy0yQTdDLTBFOTEtMTU4QyIsImlzc3VlZCI6IjIwMjYtMTAtMDgiLCJleHBpcmVzIjoiMjAyOS0xMi0zMSIsImRpc2FibGVkIjpbXSwidHlwZSI6IkVOVEVSUFJJU0UiLCJtYXhVc2VycyI6NSwibm90ZXMiOiJSZW5ld2VkIG9uIDIwMjYtMTAtMDguIiwidiI6MywiYWxnbyI6ImVkMjU1MTkifQ.GTdhT4oR4zR3fbu4zZoPBhoaMAX57OmeQNfWGd0K2rWQsifmyzElHF7OF-SNLaMoOzNTQHXnO4p5cBxo8AbVCQ",
-    "createdAt": "2026-10-08T14:17:01.007Z"
+    "licenseKey": "BS-LIC-ED-eyJjbGllbnQiOiJUZXN0IENsaWVudCBLZW5kcmEiLCJod2lkIjoiQlMtTUFDSC03ODIzLTJBN0MtMEU5MS0xNThDIiwiaXNzdWVkIjoiMjAyNi0xMS0yOSIsImV4cGlyZXMiOiIyMDI4LTEyLTMxIiwiZGlzYWJsZWQiOlsibG95YWx0eSIsImFpX2NmbyJdLCJ0eXBlIjoiQ09NTUVSQ0lBTCIsIm1heFVzZXJzIjo1LCJub3RlcyI6IiIsInYiOjMsImFsZ28iOiJlZDI1NTE5In0.r5FE41QDopi7_dUvLSbqnDvLmmjw3tPWd_9aZR0scJVoZBC1e_3ATlRy_-86a3nFa5HVOixs0G9roYo380QADQ",
+    "createdAt": "2026-11-29T09:10:32.810Z"
   }
 ]

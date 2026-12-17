@@ -5,6 +5,8 @@ const path = require('path');
 const { PrismaClient } = require('@prisma/client');
 const BusyReaderService = require('./busyReader');
 const { clearOutstandingCache } = require('../utils/outstandingHelper');
+const { getDefaultBusyDataFolder, getDefaultBusyPassword } = require('../config/appConfig');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 const prisma = new PrismaClient();
 
@@ -23,19 +25,19 @@ const BUSY_VCH_TYPES = {
 };
 
 class AuditDoctorService {
-  constructor(baseDataFolder = 'C:\\Busy Data') {
-    this.baseDataFolder = baseDataFolder;
-    this.reader = new BusyReaderService(baseDataFolder);
-    this.password = process.env.BUSY_MDB_PASSWORD || 'ILoveMyINDIA';
+  constructor(baseDataFolder = null) {
+    this.baseDataFolder = baseDataFolder || getDefaultBusyDataFolder();
+    this.reader = new BusyReaderService(this.baseDataFolder);
+    this.password = getDefaultBusyPassword();
   }
 
   /**
    * Resolves target company and latest financial year BDS file
    */
-  async _resolveTargetBds(companyCode = 'COMP0001') {
+  async _resolveTargetBds(companyCode = null) {
     const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
     const folder = settings?.targetFolderPath || this.baseDataFolder;
-    const targetComp = companyCode || settings?.targetCompanyCode || 'COMP0001';
+    const targetComp = await resolvePrimaryCompanyCode(prisma, companyCode || settings?.targetCompanyCode);
 
     const compDir = path.join(folder, targetComp);
     const searchDir = fs.existsSync(compDir) ? compDir : folder;
@@ -90,7 +92,7 @@ class AuditDoctorService {
   /**
    * Runs complete 360-degree audit comparing Busy ERP BDS files against BusySync SQLite
    */
-  async runAudit(companyCode = 'COMP0001') {
+  async runAudit(companyCode = '') {
     const target = await this._resolveTargetBds(companyCode);
     const { bdsPath, dbFy, fyLabel, companyCode: compCode, companyName } = target;
 
@@ -376,22 +378,23 @@ class AuditDoctorService {
    * Executes 1-click auto-heal and reconciliation
    * Triggers a comprehensive sync on the active company to align all ledgers
    */
-  async autoHeal(companyCode = 'COMP0001') {
+  async autoHeal(companyCode = '') {
     const SyncEngine = require('./syncEngine');
     const target = await this._resolveTargetBds(companyCode);
+    const resolvedCode = target.companyCode || companyCode;
 
-    console.log(`[AuditDoctor] 🩺 Auto-Heal triggered for ${companyCode} (${target.fyLabel}). Starting comprehensive reconciliation...`);
+    console.log(`[AuditDoctor] 🩺 Auto-Heal triggered for ${resolvedCode} (${target.fyLabel}). Starting comprehensive reconciliation...`);
 
     const engine = new SyncEngine(path.dirname(path.dirname(target.bdsPath)));
 
     // Run full sync to reload all historical transactions and masters
-    await engine.runSync(companyCode, { mode: 'full' });
+    await engine.runSync(resolvedCode, { mode: 'full' });
 
     // Clear memory caches
     clearOutstandingCache();
 
     // Re-run audit to confirm resolution
-    const reAudit = await this.runAudit(companyCode);
+    const reAudit = await this.runAudit(resolvedCode);
 
     return {
       success: true,

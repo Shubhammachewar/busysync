@@ -1,5 +1,5 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const pdfService = require('../services/pdfService');
 const whatsappService = require('../services/whatsappService');
 const fs = require('fs');

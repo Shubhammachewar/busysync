@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
-import { 
-  Award, Gift, Star, Users, Settings as SettingsIcon, Plus, Trash2, 
-  Search, RefreshCw, Send, CheckCircle2, AlertTriangle, TrendingUp, X, Phone, Coins, Sparkles, Download, MessageSquare, 
-  CheckCheck, FileText, 
+import {
+  Award, Gift, Star, Users, Settings as SettingsIcon, Plus, Trash2,
+  Search, RefreshCw, Send, CheckCircle2, AlertTriangle, TrendingUp, X, Phone, Coins, Sparkles, Download, MessageSquare,
+  CheckCheck, FileText,
 } from 'lucide-react';
 import { useLedger } from '../contexts/LedgerContext';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function LoyaltyDashboard() {
   const { openPartyLedger, _openVoucher } = useLedger();
+  const { selectedCompany } = useAuth();
   const [activeTab, setActiveTab] = useState('overview'); // overview, customers, rules, tiers, automation
   const [loading, setLoading] = useState(true);
   const [_refreshing, setRefreshing] = useState(false);
@@ -21,7 +23,7 @@ export default function LoyaltyDashboard() {
   const [rules, setRules] = useState([]);
   const [tiers, setTiers] = useState([]);
   const [settings, setSettings] = useState({
-    messageTemplate: 'Hello {{name}},\n\n⭐ *SHUBHAM KRUSHI KENDRA LOYALTY REWARDS*\n\nYou have earned *{{points}}* reward points!\n• Current Balance: *{{totalPoints}} Points*\n• VIP Tier: *{{tier}}*\n• Benefits: {{benefits}}\n\nThank you for choosing us! 🌾',
+    messageTemplate: 'Hello {{name}},\n\n⭐ *{{companyName}} LOYALTY REWARDS*\n\nYou have earned *{{points}}* reward points!\n• Current Balance: *{{totalPoints}} Points*\n• VIP Tier: *{{tier}}*\n• Benefits: {{benefits}}\n\nThank you for choosing us!',
     startDate: '',
     globalPointsPerAmount: 0.01,
     enabled: true,
@@ -60,10 +62,7 @@ export default function LoyaltyDashboard() {
   // Universal Safe API caller
   const callLoyaltyApi = async (endpoint, options = {}) => {
     const urls = [
-      `/api/loyalty/${endpoint}`,
-      `/api/loyalty/${endpoint}`,
-      `http://localhost:3001/api/loyalty/${endpoint}`,
-      `http://127.0.0.1:3001/api/loyalty/${endpoint}`
+      `/api/loyalty/${endpoint}`
     ];
     let lastError = null;
     for (const u of urls) {
@@ -364,12 +363,12 @@ export default function LoyaltyDashboard() {
   // Filtered Customers List
   const filteredCustomers = useMemo(() => {
     return customers.filter(c => {
-      const matchesSearch = !customerSearch || 
+      const matchesSearch = !customerSearch ||
         c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
         (c.mobileNo && c.mobileNo.includes(customerSearch)) ||
         (c.accountCode && c.accountCode.toLowerCase().includes(customerSearch.toLowerCase()));
-      
-      const matchesTier = tierFilter === 'all' || 
+
+      const matchesTier = tierFilter === 'all' ||
         (tierFilter === 'unranked' ? !c.tierId : String(c.tierId) === String(tierFilter));
 
       return matchesSearch && matchesTier;
@@ -387,14 +386,14 @@ export default function LoyaltyDashboard() {
       if (!rulesSearch) return true;
       const q = rulesSearch.toLowerCase();
       return (r.item?.name || '').toLowerCase().includes(q) ||
-             (r.itemCode || '').toLowerCase().includes(q) ||
-             (r.item?.parentGrp || '').toLowerCase().includes(q);
+        (r.itemCode || '').toLowerCase().includes(q) ||
+        (r.item?.parentGrp || '').toLowerCase().includes(q);
     });
   }, [rules, rulesSearch]);
 
   // Export CSV
   const exportCustomersCSV = () => {
-    const headers = ['Account Code', 'Customer Name', 'Mobile', 'Tier', 'Total Points', 'Next Tier', 'Points Needed'];
+    const headers = ['Customer ID', 'Customer Name', 'Mobile', 'Tier', 'Total Points', 'Next Tier', 'Points Needed'];
     const rows = filteredCustomers.map(c => [
       `"${c.accountCode}"`,
       `"${(c.name || '').replace(/"/g, '""')}"`,
@@ -443,7 +442,7 @@ export default function LoyaltyDashboard() {
 
   return (
     <div className="page-wrapper animate-fade-in">
-      
+
       {/* ─── 1. PAGE HEADER ─── */}
       <div className="page-header" style={{ flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
         <div className="page-header-left">
@@ -576,7 +575,7 @@ export default function LoyaltyDashboard() {
 
       {/* ─── 2. 4-CARD EXECUTIVE OVERVIEW KPI GRID ─── */}
       <div className="page-grid" style={{ marginBottom: '1.5rem' }}>
-        
+
         {/* Card 1: Total Enrolled Members */}
         <div className="pg-3">
           <div className="stat-card" style={{ borderLeft: '4px solid var(--accent-info)' }}>
@@ -685,7 +684,7 @@ export default function LoyaltyDashboard() {
       {/* ── TAB 1: OVERVIEW & VIP ANALYTICS ── */}
       {activeTab === 'overview' && (
         <div className="page-grid">
-          
+
           {/* VIP Tier Breakdown */}
           <div className="pg-6">
             <div className="content-card">
@@ -740,7 +739,7 @@ export default function LoyaltyDashboard() {
                       <div style={{ width: '100%', height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
                         <div style={{ width: `${Math.max(pct, 4)}%`, height: '100%', background: 'var(--accent-primary)', borderRadius: '3px' }} />
                       </div>
-                      
+
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.45rem' }}>
                         🎁 Perks: {t.benefits || 'Standard benefits'}
                       </div>
@@ -1188,7 +1187,7 @@ export default function LoyaltyDashboard() {
         <div>
           {/* Top Section: Global Rule Card & Add Rule Button */}
           <div className="page-grid" style={{ marginBottom: '1.5rem' }}>
-            
+
             {/* Global Spend Rule Card */}
             <div className="pg-6">
               <div className="content-card">
@@ -1202,7 +1201,7 @@ export default function LoyaltyDashboard() {
                   <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0 0 0.85rem 0' }}>
                     Base point accumulation rate across all sales invoices regardless of individual product SKUs.
                   </p>
-                  
+
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <div style={{ flex: 1, minWidth: '180px' }}>
                       <label style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
@@ -1465,7 +1464,7 @@ export default function LoyaltyDashboard() {
       {/* ── TAB 5: WHATSAPP & AUTOMATION ── */}
       {activeTab === 'automation' && (
         <div className="page-grid">
-          
+
           {/* WhatsApp Template Editor */}
           <div className="pg-6">
             <div className="content-card">
@@ -1562,7 +1561,7 @@ export default function LoyaltyDashboard() {
 
           {/* Live Mobile WhatsApp Preview & Automation Rules */}
           <div className="pg-6">
-            
+
             {/* Live Preview Box */}
             <div className="content-card" style={{ marginBottom: '1.25rem' }}>
               <div className="content-card-header">
@@ -1590,8 +1589,8 @@ export default function LoyaltyDashboard() {
                     .replace(/{{totalPoints}}/g, '1,450')
                     .replace(/{{tier}}/g, 'Gold VIP')
                     .replace(/{{benefits}}/g, '1.25x Points multiplier + Priority Delivery')
-                    .replace(/{{companyName}}/g, 'SHUBHAM KRUSHI KENDRA')}
-                  
+                    .replace(/{{companyName}}/g, selectedCompany?.name || 'Our Store')}
+
                   <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.25rem', marginTop: '0.35rem', fontSize: '0.68rem', color: 'rgba(255,255,255,0.6)' }}>
                     <span>12:45 PM</span>
                     <CheckCheck size={14} color="#53bdeb" />
@@ -1655,7 +1654,7 @@ export default function LoyaltyDashboard() {
                   <p style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', margin: '0 0 0.65rem 0' }}>
                     If configured, only sales vouchers dated on or after this date will be counted toward points.
                   </p>
-                  
+
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <input
                       type="date"
@@ -1724,7 +1723,7 @@ export default function LoyaltyDashboard() {
                     {customerProfile?.account?.name || 'Customer Rewards Profile'}
                   </h2>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: '0.15rem' }}>
-                    Code: {selectedCustomer} {customerProfile?.account?.mobileNo ? `• 📞 ${customerProfile.account.mobileNo}` : ''}
+                    {customerProfile?.account?.mobileNo ? `📞 ${customerProfile.account.mobileNo}` : (customerProfile?.account?.city || 'Registered Member')}
                   </div>
                 </div>
               </div>

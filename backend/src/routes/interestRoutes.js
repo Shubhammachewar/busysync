@@ -35,8 +35,8 @@ function getInterestConfig() {
     calculationMode: 'TIERED', // 'TIERED' or 'FLAT'
     slabs: DEFAULT_SLABS,
     upiVpa: '',
-    shopName: 'Kisan Agro Center',
-    ownerPhone: '919876543210',
+    shopName: '',
+    ownerPhone: '',
     autoCronEnabled: true
   };
 }
@@ -275,7 +275,12 @@ router.get('/parties', async (req, res) => {
  */
 router.post('/cron/run-now', async (req, res) => {
   try {
-    const result = await runMonthlyVyaajClosing({ manual: true, triggerBy: req.user?.username || 'MANUAL_DASHBOARD' });
+    const companyId = req.query.companyId || req.body?.companyId || req.query.companyCode || req.body?.companyCode || null;
+    const result = await runMonthlyVyaajClosing({
+      manual: true,
+      triggerBy: req.user?.username || 'MANUAL_DASHBOARD',
+      companyId
+    });
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -9,7 +9,7 @@ import {
 import toast from 'react-hot-toast';
 
 const AdvConnectorPanel = () => {
-  const [folderPath, setFolderPath] = useState('C:\\pfa91');
+  const [folderPath, setFolderPath] = useState('');
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [status, setStatus] = useState(null);
@@ -399,6 +399,8 @@ const AdvConnectorPanel = () => {
       toast.error('Farmer has no phone number recorded');
       return;
     }
+    const compObj = companies.find(c => c.companyCode === selectedCompany);
+    const shopBranding = compObj?.name || 'Our Store';
     const toastId = toast.loading(`Dispatching WhatsApp reminder to ${farmer.name}…`);
     try {
       const res = await fetch('/api/whatsapp/send', {
@@ -406,7 +408,7 @@ const AdvConnectorPanel = () => {
         headers: getAuthHeaders(),
         body: JSON.stringify({
           phone: farmer.mobileNo,
-          message: `🌾 *SHUBHAM KRUSHI KENDRA*\nप्रिय *${farmer.name}* जी,\nआपल्या खात्यावर ₹${Number(farmer.balance).toLocaleString('en-IN')} इतकी बाकी आहे. कृपया लवकरात लवकर जमा करावी.\nधन्यवाद!`
+          message: `📢 *${shopBranding}*\nप्रिय *${farmer.name}* जी,\nआपल्या खात्यावर ₹${Number(farmer.balance).toLocaleString('en-IN')} इतकी बाकी आहे. कृपया लवकरात लवकर जमा करावी.\nधन्यवाद!`
         })
       });
       const data = await res.json();
@@ -689,7 +691,7 @@ const AdvConnectorPanel = () => {
           {status?.exists ? (
             <span className="badge badge-green" style={{ fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
-              <span>Folder Active ({status.databasesFound} DBF files)</span>
+              <span>Folder Active ({status.databasesFound} Data Files)</span>
             </span>
           ) : (
             <span className="badge badge-amber" style={{ fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -986,7 +988,7 @@ const AdvConnectorPanel = () => {
               borderColor: 'rgba(16, 185, 129, 0.4)',
               color: '#10b981'
             }}
-            title="FoxPro DBF integrity, lock checks, sync status & quantity validation"
+            title="Check data files, lock status, sync & stock quantities"
           >
             <ShieldCheck size={13} />
             <span>Health & Diagnostics</span>
@@ -1009,10 +1011,10 @@ const AdvConnectorPanel = () => {
               borderColor: 'rgba(99, 102, 241, 0.4)',
               color: '#6366f1'
             }}
-            title="Inspect FoxPro binary DBF tables and record counts"
+            title="Inspect software data tables and record counts"
           >
             <HardDrive size={13} className={inspecting ? 'spin' : ''} />
-            <span>{inspecting ? 'Inspecting…' : 'Inspect DBF'}</span>
+            <span>{inspecting ? 'Checking…' : 'Check Data Files'}</span>
           </button>
 
           <button 
@@ -1041,7 +1043,7 @@ const AdvConnectorPanel = () => {
                 type="text"
                 value={folderPath}
                 onChange={(e) => setFolderPath(e.target.value)}
-                placeholder="C:\pfa91"
+                placeholder="Path to AdvPACK / PFA 9.1 data folder"
                 style={{
                   width: '100%',
                   padding: '0.55rem 0.85rem 0.55rem 2.2rem',
@@ -1161,7 +1163,7 @@ const AdvConnectorPanel = () => {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
           <Zap size={15} style={{ color: '#10b981' }} />
-          <span>ADV sync operates independently from BUSY with zero Access lock contention.</span>
+          <span>AdvPACK sync works separately from Busy without locking Busy files.</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -1701,8 +1703,8 @@ const AdvConnectorPanel = () => {
                   }}>
                     <ShieldCheck size={20} color="#10b981" />
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                      <strong style={{ color: '#10b981' }}>Permanent Customer Mapping & Regression Protection:</strong>
-                      {' '}All alias rules and voucher overrides are saved permanently in <code>Data/pfaCustomerMapping.json</code>. Future AdvPACK syncs will ALWAYS map these customers, phone numbers, and villages with 100% accuracy.
+                      <strong style={{ color: '#10b981' }}>Permanent Customer Mapping &amp; Safety:</strong>
+                      {' '}All name rules and bill fixes are saved permanently in your shop settings. Future AdvPACK syncs will always match these customers, mobile numbers, and villages automatically.
                     </div>
                   </div>
 
@@ -1776,7 +1778,7 @@ const AdvConnectorPanel = () => {
                           required
                           value={custRuleForm.correctName}
                           onChange={e => setCustRuleForm({ ...custRuleForm, correctName: e.target.value })}
-                          placeholder="e.g. BHUMESH UMRAO LANJE"
+                          placeholder="e.g. Customer Name"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -1787,7 +1789,7 @@ const AdvConnectorPanel = () => {
                           type="text"
                           value={custRuleForm.mobileNo}
                           onChange={e => setCustRuleForm({ ...custRuleForm, mobileNo: e.target.value })}
-                          placeholder="e.g. 9420513451"
+                          placeholder="e.g. 9876543210"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -1798,7 +1800,7 @@ const AdvConnectorPanel = () => {
                           type="text"
                           value={custRuleForm.address}
                           onChange={e => setCustRuleForm({ ...custRuleForm, address: e.target.value })}
-                          placeholder="e.g. Ghatbori"
+                          placeholder="e.g. City / Village"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -1852,7 +1854,7 @@ const AdvConnectorPanel = () => {
                           required
                           value={custOverrideForm.partyName}
                           onChange={e => setCustOverrideForm({ ...custOverrideForm, partyName: e.target.value })}
-                          placeholder="e.g. BHUMESH UMRAO LANJE"
+                          placeholder="e.g. Customer Name"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -1863,7 +1865,7 @@ const AdvConnectorPanel = () => {
                           type="text"
                           value={custOverrideForm.mobileNo}
                           onChange={e => setCustOverrideForm({ ...custOverrideForm, mobileNo: e.target.value })}
-                          placeholder="e.g. 9420513451"
+                          placeholder="e.g. 9876543210"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -1874,7 +1876,7 @@ const AdvConnectorPanel = () => {
                           type="text"
                           value={custOverrideForm.address}
                           onChange={e => setCustOverrideForm({ ...custOverrideForm, address: e.target.value })}
-                          placeholder="e.g. Ghatbori"
+                          placeholder="e.g. City / Village"
                           className="input input-sm"
                           style={{ width: '100%' }}
                         />
@@ -2002,7 +2004,7 @@ const AdvConnectorPanel = () => {
                 </label>
                 {backups.length === 0 ? (
                   <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.82rem', border: '1px dashed var(--border-subtle)', borderRadius: '0.75rem' }}>
-                    No backups found in C:\pfa91\Backups. Click "Create Backup" above to make your first archive.
+                    No backups found yet. Click "Create Backup" above to make your first archive.
                   </div>
                 ) : (
                   <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '0.75rem', overflow: 'hidden' }}>
@@ -2098,7 +2100,7 @@ const AdvConnectorPanel = () => {
                     GST & HSN Tax Analysis ({gstReport.companyName})
                   </h3>
                   <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                    GSTIN: {gstReport.gstin || '27BETPM1437B1ZI'} • {gstReport.summary?.totalSalesVouchers} Sales Vouchers Analyzed
+                    GSTIN: {gstReport.gstin || 'Unspecified'} • {gstReport.summary?.totalSalesVouchers} Sales Vouchers Analyzed
                   </p>
                 </div>
               </div>
@@ -3915,7 +3917,12 @@ const AdvConnectorPanel = () => {
                       </div>
 
                       {/* Check Details */}
-                      {check.details && (
+                      {(check.summary || typeof check.details === 'string') && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', paddingLeft: '1.5rem' }}>
+                          {check.summary || check.details}
+                        </div>
+                      )}
+                      {check.details && typeof check.details === 'object' && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', paddingLeft: '1.5rem', display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                           {check.details.tableCount !== undefined && (
                             <span>Tables: <strong>{check.details.tableCount}</strong></span>

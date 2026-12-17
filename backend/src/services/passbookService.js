@@ -6,6 +6,9 @@ const prisma = new PrismaClient();
 const { getApiKey } = require('../utils/apiKeyManager');
 const { generatePartyLedgerPdf } = require('./pdfService');
 const { isTokenRevoked } = require('./passbookRevocationService');
+const storeService = require('./storeService');
+const { isShopAddress, extractVillageFromName, resolveCleanAddress } = require('../utils/addressHelper');
+const { getResolvedShopProfile, extractActiveLicences } = require('../utils/shopProfileStore');
 
 /**
  * Derives a consistent HMAC secret key from the local API key
@@ -175,18 +178,19 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
   let clean = normalizePhone(phone);
   if (!clean && !initialAccCode) throw new Error('Invalid phone number or account code');
 
-  // 1. Fetch Shop Branding & Settings
-  const [waSetting, syncSetting, company] = await Promise.all([
+  // 1. Fetch Shop Branding & Settings (resolved cleanly after company scope is known below)
+  let [waSetting, syncSetting, company] = await Promise.all([
     prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }),
     prisma.syncSettings.findUnique({ where: { id: 'default' } }),
-    prisma.company.findFirst()
+    prisma.company.findFirst({ where: { companyCode: { not: 'DEMO_CORP' } } })
   ]);
 
-  const shopName = waSetting?.busyShopName || syncSetting?.shopName || company?.name || 'शुभम कृषी केंद्र, सौंदड';
-  const shopPhone = waSetting?.busyShopPhone || syncSetting?.shopPhone || '8928313708';
-  const shopAddress = syncSetting?.shopAddress || 'Near Sahkari Mill, Soundad, Gondia (MH)';
-  const shopGstin = syncSetting?.shopGstin || company?.gstin || '';
-  const upiId = waSetting?.busyUpiId || '8928313708@okaxis';
+  let storeSettings = null;
+  try {
+    storeSettings = await storeService.getStoreSettings(company?.companyCode || 'COMP0001');
+  } catch (err) {
+    console.warn('[PassbookService] storeSettings load notice:', err.message);
+  }
 
   // 2. Locate matching Account(s) in SQLite
   let primaryAccount = null;
@@ -236,15 +240,41 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
     primaryAccount = accounts[0];
   }
 
+  // Scope company & storeSettings to the resolved customer account company when available
+  if (primaryAccount?.companyId && primaryAccount.companyId !== company?.id) {
+    try {
+      const accountCompany = await prisma.company.findUnique({ where: { id: primaryAccount.companyId } });
+      if (accountCompany) {
+        company = accountCompany;
+        storeSettings = await storeService.getStoreSettings(accountCompany.companyCode);
+      }
+    } catch (_) {}
+  }
+
+  const resolvedShopProfile = await getResolvedShopProfile(prisma, { company }).catch(() => ({}));
+  const shopName = resolvedShopProfile.shopName || storeSettings?.storeName || waSetting?.busyShopName || syncSetting?.shopName || company?.name || '';
+  const shopPhone = resolvedShopProfile.shopPhone || waSetting?.busyShopPhone || storeSettings?.phone || syncSetting?.shopPhone || company?.phone || '';
+  const shopAltPhone = resolvedShopProfile.shopAltPhone || '';
+  const shopAddress = [resolvedShopProfile.shopAddress || storeSettings?.address || syncSetting?.shopAddress || company?.address || '', resolvedShopProfile.shopCity, resolvedShopProfile.shopState, resolvedShopProfile.shopPincode].filter(Boolean).join(', ');
+  const shopGstin = resolvedShopProfile.shopGstin || company?.gstin || syncSetting?.shopGstin || '';
+  const upiId = waSetting?.busyUpiId || storeSettings?.upiId || syncSetting?.upiId || '';
+  const shopLicences = (resolvedShopProfile.reportHeaderShowLicences !== false)
+    ? extractActiveLicences(resolvedShopProfile)
+    : [];
+
   const actualAccountCode = primaryAccount?.masterCode || initialAccCode || (accounts[0]?.masterCode || '');
 
+  const isPrimaryCash = primaryAccount?.masterCode === '1' || (primaryAccount?.parentGrp || '').toLowerCase().includes('cash');
+
   // Farmer / Customer metadata
-  let customerName = primaryAccount?.name || '';
-  let address = primaryAccount?.address || '';
+  let customerName = (!isPrimaryCash && primaryAccount?.name) || '';
+  let address = (!isPrimaryCash && primaryAccount?.address && !isShopAddress(primaryAccount.address)) ? primaryAccount.address : '';
   let village = '';
   if (address) {
     const parts = address.split(',').map(s => s.trim());
     village = parts[0] || '';
+  } else if (customerName) {
+    village = extractVillageFromName(customerName) || '';
   }
 
   // 3. Resolve Financial Year (Strictly Current Active FY by default)
@@ -305,6 +335,18 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
   }
   if (!customerName) {
     customerName = 'सन्माननीय शेतकरी बांधव';
+  }
+
+  // Address fallback to voucher address if account address is missing or blank
+  if (!address && uniqueVouchers.length > 0) {
+    const vWithAddr = uniqueVouchers.find(v => v.address && !isShopAddress(v.address));
+    if (vWithAddr) {
+      address = vWithAddr.address;
+      village = address.split(',')[0].trim();
+    }
+  }
+  if (!village && customerName) {
+    village = extractVillageFromName(customerName) || '';
   }
 
   // 5. Opening balance & ledger running balance matching Busy ERP /party-ledger
@@ -392,6 +434,19 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
       if (cash > 0) paymentModes.push({ mode: 'CASH', labelMr: 'रोख (Cash)', labelEn: 'Cash', amount: cash });
       if (cheque > 0) paymentModes.push({ mode: 'CHEQUE', labelMr: 'धनादेश (Cheque)', labelEn: 'Cheque', amount: cheque });
       if (digital > 0) paymentModes.push({ mode: 'DIGITAL', labelMr: 'UPI / कार्ड', labelEn: 'UPI / Card', amount: digital });
+    } else if (v.settledAmt && Number(v.settledAmt) > 0) {
+      const settled = Math.min(amt, Number(v.settledAmt));
+      if (settled > 0) {
+        posPaid = settled;
+        if (isPartyDebit) {
+          totalCredit += posPaid;
+          runningBalance -= posPaid;
+        } else if (isPartyCredit) {
+          totalDebit += posPaid;
+          runningBalance += posPaid;
+        }
+        paymentModes.push({ mode: 'CASH', labelMr: 'रोख (Cash)', labelEn: 'Cash', amount: settled });
+      }
     }
 
     const rowRunningBal = Math.round(runningBalance * 100) / 100;
@@ -580,12 +635,14 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
     isSelected: a.masterCode === actualAccountCode
   }));
 
+  const warranties = [];
+
   return {
     customer: {
       phone: clean,
       name: customerName,
-      village: village || 'Soundad',
-      address: address,
+      village: village || extractVillageFromName(customerName) || '',
+      address: address || '',
       accountCode: actualAccountCode
     },
     accounts: accountsList,
@@ -640,11 +697,37 @@ async function getCustomerPassbookData(phoneOrAuth, options = {}) {
     shop: {
       name: shopName,
       phone: shopPhone,
+      altPhone: shopAltPhone,
+      proprietor: resolvedShopProfile.shopProprietorName || '',
       address: shopAddress,
       gstin: shopGstin,
-      logoUrl: waSetting?.busyImageLogoUrl || '/shop-logo.png',
-      companyCode: company?.companyCode || 'COMP0001'
+      email: resolvedShopProfile.shopEmail || '',
+      website: resolvedShopProfile.shopWebsite || '',
+      tagline: resolvedShopProfile.reportHeaderTagline || '',
+      shopHours: resolvedShopProfile.shopHours || '',
+      weeklyOff: resolvedShopProfile.shopWeeklyOff || '',
+      mapUrl: resolvedShopProfile.shopMapUrl || '',
+      licences: shopLicences,
+      industryType: company?.industryType || 'AGRI',
+      logoUrl: resolvedShopProfile.shopLogoUrl || waSetting?.busyImageLogoUrl || '/shop-logo.png',
+      companyCode: company?.companyCode || 'COMP0001',
+      enableSa505Audit: false,
+      passbookBaseUrl: (waSetting?.busyPassbookBaseUrl && !waSetting.busyPassbookBaseUrl.includes('localhost') && !waSetting.busyPassbookBaseUrl.includes('127.0.0.1'))
+        ? waSetting.busyPassbookBaseUrl.trim().replace(/\/+$/, '')
+        : 'https://passbook.busysync.in'
     },
+    enableSa505Audit: false,
+    settings: {
+      ...(storeSettings?.passbookDisplay || {}),
+      isOpen: storeSettings?.isOpen !== false,
+      minOrderAmount: Number(storeSettings?.minOrderAmount) || 0,
+      deliveryFee: Number(storeSettings?.deliveryFee) || 0,
+      freeDeliveryAbove: Number(storeSettings?.freeDeliveryAbove) || 0,
+      allowWhatsAppCheckout: storeSettings?.allowWhatsAppCheckout !== false,
+      showGuidesTab: false,
+      enableSa505Audit: false
+    },
+    warranties,
     vouchers: displayVouchers
   };
 }

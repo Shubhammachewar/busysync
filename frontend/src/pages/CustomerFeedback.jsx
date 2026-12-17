@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps, react-refresh/only-export-components, no-unused-vars */
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import { useAuth } from '../contexts/AuthContext';
 import { 
   Star, 
   MessageSquare, 
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 
 const CustomerFeedback = () => {
+  const { selectedCompany } = useAuth();
   const [activeTab, setActiveTab] = useState('logs'); // 'logs' | 'settings' | 'preview'
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,7 +41,7 @@ const CustomerFeedback = () => {
     isEnabled: true,
     delayHours: 24,
     googleReviewLink: '',
-    shopName: 'Shubham Krushi Kendra',
+    shopName: '',
     minInvoiceAmount: 0,
     cooldownDays: 30,
     feedbackPromptTemplate: "Namaste {{customerName}} ji 🙏\n\nThank you for shopping with *{{shopName}}* on {{voucherDate}} (Bill #{{voucherNo}}).\n\nHow was your experience today? Please reply with a rating from *1 to 5*:\n\n⭐ 5 - Excellent\n⭐ 4 - Good\n⭐ 3 - Average\n⭐ 2 - Below Average\n⭐ 1 - Poor\n\nYour feedback helps us serve you better!",
@@ -61,7 +63,7 @@ const CustomerFeedback = () => {
     try {
       setLoading(true);
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/google-reviews/settings`);
+      const res = await fetch(`/api/crm/google-reviews/settings`);
       if (res.ok) {
         const data = await res.json();
         if (data.setting) {
@@ -86,7 +88,7 @@ const CustomerFeedback = () => {
       if (ratingFilter !== 'ALL') params.append('rating', ratingFilter);
       if (searchQuery) params.append('search', searchQuery);
 
-      const res = await fetch(`http://${host}:3001/api/crm/google-reviews/logs?${params.toString()}`);
+      const res = await fetch(`/api/crm/google-reviews/logs?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setLogs(data.items || []);
@@ -111,7 +113,7 @@ const CustomerFeedback = () => {
     try {
       setSaving(true);
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/google-reviews/settings`, {
+      const res = await fetch(`/api/crm/google-reviews/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
@@ -132,7 +134,7 @@ const CustomerFeedback = () => {
   const handleSendInstant = async (id = null, mobileNo = null, customerName = null, voucherNo = null) => {
     try {
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/google-reviews/send-now`, {
+      const res = await fetch(`/api/crm/google-reviews/send-now`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, mobileNo, customerName, voucherNo })
@@ -155,7 +157,7 @@ const CustomerFeedback = () => {
     if (!window.confirm('Cancel this scheduled feedback request?')) return;
     try {
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/crm/google-reviews/cancel`, {
+      const res = await fetch(`/api/crm/google-reviews/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id })
@@ -787,7 +789,7 @@ const CustomerFeedback = () => {
                 SK
               </div>
               <div>
-                <div style={{ color: '#e9edef', fontWeight: 700, fontSize: '0.9rem' }}>{settings.shopName || 'Shubham Krushi Kendra'}</div>
+                <div style={{ color: '#e9edef', fontWeight: 700, fontSize: '0.9rem' }}>{settings.shopName || selectedCompany?.name || 'Enterprise Store'}</div>
                 <div style={{ color: '#8696a0', fontSize: '0.725rem' }}>WhatsApp Business Official</div>
               </div>
             </div>
@@ -796,7 +798,7 @@ const CustomerFeedback = () => {
             <div style={{ background: '#005c4b', color: '#e9edef', padding: '0.85rem', borderRadius: '8px 8px 0 8px', marginBottom: '0.85rem', fontSize: '0.825rem', whiteSpace: 'pre-line' }}>
               {settings.feedbackPromptTemplate
                 ?.replace('{{customerName}}', 'Ramesh Patil')
-                ?.replace('{{shopName}}', settings.shopName || 'Shubham Krushi Kendra')
+                ?.replace('{{shopName}}', settings.shopName || selectedCompany?.name || 'Enterprise Store')
                 ?.replace('{{voucherDate}}', new Date().toLocaleDateString('en-IN'))
                 ?.replace('{{voucherNo}}', 'POS-8921')}
             </div>
@@ -813,7 +815,7 @@ const CustomerFeedback = () => {
               {settings.positiveReplyTemplate
                 ?.replace('{{customerName}}', 'Ramesh Patil')
                 ?.replace('{{rating}}', '5')
-                ?.replace('{{shopName}}', settings.shopName || 'Shubham Krushi Kendra')
+                ?.replace('{{shopName}}', settings.shopName || selectedCompany?.name || 'Enterprise Store')
                 ?.replace('{{googleReviewLink}}', settings.googleReviewLink || 'https://g.page/r/your-shop/review')}
             </div>
           </div>

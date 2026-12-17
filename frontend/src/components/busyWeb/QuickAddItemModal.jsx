@@ -44,7 +44,7 @@ export default function QuickAddItemModal({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const sPrice = parseFloat(form.salePrice) || 0;
       const pPrice = parseFloat(form.purchasePrice) || 0;
@@ -207,7 +207,7 @@ export default function QuickAddItemModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                Item Code / Barcode (Optional)
+                Barcode / SKU (Optional)
               </label>
               <input
                 type="text"

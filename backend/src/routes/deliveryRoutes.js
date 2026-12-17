@@ -247,6 +247,47 @@ router.delete('/drivers/:id', (req, res) => {
   }
 });
 
+// DELETE /api/delivery/local-orders/:id (Delete single local delivery log)
+router.delete('/local-orders/:id', (req, res) => {
+  try {
+    const result = deliveryService.deleteLocalDelivery(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST & DELETE /api/delivery/local-orders/delete-selected (Delete multiple local delivery logs)
+const handleLocalDeleteSelected = (req, res) => {
+  try {
+    const { ids } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, error: 'No order IDs provided' });
+    }
+    const result = deliveryService.deleteMultipleLocalDeliveries(ids);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+router.post('/local-orders/delete-selected', handleLocalDeleteSelected);
+router.delete('/local-orders/delete-selected', handleLocalDeleteSelected);
+
+// POST & DELETE /api/delivery/local-orders/delete-all (Delete all or filtered local delivery logs)
+const handleLocalDeleteAll = (req, res) => {
+  try {
+    const stage = req.body?.stage || req.query?.stage || 'ALL';
+    const driverId = req.body?.driverId || req.query?.driverId || 'ALL';
+    const result = deliveryService.deleteAllLocalDeliveries({ stage, driverId });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+router.post('/local-orders/delete-all', handleLocalDeleteAll);
+router.delete('/local-orders/delete-all', handleLocalDeleteAll);
+router.delete('/local-orders', handleLocalDeleteAll);
+
 // GET /api/delivery/local-orders
 router.get('/local-orders', (req, res) => {
   try {

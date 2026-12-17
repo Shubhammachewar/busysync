@@ -28,31 +28,49 @@ if (!fs.existsSync(logsDir)) {
 
 const recoveryLogPath = path.join(logsDir, 'recovery.log');
 
-// Ensure single watchdog instance: terminate any other running watchdog.js
+// Ensure single watchdog instance for BusySync: terminate only other BusySync watchdog instances
 try {
   if (process.platform === 'win32') {
     execSync(
-      `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = 'node.exe'\\" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -like '*watchdog.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"`,
+      `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = 'node.exe'\\" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -like '*BusySync*watchdog.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"`,
       { stdio: 'ignore', timeout: 5000 }
     );
   }
 } catch (_) {}
+
+function rotateLogIfNeeded(filePath, maxBytes = 10 * 1024 * 1024) {
+  try {
+    if (fs.existsSync(filePath)) {
+      const stat = fs.statSync(filePath);
+      if (stat.size > maxBytes) {
+        const oldFile = `${filePath}.old`;
+        try { if (fs.existsSync(oldFile)) fs.unlinkSync(oldFile); } catch (_) {}
+        try { fs.renameSync(filePath, oldFile); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
 
 function logEvent(message) {
   const timestamp = new Date().toISOString();
   const line = `[${timestamp}] ${message}\n`;
   console.log(line.trim());
   try {
+    rotateLogIfNeeded(recoveryLogPath);
     fs.appendFileSync(recoveryLogPath, line, 'utf8');
   } catch (_) {}
 }
 
+// Supervisors forward declarations to avoid TDZ (Temporal Dead Zone)
+let backendSupervisor = null;
+let frontendSupervisor = null;
+
 function getExcludedPids() {
   const pids = [process.pid];
-  if (typeof backendSupervisor !== 'undefined' && backendSupervisor?.process?.pid) {
+  if (backendSupervisor && backendSupervisor.process && backendSupervisor.process.pid) {
     pids.push(backendSupervisor.process.pid);
   }
-  if (typeof frontendSupervisor !== 'undefined' && frontendSupervisor?.process?.pid) {
+  if (frontendSupervisor && frontendSupervisor.process && frontendSupervisor.process.pid) {
     pids.push(frontendSupervisor.process.pid);
   }
   return pids;
@@ -65,11 +83,11 @@ function freePortsAndLocks(targetPort = null) {
       const excludePids = getExcludedPids().join(',');
 
       execSync(
-        `powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort ${portFilter} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { if (@(${excludePids}) -notcontains $_ -and $_ -gt 4) { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }"`,
+        `powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort ${portFilter} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { if (@(${excludePids}) -notcontains $_ -and $_ -gt 4) { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }"`,
         { stdio: 'ignore', timeout: 5000 }
       );
       execSync(
-        `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = 'node.exe'\\" | Where-Object { @(${excludePids}) -notcontains $_.ProcessId -and ($_.CommandLine -like '*index.js*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"`,
+        `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = 'node.exe'\\" | Where-Object { @(${excludePids}) -notcontains $_.ProcessId -and ($_.CommandLine -like '*BusySync*index.js*' -or $_.CommandLine -like '*BusySync*backend*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"`,
         { stdio: 'ignore', timeout: 5000 }
       );
       execSync(
@@ -165,14 +183,20 @@ class ServiceSupervisor {
     if (this.process.stdout) {
       this.process.stdout.on('data', (chunk) => {
         process.stdout.write(chunk);
-        try { fs.appendFileSync(logFile, chunk); } catch (_) {}
+        try {
+          rotateLogIfNeeded(logFile);
+          fs.appendFileSync(logFile, chunk);
+        } catch (_) {}
       });
     }
 
     if (this.process.stderr) {
       this.process.stderr.on('data', (chunk) => {
         process.stderr.write(chunk);
-        try { fs.appendFileSync(errLogFile, chunk); } catch (_) {}
+        try {
+          rotateLogIfNeeded(errLogFile);
+          fs.appendFileSync(errLogFile, chunk);
+        } catch (_) {}
       });
     }
 
@@ -263,7 +287,7 @@ const bundledNode = fs.existsSync(path.join(backendDir, 'runtime', 'node.exe'))
   : path.join(rootDir, 'runtime', 'node.exe');
 const nodeBin = fs.existsSync(bundledNode) ? bundledNode : 'node';
 
-const backendSupervisor = new ServiceSupervisor(
+backendSupervisor = new ServiceSupervisor(
   'Backend',
   nodeBin,
   ['index.js'],
@@ -271,7 +295,6 @@ const backendSupervisor = new ServiceSupervisor(
   { targetPort: 3001 }
 );
 
-let frontendSupervisor = null;
 const hasFrontendDev = fs.existsSync(path.join(frontendDir, 'package.json')) && fs.existsSync(path.join(frontendDir, 'node_modules'));
 
 if (hasFrontendDev) {
@@ -289,9 +312,32 @@ if (hasFrontendDev) {
 
 // Pre-flight Database Auto-Recovery check
 try {
-  const dbFile = path.join(backendDir, 'dev.db');
+  const prismaDbFile = path.join(backendDir, 'prisma', 'dev.db');
+  const rootDbFile = path.join(backendDir, 'dev.db');
+  
+  // If rootDbFile exists but prismaDbFile does not, migrate/copy it over to prisma folder
+  if (fs.existsSync(rootDbFile) && fs.statSync(rootDbFile).size > 0 && (!fs.existsSync(prismaDbFile) || fs.statSync(prismaDbFile).size === 0)) {
+    try {
+      fs.mkdirSync(path.join(backendDir, 'prisma'), { recursive: true });
+      fs.copyFileSync(rootDbFile, prismaDbFile);
+      logEvent('[Watchdog] Synchronized existing database from backend/dev.db to backend/prisma/dev.db');
+    } catch (_) {}
+  }
+
+  const activeDbFile = (fs.existsSync(prismaDbFile) && fs.statSync(prismaDbFile).size > 0) ? prismaDbFile : rootDbFile;
+
+  // Pre-flight database safety snapshot
+  if (fs.existsSync(activeDbFile) && fs.statSync(activeDbFile).size > 0) {
+    try {
+      const backupDir = path.join(backendDir, 'data', 'auto_backups');
+      if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+      const snapFile = path.join(backupDir, 'dev.db.preflight_safety');
+      fs.copyFileSync(activeDbFile, snapFile);
+    } catch (_) {}
+  }
+
   const prismaCli = path.join(backendDir, 'node_modules', 'prisma', 'build', 'index.js');
-  if (fs.existsSync(prismaCli) && (!fs.existsSync(dbFile) || fs.statSync(dbFile).size === 0)) {
+  if (fs.existsSync(prismaCli) && (!fs.existsSync(activeDbFile) || fs.statSync(activeDbFile).size === 0)) {
     logEvent('[Watchdog] Database file missing or empty. Auto-pushing Prisma schema...');
     try {
       execSync(`"${nodeBin}" "${prismaCli}" db push --accept-data-loss --skip-generate`, {

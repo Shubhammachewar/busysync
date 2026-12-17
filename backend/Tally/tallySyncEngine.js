@@ -5,6 +5,7 @@ const path = require('path');
 const TallyClient = require('./tallyClient');
 const { TallyXmlBuilder } = require('./tallyXmlBuilder');
 const TallyParser = require('./tallyParser');
+const { getCurrentIndianFy } = require('../src/utils/fyHelper');
 
 /**
  * TallySyncEngine manages full extraction and synchronization of
@@ -62,8 +63,8 @@ class TallySyncEngine {
       PrintName: meta.formalName || meta.name,
       Address1: meta.address || 'TallyPrime Export',
       GSTNo: meta.gstin || '',
-      BooksStart: meta.startingFrom ? new Date(meta.startingFrom).toISOString().slice(0, 10) : '2025-04-01',
-      FreezDate: meta.endingAt ? new Date(meta.endingAt).toISOString().slice(0, 10) : '2026-03-31',
+      BooksStart: meta.startingFrom ? new Date(meta.startingFrom).toISOString().slice(0, 10) : getCurrentIndianFy().startDateStr,
+      FreezDate: meta.endingAt ? new Date(meta.endingAt).toISOString().slice(0, 10) : getCurrentIndianFy().endDateStr,
       ProductName: 'TallyPrime',
       Source: 'TALLY_PRIME'
     };

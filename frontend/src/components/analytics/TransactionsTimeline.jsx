@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { FileText, ChevronDown, ChevronUp, Package, Download, Search, X, Filter } from 'lucide-react';
 import { exportToCsv } from '../../utils/exportUtils';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -10,6 +10,7 @@ const TransactionsTimeline = ({ timeline = [], expandedTimeline = {}, toggleTime
 
   const [filterType, setFilterType] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(25);
 
   const fmt = (v) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0);
   const fmtDate = (d) => new Date(d).toLocaleDateString(language === 'en' ? 'en-IN' : language === 'mr' ? 'mr-IN' : 'hi-IN', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -46,6 +47,12 @@ const TransactionsTimeline = ({ timeline = [], expandedTimeline = {}, toggleTime
 
     return list;
   }, [timeline, filterType, searchQuery]);
+
+  useEffect(() => {
+    setVisibleCount(25);
+  }, [partyName, timeline, filterType, searchQuery]);
+
+  const displayedTimeline = useMemo(() => filteredTimeline.slice(0, visibleCount), [filteredTimeline, visibleCount]);
 
   const totals = useMemo(() => {
     return filteredTimeline.reduce((acc, v) => {
@@ -286,7 +293,7 @@ const TransactionsTimeline = ({ timeline = [], expandedTimeline = {}, toggleTime
                 </td>
               </tr>
             ) : (
-              filteredTimeline.map((v, idx) => {
+              displayedTimeline.map((v, idx) => {
                 const hasItems = v.items && v.items.length > 0;
                 const isExpanded = expandedTimeline[v.id];
 
@@ -375,6 +382,46 @@ const TransactionsTimeline = ({ timeline = [], expandedTimeline = {}, toggleTime
           </tbody>
         </table>
       </div>
+
+      {filteredTimeline.length > 0 && (
+        <div style={{ padding: '0.7rem 1.25rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.76rem', color: 'var(--text-tertiary)' }}>
+          <span>Showing {displayedTimeline.length} of {filteredTimeline.length} entries</span>
+          {filteredTimeline.length > 25 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              {visibleCount < filteredTimeline.length && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(v => Math.min(filteredTimeline.length, v + 25))}
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show 25 More ({Math.min(25, filteredTimeline.length - visibleCount)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredTimeline.length)}
+                    className="btn btn-ghost btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show All ({filteredTimeline.length})
+                  </button>
+                </>
+              )}
+              {visibleCount > 25 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(25)}
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: '0.74rem' }}
+                >
+                  Show First 25
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
     </div>
   );

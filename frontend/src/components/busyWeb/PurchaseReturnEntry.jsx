@@ -57,7 +57,7 @@ export default function PurchaseReturnEntry({
     setSearchingBill(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/voucher/search-original-purchase-bill?vchNo=${encodeURIComponent(originalBillSearch.trim())}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -188,7 +188,7 @@ export default function PurchaseReturnEntry({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const payload = {
         supplierCode: selectedSupplier?.masterCode || selectedSupplier?.code || null,

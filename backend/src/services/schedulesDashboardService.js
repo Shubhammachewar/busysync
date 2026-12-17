@@ -1,5 +1,5 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { getSchedules, saveSchedule, deleteSchedule, deleteAllSchedules } = require('../utils/reportScheduleHelper');
 
 class SchedulesDashboardService {

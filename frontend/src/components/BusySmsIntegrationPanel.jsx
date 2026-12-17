@@ -30,7 +30,7 @@ export default function BusySmsIntegrationPanel({
   const [formatName, setFormatName] = useState('BusySync');
   const [serverType, setServerType] = useState('SERVICE_PROVIDER'); // 'BUSY_SERVER' | 'SERVICE_PROVIDER'
   const [sendPdfLink, setSendPdfLink] = useState(true);
-  const [userId, setUserId] = useState('917020954451');
+  const [userId, setUserId] = useState('');
   const [senderId, setSenderId] = useState('');
   const [changeAtRunTime, setChangeAtRunTime] = useState('N');
   const [numOtherParams, setNumOtherParams] = useState(0);
@@ -181,7 +181,7 @@ export default function BusySmsIntegrationPanel({
     if (hostMode === 'custom' && customHost) {
       return customHost.replace(/\/+$/, '');
     }
-    return 'http://localhost:3001';
+    return (typeof window !== 'undefined' && window.location.origin) ? window.location.origin : 'http://localhost:3001';
   }, [hostMode, localIp, customHost]);
 
   // Busy SMS API URL as shown in the screenshot:
@@ -213,7 +213,7 @@ BUSY ERP WHATSAPP / SMS CONFIGURATION CHEAT SHEET
    ------------------------------------------------------
    Parameter Name  | Parameter Value                     | Change at Run Time
    ------------------------------------------------------
-   userid          | ${userId || '917020954451'}         | (Leave Empty)
+   userid          | ${userId || '(Leave Empty)'}         | (Leave Empty)
    authToken       | ${apiKey} (Busy API Key generated using Busy ERP Integration & API Key Setup) | (Leave Empty)
    (Senders ID)    | (Leave Empty)                       | N
    receiverId      | ( To be picked while sending )      | (Leave Empty)
@@ -797,7 +797,7 @@ BUSY ERP WHATSAPP / SMS CONFIGURATION CHEAT SHEET
                           type="text"
                           value={userId}
                           onChange={(e) => setUserId(e.target.value)}
-                          placeholder="917020954451"
+                          placeholder="e.g. 919876543210"
                           style={{
                             padding: '0.3rem 0.6rem',
                             borderRadius: '0.4rem',

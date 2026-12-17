@@ -4,12 +4,59 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { requireAuth } = require('../middleware/authMiddleware');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
 const BusyWriterService = require('../services/busyWriter');
 const busyWriter = new BusyWriterService();
+const tallyWebWriter = require('../../Tally/tallyWebWriter');
+const TallyClient = require('../../Tally/tallyClient');
+const { getDefaultBusyDataFolder, getDefaultBusyPassword } = require('../config/appConfig');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
+
+async function isTallyRequest(req, companyCodeHint = null) {
+  const hint = String(
+    req?.body?.targetSoftware ||
+    req?.query?.software ||
+    req?.headers?.['x-erp-software'] ||
+    ''
+  ).trim().toUpperCase();
+  if (hint === 'TALLY') return true;
+  if (hint === 'BUSY') return false;
+
+  const code = String(
+    companyCodeHint ||
+    req?.headers?.['x-company-code'] ||
+    req?.query?.companyCode ||
+    req?.body?.companyCode ||
+    ''
+  ).trim().toUpperCase();
+  if (code.startsWith('TALLY_')) return true;
+
+  if (code) {
+    try {
+      const comp = await prisma.company.findFirst({
+        where: { companyCode: code },
+        select: { companyCode: true }
+      });
+      if (comp && String(comp.companyCode || '').toUpperCase().startsWith('TALLY_')) {
+        return true;
+      }
+    } catch (_) {}
+  }
+  return false;
+}
+
+async function resolveWebImportFolder() {
+  try {
+    const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const base = (settings?.targetFolderPath && settings.targetFolderPath.trim()) || getDefaultBusyDataFolder();
+    return path.join(base, 'WebImport');
+  } catch (_) {
+    return path.join(getDefaultBusyDataFolder(), 'WebImport');
+  }
+}
 let whatsappService = null;
 try {
   whatsappService = require('../services/whatsappService');
@@ -27,6 +74,7 @@ const AUDIT_LOG_FILE = fs.existsSync(path.join(__dirname, '..', '..', 'data', 'b
 
 // High-Performance In-Memory Item & Price Cache with Event-Driven Invalidation
 const busyItemCache = require('../services/busyItemCache');
+const unifiedPersistence = require('../services/unifiedPersistenceService');
 
 async function getItemPricesFromBds(companyCode) {
   const cached = busyItemCache.getPriceMap(companyCode);
@@ -35,7 +83,7 @@ async function getItemPricesFromBds(companyCode) {
   }
   try {
     const bdsPath = await busyWriter.resolveCompanyBdsPath(companyCode);
-    const pwd = process.env.BUSY_MDB_PASSWORD || 'ILoveMyINDIA';
+    const pwd = getDefaultBusyPassword();
     const rows = await busyWriter.reader.queryMdb(bdsPath, 'SELECT Code, D1, D2, D3, D4 FROM Master1 WHERE MasterType = 6', pwd, true);
     const map = {};
     for (const r of rows) {
@@ -66,8 +114,26 @@ function recordAudit(entry) {
       timestamp: new Date().toISOString(),
       ...entry
     });
-    // Keep last 500 entries
+    // Keep last 500 entries in JSON mirror
     fs.writeFileSync(AUDIT_LOG_FILE, JSON.stringify(data.slice(0, 500), null, 2));
+
+    // Immutable Voucher Audit Trail in SQLite
+    unifiedPersistence.logVoucherAudit({
+      voucherId: entry.voucherId || entry.vchCode,
+      vchNo: entry.vchNo || 'VCH-WEB',
+      vchType: String(entry.vchType || 'Sales'),
+      action: entry.action || 'VOUCHER_MODIFIED',
+      actorUserId: entry.actorUserId || null,
+      actorName: entry.actorName || 'User',
+      actorRole: entry.actorRole || 'ADMIN',
+      previousData: entry.previousData || null,
+      newData: entry.newData || entry,
+      changeSummary: entry.changeSummary || `Voucher ${entry.vchNo || ''} altered: ${entry.action} (Total: ₹${entry.totalAmt || 0})`,
+      reason: entry.reason || 'Web edit/entry',
+      ipAddress: entry.ipAddress || ''
+    }).catch(err => {
+      console.warn('[BusyOnWeb] SQLite voucher audit warning:', err.message);
+    });
   } catch (err) {
     console.error('[BusyOnWeb] Failed to write audit log:', err.message);
   }
@@ -192,6 +258,50 @@ function sendToBusyServer(payload, contentType = 'text/xml') {
  */
 router.get('/status', async (req, res) => {
   try {
+    const compCode = await getCompanyCode(req, req.query.companyCode).catch(() => req.query.companyCode || '');
+    if (await isTallyRequest(req, compCode)) {
+      const tallyHost = process.env.TALLY_HOST || '127.0.0.1';
+      const tallyPort = Number(process.env.TALLY_PORT || 9000);
+      let tallyOnline = false;
+      let tallyError = null;
+      try {
+        const tc = new TallyClient({ host: tallyHost, port: tallyPort, timeout: 1500 });
+        tallyOnline = Boolean(await tc.testConnection());
+      } catch (tErr) {
+        tallyError = tErr.message;
+      }
+
+      let pendingQueueCount = 0;
+      try {
+        const rows = await prisma.$queryRawUnsafe(
+          `SELECT COUNT(*) AS cnt FROM OutwardSyncQueue WHERE targetSystem = 'TALLY' AND status IN ('PENDING', 'FAILED')`
+        );
+        pendingQueueCount = Number(rows?.[0]?.cnt || 0);
+      } catch (_) {}
+
+      return res.json({
+        success: true,
+        software: 'TALLY',
+        tallyConnected: tallyOnline,
+        tallyHost,
+        tallyPort,
+        pendingQueueCount,
+        directBdsActive: false,
+        desktopBusyRunning: tallyOnline,
+        mode: tallyOnline ? 'TALLY_LIVE' : 'TALLY_QUEUE',
+        modeDescription: tallyOnline
+          ? `TallyPrime Live XML Server Active (${tallyHost}:${tallyPort})`
+          : `TallyPrime Offline (Port ${tallyPort}) — Entries queue automatically for push when Tally opens`,
+        port: tallyPort,
+        host: tallyHost,
+        status: tallyOnline ? 'ONLINE' : 'OFFLINE',
+        reachable: tallyOnline,
+        online: tallyOnline,
+        error: tallyError,
+        checkedAt: new Date().toISOString()
+      });
+    }
+
     const probe = await probeBusyServer(1200);
 
     // Check direct BDS database accessibility
@@ -203,7 +313,7 @@ router.get('/status', async (req, res) => {
       error: null
     };
     try {
-      const compCode = req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
+      const compCode = await getCompanyCode(req, req.query.companyCode);
       const bdsPath = await busyWriter.resolveCompanyBdsPath(compCode);
       if (fs.existsSync(bdsPath)) {
         const stats = fs.statSync(bdsPath);
@@ -255,6 +365,21 @@ router.get('/status', async (req, res) => {
       checkedAt: new Date().toISOString()
     });
   } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/busy-web/tally/retry-queue
+ * Flush pending queued Tally XMLs to TallyPrime Port 9000
+ */
+router.post('/tally/retry-queue', requireAuth, async (req, res) => {
+  try {
+    const compCode = await getCompanyCode(req, req.body?.companyCode || req.query?.companyCode);
+    const result = await tallyWebWriter.retryPendingTallyQueue(prisma, compCode);
+    return res.json(result);
+  } catch (err) {
+    console.error('[TallyOnWeb] Queue retry error:', err);
     return res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -328,18 +453,15 @@ router.get('/items', async (req, res) => {
       }
     });
 
-    // Fallback: If 0 items found for this companyId, check sibling company clone (e.g. COMP0002 vs COMP0003)
+    // Fallback: If 0 items found for this companyId, check same-named company instance if any
     if (items.length === 0 && companyId) {
       try {
         const curComp = await prisma.company.findUnique({ where: { id: companyId } });
-        if (curComp) {
+        if (curComp && curComp.name) {
           const altComp = await prisma.company.findFirst({
             where: {
               id: { not: companyId },
-              OR: [
-                { name: curComp.name },
-                { companyCode: curComp.companyCode === 'COMP0003' ? 'COMP0002' : undefined }
-              ].filter(Boolean)
+              name: curComp.name
             }
           });
           if (altComp) {
@@ -360,7 +482,7 @@ router.get('/items', async (req, res) => {
 
     let priceMap = {};
     try {
-      priceMap = await getItemPricesFromBds(resolved.companyCode || 'COMP0001');
+      priceMap = await getItemPricesFromBds(await getCompanyCode(req, resolved.companyCode));
     } catch (_) {}
 
     // Calculate live transactional stock movements (Inward - Outward) to match BusySync Inventory
@@ -486,7 +608,19 @@ router.post('/item/update-price', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCode)) {
+      const result = await tallyWebWriter.handleSaveItem({
+        mode: 'PRICE',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     // 1. Update in BUSY BDS Master1
     const bdsResult = await busyWriter.modifyItemInBusy(compCode, itemCode, {
@@ -555,7 +689,19 @@ router.post('/item/modify', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const companyCode = resolved.companyCode || 'COMP0001';
+    const companyCode = await getCompanyCode(req, resolved.companyCode);
+
+    if (await isTallyRequest(req, companyCode)) {
+      const result = await tallyWebWriter.handleSaveItem({
+        mode: 'MODIFY',
+        body: req.body,
+        resolved: { ...resolved, companyCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     const currentItem = await prisma.item.findFirst({
       where: companyId ? { itemCode: String(itemCode), companyId } : { itemCode: String(itemCode) }
@@ -623,7 +769,7 @@ router.post('/item/modify', requireAuth, async (req, res) => {
     } catch (_) {}
 
     // 4. Export XML file to disk for BUSY Auto-Import queue
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -718,10 +864,22 @@ router.post('/item/create', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const companyCode = resolved.companyCode || 'COMP0001';
+    const companyCode = await getCompanyCode(req, resolved.companyCode);
 
     if (!companyId) {
       return res.status(400).json({ success: false, error: 'No active company selected' });
+    }
+
+    if (await isTallyRequest(req, companyCode)) {
+      const result = await tallyWebWriter.handleSaveItem({
+        mode: 'CREATE',
+        body: req.body,
+        resolved: { ...resolved, companyCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
     }
 
     const cleanName = name.trim().toUpperCase();
@@ -954,18 +1112,15 @@ router.get('/accounts', async (req, res) => {
 
     let effectiveCompanyId = companyId;
 
-    // Fallback: If 0 accounts found for this companyId, check sibling company clone (e.g. COMP0002 vs COMP0003)
+    // Fallback: If 0 accounts found for this companyId, check same-named company instance if any
     if (accounts.length === 0 && companyId) {
       try {
         const curComp = await prisma.company.findUnique({ where: { id: companyId } });
-        if (curComp) {
+        if (curComp && curComp.name) {
           const altComp = await prisma.company.findFirst({
             where: {
               id: { not: companyId },
-              OR: [
-                { name: curComp.name },
-                { companyCode: curComp.companyCode === 'COMP0003' ? 'COMP0002' : undefined }
-              ].filter(Boolean)
+              name: curComp.name
             }
           });
           if (altComp) {
@@ -1301,7 +1456,19 @@ router.post('/account/modify', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const companyCode = resolved.companyCode || 'COMP0001';
+    const companyCode = await getCompanyCode(req, resolved.companyCode);
+
+    if (await isTallyRequest(req, companyCode)) {
+      const result = await tallyWebWriter.handleSaveAccount({
+        mode: 'MODIFY',
+        body: req.body,
+        resolved: { ...resolved, companyCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     const currentAccount = await prisma.account.findFirst({
       where: companyId ? { masterCode: String(masterCode), companyId } : { masterCode: String(masterCode) }
@@ -1381,7 +1548,7 @@ router.post('/account/modify', requireAuth, async (req, res) => {
     } catch (_) {}
 
     // 4. Export XML file to disk for BUSY Auto-Import queue
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -1474,10 +1641,22 @@ router.post('/account/create', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const companyCode = resolved.companyCode || 'COMP0001';
+    const companyCode = await getCompanyCode(req, resolved.companyCode);
 
     if (!companyId) {
       return res.status(400).json({ success: false, error: 'No active company selected' });
+    }
+
+    if (await isTallyRequest(req, companyCode)) {
+      const result = await tallyWebWriter.handleSaveAccount({
+        mode: 'CREATE',
+        body: req.body,
+        resolved: { ...resolved, companyCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
     }
 
     const cleanName = name.trim().toUpperCase();
@@ -1622,13 +1801,20 @@ router.post('/account/create', requireAuth, async (req, res) => {
 });
 
 /**
- * 10. GET /api/busy-web/history
- * Get audit trail of changes made via BusyOnWeb
+ * 10. GET /api/busy-web/history & /voucher/audit-logs
+ * Get immutable audit trail of voucher changes made via BusyOnWeb / BDS
  */
-router.get('/history', (req, res) => {
+router.get(['/history', '/voucher/audit-logs'], async (req, res) => {
   try {
-    const logs = getAuditLogs();
-    return res.json({ success: true, count: logs.length, logs });
+    const { voucherId, vchNo, limit } = req.query || {};
+    const dbLogs = await unifiedPersistence.getVoucherAuditLogs({ voucherId, vchNo, limit });
+    const jsonLogs = getAuditLogs();
+    return res.json({
+      success: true,
+      count: dbLogs.length || jsonLogs.length,
+      logs: dbLogs.length > 0 ? dbLogs : jsonLogs,
+      source: dbLogs.length > 0 ? 'SQLITE_IMMUTABLE_LOG' : 'FILE_LOG'
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -1647,7 +1833,33 @@ router.post('/items/bulk-price-update', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
-    const companyCode = resolved.companyCode || 'COMP0001';
+    const companyCode = await getCompanyCode(req, resolved.companyCode);
+
+    if (await isTallyRequest(req, companyCode)) {
+      let updatedCount = 0;
+      let pushedCount = 0;
+      let queuedCount = 0;
+      for (const it of items) {
+        const r = await tallyWebWriter.handleSaveItem({
+          mode: 'PRICE',
+          body: it,
+          resolved: { ...resolved, companyCode },
+          prisma,
+          io: req.app?.get?.('io'),
+          recordAudit
+        });
+        if (r.success) updatedCount += 1;
+        if (r.tallyPushed) pushedCount += 1;
+        if (r.queued) queuedCount += 1;
+      }
+      return res.json({
+        success: true,
+        updatedCount,
+        pushedCount,
+        queuedCount,
+        message: `Updated ${updatedCount} item(s) for Tally (${pushedCount} pushed live, ${queuedCount} queued)`
+      });
+    }
 
     // 1. Direct BDS Batch Modification
     let bdsResult = null;
@@ -1683,7 +1895,7 @@ ${masterXmls}
     } catch (_) {}
 
     // 4. Export XML file to disk for BUSY Auto-Import queue
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -1766,6 +1978,19 @@ router.post('/voucher/sales-order', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeSalesOrder = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeSalesOrder)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'SALES_ORDER',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeSalesOrder },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     // Resolve or find Financial Year
     let fyId = resolved.financialYearId;
@@ -1824,7 +2049,7 @@ ${itemsXml}
     } catch (_) {}
 
     // 3. Export XML to WebImport directory
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -1949,6 +2174,19 @@ router.post('/voucher/receipt', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeReceipt = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeReceipt)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'RECEIPT',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeReceipt },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) {
@@ -1997,7 +2235,7 @@ router.post('/voucher/receipt', requireAuth, async (req, res) => {
     } catch (_) {}
 
     // 3. Export XML to WebImport directory
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -2090,7 +2328,7 @@ router.post('/voucher/receipt', requireAuth, async (req, res) => {
  */
 router.get('/sale-types', requireAuth, async (req, res) => {
   try {
-    const compCode = req.headers['x-company-code'] || req.query.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
     const saleTypes = await busyWriter.getSaleTypesFromBusy(compCode);
     return res.json({ success: true, saleTypes });
   } catch (err) {
@@ -2104,7 +2342,10 @@ router.get('/sale-types', requireAuth, async (req, res) => {
  */
 router.get('/purchase-types', requireAuth, async (req, res) => {
   try {
-    const compCode = req.headers['x-company-code'] || req.query.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
+    if (await isTallyRequest(req, compCode)) {
+      return res.json({ success: true, purchaseTypes: [{ code: 'GST', name: 'GST Purchase' }, { code: 'IGST', name: 'Interstate Purchase' }, { code: 'EXEMPT', name: 'Exempt Purchase' }] });
+    }
     const purchaseTypes = await busyWriter.getPurchaseTypesFromBusy(compCode);
     return res.json({ success: true, purchaseTypes });
   } catch (err) {
@@ -2118,7 +2359,10 @@ router.get('/purchase-types', requireAuth, async (req, res) => {
  */
 router.get('/bill-sundries', requireAuth, async (req, res) => {
   try {
-    const compCode = req.headers['x-company-code'] || req.query.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
+    if (await isTallyRequest(req, compCode)) {
+      return res.json({ success: true, billSundries: [{ code: 'FREIGHT', name: 'Freight / Transport' }, { code: 'DISCOUNT', name: 'Trade Discount' }, { code: 'ROUNDOFF', name: 'Round Off' }] });
+    }
     const billSundries = await busyWriter.getBillSundriesFromBusy(compCode);
     return res.json({ success: true, billSundries });
   } catch (err) {
@@ -2148,7 +2392,8 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
       paymentMode = 'CREDIT',
       cashAmt = 0,
       bankAmt = 0,
-      bankAccountCode = null
+      bankAccountCode = null,
+      billSundries = []
     } = req.body;
 
     if (!partyName || !partyName.trim()) {
@@ -2160,6 +2405,19 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeSales = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeSales)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'SALES',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeSales },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) {
@@ -2182,7 +2440,7 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
     const cleanTotal = parseFloat(totalAmt) || items.reduce((sum, it) => sum + (parseFloat(it.amount) || (parseFloat(it.qty) * parseFloat(it.price)) || 0), 0);
 
     // 0. Direct Write into BUSY BDS Database (Tran1, Tran2, BillingDet, VchOtherInfo)
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || resolved.company?.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode || resolved.company?.companyCode);
     let bdsResult = null;
     let bdsError = null;
     let finalVchNo = invNo;
@@ -2203,17 +2461,21 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
         paymentMode,
         cashAmt,
         bankAmt,
-        bankAccountCode
+        bankAccountCode,
+        billSundries
       });
       if (bdsResult && bdsResult.vchNo) {
         finalVchNo = bdsResult.vchNo;
+      }
+      if (bdsResult && bdsResult.totalAmt) {
+        cleanTotal = bdsResult.totalAmt;
       }
     } catch (bdsErr) {
       console.error('[BusyOnWeb] Error writing directly to BUSY BDS:', bdsErr);
       bdsError = bdsErr.message;
     }
 
-    // 1. Generate BUSY XML Sale Voucher Payload with full Batch & Mfg Date support
+    // 1. Generate BUSY XML Sale Voucher Payload with full Batch, Mfg Date & Bill Sundry support
     const itemsXml = items.map(it => {
       const bNo = String(it.batchNo || it.batchNumber || '').trim();
       const mMonth = String(it.mfgMonth || '').trim();
@@ -2250,6 +2512,16 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
       </ITEM>`;
     }).join('\n');
 
+    const sundriesXml = (Array.isArray(billSundries) && billSundries.length > 0) ? `
+    <BILLSUNDRIES>
+${billSundries.map(s => `      <BILLSUNDRY>
+        <NAME><![CDATA[${(s.name || '').trim()}]]></NAME>
+        ${s.code ? `<CODE>${s.code}</CODE>` : ''}
+        ${s.rate ? `<RATE>${parseFloat(s.rate) || 0}</RATE>` : ''}
+        <AMOUNT>${parseFloat(s.amount || s.calculatedAmount) || 0}</AMOUNT>
+      </BILLSUNDRY>`).join('\n')}
+    </BILLSUNDRIES>` : '';
+
     const selectedSaleType = saleTypeName || 'L/GST-TaxIncl.';
     const busyXml = `<?xml version="1.0" encoding="UTF-8"?>
 <BUSYDATA>
@@ -2264,7 +2536,7 @@ router.post('/voucher/sales-bill', requireAuth, async (req, res) => {
     <NARRATION><![CDATA[${(narration || 'Sales Bill via BusyOnWeb').trim()}]]></NARRATION>
     <ITEMS>
 ${itemsXml}
-    </ITEMS>
+    </ITEMS>${sundriesXml}
     <TIMESTAMP>${new Date().toISOString()}</TIMESTAMP>
   </VOUCHER>
 </BUSYDATA>`;
@@ -2276,7 +2548,7 @@ ${itemsXml}
     } catch (_) {}
 
     // 3. Export XML to WebImport
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -2358,11 +2630,15 @@ ${itemsXml}
           `${idx + 1}. *${it.name}* — ${it.qty} × ₹${parseFloat(it.price).toLocaleString('en-IN')} = ₹${(parseFloat(it.qty) * parseFloat(it.price)).toLocaleString('en-IN')}`
         ).join('\n');
 
+        const sundryLines = (Array.isArray(billSundries) && billSundries.length > 0)
+          ? `\n📄 *Bill Sundries:*\n` + billSundries.map(s => ` • ${s.name}: ${s.isAddition ? '+' : '-'}₹${(parseFloat(s.amount || s.calculatedAmount) || 0).toFixed(2)}`).join('\n') + `\n`
+          : '';
+
         const messageText = `🧾 *SALES INVOICE GENERATED*\n\n` +
           `Dear *${partyName}*,\nYour sales tax bill has been generated successfully!\n\n` +
           `🔢 *Invoice No:* ${finalVchNo}\n` +
           `📅 *Date:* ${vchDate.toLocaleDateString('en-IN')}\n\n` +
-          `🛒 *Items:*\n${itemLines}\n\n` +
+          `🛒 *Items:*\n${itemLines}\n${sundryLines}\n` +
           `💰 *Total Invoice Amount:* ₹${cleanTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n` +
           (narration ? `📝 *Remarks:* ${narration}\n\n` : '\n') +
           `_Thank you for your business!_`;
@@ -2400,6 +2676,7 @@ ${itemsXml}
       bdsPath: bdsResult?.bdsPath,
       bdsError,
       totalAmt: cleanTotal,
+      billSundries: bdsResult?.billSundries || billSundries,
       voucher: savedVoucher,
       busyServerStatus: busyServerResponse ? busyServerResponse.statusCode : 'DIRECT_BDS_WRITTEN',
       xmlExported: !!exportedFilePath,
@@ -2444,6 +2721,19 @@ router.post('/voucher/purchase-bill', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodePurchase = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodePurchase)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'PURCHASE',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodePurchase },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) {
@@ -2467,7 +2757,7 @@ router.post('/voucher/purchase-bill', requireAuth, async (req, res) => {
     const pType = (taxType || purchaseTypeName || 'NILL RATED').trim();
 
     // 0. Direct Write into BUSY BDS Database (Tran1, Tran2, BillingDet, VchOtherInfo)
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || resolved.company?.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode || resolved.company?.companyCode);
     let bdsResult = null;
     let bdsError = null;
     let finalVchNo = purNo;
@@ -2559,7 +2849,7 @@ ${itemsXml}
     } catch (_) {}
 
     // 3. Export XML to WebImport
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -2582,7 +2872,6 @@ ${itemsXml}
             refBillNo: billNo || null,
             refBillDate: billDate || null,
             refBillAmount: cleanTotal,
-            of1: tpNoManual ? String(tpNoManual).trim() : null,
             accountCode2: partyCode ? String(partyCode) : null,
             partyName: partyName.trim().toUpperCase(),
             mobileNo: mobileNo || null,
@@ -2782,6 +3071,19 @@ router.post('/voucher/stock-transfer', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeTransfer = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeTransfer)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'STOCK_TRANSFER',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeTransfer },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) {
@@ -2809,7 +3111,7 @@ router.post('/voucher/stock-transfer', requireAuth, async (req, res) => {
       try {
         const dbItems = await prisma.item.findMany({
           where: { itemCode: { in: itemCodes } },
-          select: { itemCode: true, unit: true, name: true }
+          select: { itemCode: true, name: true }
         });
         for (const d of dbItems) {
           if (d.itemCode) itemMasterMap.set(String(d.itemCode), d);
@@ -2881,7 +3183,7 @@ ${itemsXml}
     } catch (_) {}
 
     // 3. Export XML to WebImport directory for backup & BUSY pickup
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -2919,7 +3221,7 @@ ${itemsXml}
       }
 
       // Invalidate enriched items cache
-      busyItemCache.invalidateCompany(resolved.companyCode || 'COMP0001', companyId);
+      busyItemCache.invalidateCompany(await getCompanyCode(req, resolved.companyCode), companyId);
     }
 
     // 5. Record Audit Log
@@ -3074,7 +3376,7 @@ router.get('/voucher/search-original-bill', async (req, res) => {
 
     // 2. Fallback to BDS database search
     try {
-      const compCode = req.headers['x-company-code'] || resolved.companyCode || 'COMP0001';
+      const compCode = await getCompanyCode(req, resolved.companyCode);
       const bdsPath = await busyWriter.resolveCompanyBdsPath(compCode);
       const safeNo = cleanNo.replace(/'/g, "''");
       const tran1Rows = await busyWriter.reader.queryMdb(
@@ -3197,6 +3499,19 @@ router.post('/voucher/sales-return', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeSalesReturn = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeSalesReturn)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'SALES_RETURN',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeSalesReturn },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) fyId = resolved.companyFyIds[0];
     if (!fyId && companyId) {
@@ -3215,7 +3530,7 @@ router.post('/voucher/sales-return', requireAuth, async (req, res) => {
     const vchDate = date ? new Date(date) : new Date();
     const cleanTotal = parseFloat(totalAmt) || items.reduce((sum, it) => sum + (parseFloat(it.amount) || ((parseFloat(it.qty) || 1) * (parseFloat(it.price) || 0))), 0);
 
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
     let bdsResult = null;
     let finalVchNo = retNo;
 
@@ -3276,7 +3591,7 @@ ${itemsXml}
 
     // Transmit to Port 981 & export to WebImport
     try { await sendToBusyServer(busyXml); } catch (_) {}
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -3383,7 +3698,7 @@ ${itemsXml}
 router.get('/bank-cash-accounts', async (req, res) => {
   try {
     const resolved = await resolveCompanyAndFy(prisma, req.query, req);
-    const compCode = req.headers['x-company-code'] || req.query.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode || resolved.companyCode);
     const accounts = await busyWriter.getBankAndCashAccounts(compCode);
     return res.json({ success: true, count: accounts.length, accounts });
   } catch (err) {
@@ -3420,6 +3735,19 @@ router.post('/voucher/contra', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodeContra = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodeContra)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'CONTRA',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodeContra },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) fyId = resolved.companyFyIds[0];
     if (!fyId && companyId) {
@@ -3436,7 +3764,7 @@ router.post('/voucher/contra', requireAuth, async (req, res) => {
 
     const cntrNo = `CNTR-${Date.now().toString().slice(-6)}`;
     const vchDate = date ? new Date(date) : new Date();
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
 
     let bdsResult = null;
     let finalVchNo = cntrNo;
@@ -3478,7 +3806,7 @@ router.post('/voucher/contra', requireAuth, async (req, res) => {
 </BUSYDATA>`;
 
     try { await sendToBusyServer(busyXml); } catch (_) {}
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     let exportedFilePath = null;
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
@@ -3683,7 +4011,7 @@ router.get('/voucher/search-original-purchase-bill', async (req, res) => {
 
     // 2. Fallback to BDS database search (Tran1 VchType = 10 Purchase)
     try {
-      const compCode = req.headers['x-company-code'] || resolved.companyCode || 'COMP0001';
+      const compCode = await getCompanyCode(req, resolved.companyCode);
       const bdsPath = await busyWriter.resolveCompanyBdsPath(compCode);
       const safeNo = cleanNo.replace(/'/g, "''");
       const tran1Rows = await busyWriter.reader.queryMdb(
@@ -3814,7 +4142,19 @@ router.post('/voucher/purchase-return', requireAuth, async (req, res) => {
       if (fy) fyId = fy.id;
     }
 
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCode)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'PURCHASE_RETURN',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
 
     // 1. Write directly to BDS Database (Tran1, Tran2, Tran3, VchOtherInfo)
     let bdsResult = null;
@@ -3879,7 +4219,7 @@ ${itemsXml}
     try { await sendToBusyServer(busyXml); } catch (_) {}
 
     // Export XML
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
       const safeVchNo = finalVchNo.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -3973,7 +4313,7 @@ ${itemsXml}
  */
 router.get('/expense-accounts', async (req, res) => {
   try {
-    const compCode = req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
     const accounts = await busyWriter.getExpenseAccounts(compCode);
     return res.json({
       success: true,
@@ -4015,6 +4355,19 @@ router.post('/voucher/payment', requireAuth, async (req, res) => {
 
     const resolved = await resolveCompanyAndFy(prisma, req.body, req);
     const companyId = resolved.companyId;
+    const compCodePayment = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
+
+    if (await isTallyRequest(req, compCodePayment)) {
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'PAYMENT',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCodePayment },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
+    }
     let fyId = resolved.financialYearId;
     if (!fyId && resolved.companyFyIds?.length > 0) fyId = resolved.companyFyIds[0];
     if (!fyId && companyId) {
@@ -4022,7 +4375,7 @@ router.post('/voucher/payment', requireAuth, async (req, res) => {
       if (fy) fyId = fy.id;
     }
 
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || resolved.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode || resolved.companyCode);
 
     // 1. Direct BDS Write (Tran1, Tran2, VchOtherInfo)
     let bdsResult = null;
@@ -4064,7 +4417,7 @@ router.post('/voucher/payment', requireAuth, async (req, res) => {
 
     try { await sendToBusyServer(busyXml); } catch (_) {}
 
-    const exportFolder = 'C:\\Busy Data\\WebImport';
+    const exportFolder = await resolveWebImportFolder();
     try {
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
       const safeVchNo = finalVchNo.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -4130,7 +4483,7 @@ router.post('/voucher/payment', requireAuth, async (req, res) => {
 router.get('/voucher/search-for-modify', async (req, res) => {
   try {
     const { q = '', vchType, limit = 25 } = req.query;
-    const compCode = req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
     const bdsPath = await busyWriter.resolveCompanyBdsPath(compCode);
 
     let whereSql = '1=1';
@@ -4203,7 +4556,7 @@ router.get('/voucher/search-for-modify', async (req, res) => {
 router.get('/voucher/get-for-modify', async (req, res) => {
   try {
     const { vchCode, vchNo, vchType } = req.query;
-    const compCode = req.query.companyCode || req.headers['x-company-code'] || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.query.companyCode);
 
     const result = await busyWriter.getVoucherDetailsForModify(compCode, {
       vchCode,
@@ -4243,7 +4596,7 @@ router.post('/voucher/modify', requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Voucher Code (vchCode) is required for modification' });
     }
 
-    const compCode = req.headers['x-company-code'] || req.body.companyCode || 'COMP0001';
+    const compCode = await getCompanyCode(req, req.body.companyCode);
 
     // 1. Direct BDS atomic transaction update
     const bdsResult = await busyWriter.modifyVoucherInBusy(compCode, {
@@ -4301,7 +4654,7 @@ router.post('/voucher/modify', requireAuth, async (req, res) => {
   </VOUCHER>
 </BUSYDATA>`;
       await sendToBusyServer(busyXml);
-      const exportFolder = 'C:\\Busy Data\\WebImport';
+      const exportFolder = await resolveWebImportFolder();
       if (!fs.existsSync(exportFolder)) fs.mkdirSync(exportFolder, { recursive: true });
       fs.writeFileSync(path.join(exportFolder, `Modify_${vchNo}_${Date.now()}.xml`), busyXml, 'utf8');
     } catch (_) {}
@@ -4331,8 +4684,8 @@ router.post('/voucher/modify', requireAuth, async (req, res) => {
   }
 });
 
-function getCompanyCode(req) {
-  return req.headers['x-company-code'] || req.query?.companyCode || req.body?.companyCode || 'COMP0001';
+async function getCompanyCode(req, preferred) {
+  return resolvePrimaryCompanyCode(prisma, preferred || req.headers['x-company-code'] || req.query?.companyCode || req.body?.companyCode);
 }
 
 /**
@@ -4342,11 +4695,24 @@ function getCompanyCode(req) {
  */
 router.post('/voucher/journal', requireAuth, async (req, res) => {
   try {
-    const compCode = getCompanyCode(req);
+    const compCode = await getCompanyCode(req);
     const { entries, date, vchNo, narration, refNo } = req.body;
 
     if (!Array.isArray(entries) || entries.length < 2) {
       return res.status(400).json({ success: false, error: 'Journal voucher requires at least two lines (one Debit and one Credit)' });
+    }
+
+    if (await isTallyRequest(req, compCode)) {
+      const resolved = await resolveCompanyAndFy(prisma, req.body, req);
+      const result = await tallyWebWriter.handleCreateVoucher({
+        kind: 'JOURNAL',
+        body: req.body,
+        resolved: { ...resolved, companyCode: compCode },
+        prisma,
+        io: req.app?.get?.('io'),
+        recordAudit
+      });
+      return res.json(result);
     }
 
     const bdsResult = await busyWriter.createJournalVoucherInBusy(compCode, {
@@ -4386,17 +4752,19 @@ router.post('/voucher/journal', requireAuth, async (req, res) => {
  */
 router.get('/account/:code/pending-bills', async (req, res) => {
   try {
-    const compCode = getCompanyCode(req);
+    const compCode = await getCompanyCode(req);
     const targetAccountCode = String(req.params.code).trim();
     if (!targetAccountCode) {
       return res.status(400).json({ success: false, error: 'Account code is required' });
     }
 
-    // Try reading pending bills from BDS or Prisma
+    // Try reading pending bills from BDS or Prisma with company scope
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
     const vouchers = await prisma.voucher.findMany({
       where: {
         accountCode: targetAccountCode,
-        type: { in: ['SALES', 'PURCHASE', 'CREDIT_NOTE', 'DEBIT_NOTE'] }
+        type: { in: ['SALES', 'PURCHASE', 'CREDIT_NOTE', 'DEBIT_NOTE'] },
+        ...resolved.voucherWhere
       },
       orderBy: { date: 'asc' },
       take: 100
@@ -4417,7 +4785,7 @@ router.get('/account/:code/pending-bills', async (req, res) => {
         type: v.type,
         originalAmt: tot,
         settledAmt: setl,
-        pendingAmt: pend > 0 ? pend : tot,
+        pendingAmt: pend,
         overdueDays: diffDays
       };
     }).filter(b => b.pendingAmt > 0);
@@ -4441,7 +4809,7 @@ router.get('/account/:code/pending-bills', async (req, res) => {
  */
 router.get('/day-book', async (req, res) => {
   try {
-    const compCode = getCompanyCode(req);
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
     const queryDate = req.query.date ? new Date(req.query.date) : new Date();
     const startOfDay = new Date(queryDate.getFullYear(), queryDate.getMonth(), queryDate.getDate(), 0, 0, 0);
     const endOfDay = new Date(queryDate.getFullYear(), queryDate.getMonth(), queryDate.getDate(), 23, 59, 59);
@@ -4451,7 +4819,8 @@ router.get('/day-book', async (req, res) => {
         date: {
           gte: startOfDay,
           lte: endOfDay
-        }
+        },
+        ...resolved.voucherWhere
       },
       include: { items: true },
       orderBy: { createdAt: 'asc' }
@@ -4502,7 +4871,7 @@ router.get('/day-book', async (req, res) => {
  */
 router.get('/account-ledger', async (req, res) => {
   try {
-    const compCode = getCompanyCode(req);
+    const resolved = await resolveCompanyAndFy(prisma, req.query, req);
     const accountCode = String(req.query.accountCode || '').trim();
     if (!accountCode) {
       return res.status(400).json({ success: false, error: 'accountCode query parameter is required' });
@@ -4511,13 +4880,14 @@ router.get('/account-ledger', async (req, res) => {
     const startDate = req.query.startDate ? new Date(req.query.startDate) : new Date(new Date().getFullYear(), 3, 1);
     const endDate = req.query.endDate ? new Date(req.query.endDate) : new Date();
 
-    // Query vouchers for this account
+    // Query vouchers for this account scoped to active company
     const vouchers = await prisma.voucher.findMany({
       where: {
         OR: [
           { accountCode: accountCode },
           { accountCode2: accountCode }
-        ]
+        ],
+        ...resolved.voucherWhere
       },
       orderBy: { date: 'asc' }
     }).catch(() => []);

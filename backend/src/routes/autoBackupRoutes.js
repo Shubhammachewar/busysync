@@ -69,7 +69,7 @@ router.get('/download/:fileName', (req, res) => {
     }
 
     const config = autoBackupService.getConfig();
-    const targetDir = config.primaryDestination || path.join(process.cwd(), 'backups');
+    const targetDir = config.primaryDestination || path.resolve(__dirname, '../../data/backups');
     const filePath = path.join(targetDir, safeName);
 
     if (!fs.existsSync(filePath)) {
@@ -125,7 +125,7 @@ router.post('/cloud-sync/:fileName', async (req, res) => {
     const { fileName } = req.params;
     const safeName = path.basename(fileName);
     const config = autoBackupService.getConfig();
-    const targetDir = config.primaryDestination || path.join(process.cwd(), 'backups');
+    const targetDir = config.primaryDestination || path.resolve(__dirname, '../../data/backups');
     const filePath = path.join(targetDir, safeName);
 
     if (!fs.existsSync(filePath)) {

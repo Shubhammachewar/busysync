@@ -9,7 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 export default function JournalVoucherEntry({ onVoucherSaved, onCancel }) {
   const { selectedCompany } = useAuth();
-  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
   // Accounts List
   const [accounts, setAccounts] = useState([]);
@@ -267,8 +267,8 @@ export default function JournalVoucherEntry({ onVoucherSaved, onCancel }) {
       </div>
 
       {/* ── JOURNAL ENTRIES GRID ── */}
-      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '8px', overflow: 'hidden' }}>
-        <table className="table" style={{ margin: 0, fontSize: '0.82rem' }}>
+      <div style={{ border: '1px solid var(--border-subtle)', borderRadius: '8px', overflowX: 'auto', width: '100%' }}>
+        <table className="table" style={{ margin: 0, fontSize: '0.82rem', minWidth: '780px' }}>
           <thead>
             <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)' }}>
               <th style={{ width: '80px', padding: '0.6rem 0.75rem' }}>Dr / Cr</th>

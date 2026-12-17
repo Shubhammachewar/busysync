@@ -1,6 +1,6 @@
 const crypto = require('crypto');
+const { getJwtSecret, getLegacyPasswordSalt } = require('../config/appConfig');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'busysync_production_secret_key_2026_@gricultural';
 const JWT_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60; // 7 days default
 const SUPPLIER_EXPIRES_IN_SECONDS = 24 * 60 * 60; // 24 hours for supplier portal
 
@@ -26,7 +26,7 @@ function base64UrlDecode(str) {
 /**
  * Generate HMAC SHA256 Signature
  */
-function signSignature(data, secret = JWT_SECRET) {
+function signSignature(data, secret = getJwtSecret()) {
   return crypto
     .createHmac('sha256', secret)
     .update(data)
@@ -116,7 +116,7 @@ function hashPasswordSecure(password) {
 /**
  * Legacy HMAC password hash (for backwards compatibility)
  */
-function hashPasswordLegacy(password, salt = 'busysync_salt_2026') {
+function hashPasswordLegacy(password, salt = getLegacyPasswordSalt()) {
   return crypto.createHmac('sha256', salt).update(password).digest('hex');
 }
 
@@ -127,30 +127,41 @@ function hashPasswordLegacy(password, salt = 'busysync_salt_2026') {
 function verifyPassword(password, storedHash) {
   if (!storedHash || !password) return { valid: false, needsRehash: false };
 
-  // Plain default password fallback for setup
-  if (storedHash === 'admin123' && password === 'admin123') {
-    return { valid: true, needsRehash: true };
-  }
+  try {
+    const rawPass = typeof password === 'string' ? password : String(password);
+    const rawHash = typeof storedHash === 'string' ? storedHash.trim() : String(storedHash);
 
-  // Modern scrypt format: scrypt:<salt>:<key>
-  if (storedHash.startsWith('scrypt:')) {
-    const parts = storedHash.split(':');
-    if (parts.length === 3) {
-      const salt = parts[1];
-      const key = parts[2];
-      const derivedKey = crypto.scryptSync(password, salt, 64);
-      const isMatch = crypto.timingSafeEqual(Buffer.from(derivedKey.toString('hex')), Buffer.from(key));
-      return { valid: isMatch, needsRehash: false };
+    // Modern scrypt format: scrypt:<salt>:<key>
+    if (rawHash.startsWith('scrypt:')) {
+      const parts = rawHash.split(':');
+      if (parts.length === 3) {
+        const salt = parts[1];
+        const key = parts[2];
+        const derivedKey = crypto.scryptSync(rawPass, salt, 64);
+        const derivedBuf = Buffer.from(derivedKey.toString('hex'));
+        const keyBuf = Buffer.from(key);
+
+        // Crucial: timingSafeEqual throws uncaught RangeError if buffer lengths differ
+        if (derivedBuf.length !== keyBuf.length) {
+          return { valid: false, needsRehash: false };
+        }
+
+        const isMatch = crypto.timingSafeEqual(derivedBuf, keyBuf);
+        return { valid: isMatch, needsRehash: false };
+      }
     }
-  }
 
-  // Legacy SHA256 match
-  const legacyHash = hashPasswordLegacy(password);
-  if (legacyHash === storedHash) {
-    return { valid: true, needsRehash: true }; // Flag to auto-upgrade to scrypt
-  }
+    // Legacy SHA256 match
+    const legacyHash = hashPasswordLegacy(rawPass);
+    if (legacyHash === rawHash) {
+      return { valid: true, needsRehash: true }; // Flag to auto-upgrade to scrypt
+    }
 
-  return { valid: false, needsRehash: false };
+    return { valid: false, needsRehash: false };
+  } catch (err) {
+    console.error('[AUTH] Safe password verification error:', err.message);
+    return { valid: false, needsRehash: false };
+  }
 }
 
 module.exports = {

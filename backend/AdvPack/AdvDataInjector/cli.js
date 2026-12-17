@@ -2,10 +2,12 @@
 'use strict';
 
 const AdvDataInjector = require('./advDataInjector');
+const { resolvePrimaryCompanyCode } = require('../../src/utils/companyHelper');
+const { getSharedPrisma } = require('../../src/utils/prismaClient');
 
 const args = process.argv.slice(2);
-const sourceCompany = args[0] || 'COMP0001';
-const targetCompany = args[1] || '26002';
+const sourceCompanyArg = args[0] || '';
+const targetCompany = args[1] || '';
 const limit = args[2] ? parseInt(args[2], 10) : null;
 
 console.log('================================================================');
@@ -14,8 +16,13 @@ console.log('       Injects Masters & Balances Directly into DBF Tables      ');
 console.log('================================================================\n');
 
 async function main() {
+  const sourceCompany = await resolvePrimaryCompanyCode(getSharedPrisma(), sourceCompanyArg);
+  if (!targetCompany) {
+    console.error('Usage: node cli.js <sourceCompanyCode> <targetAdvCompanyCode> [limit]');
+    process.exit(1);
+  }
   console.log(`Source BUSY Company : ${sourceCompany}`);
-  console.log(`Target AdvPACK Code  : ${targetCompany} (shubham demo)`);
+  console.log(`Target AdvPACK Code  : ${targetCompany}`);
   if (limit) console.log(`Limit               : ${limit} records`);
 
   const injector = new AdvDataInjector();

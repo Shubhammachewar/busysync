@@ -69,12 +69,12 @@ export default function PosCustomerDisplay() {
   const discount = displayData?.discount || 0;
   const total = displayData?.total || 0;
   const upiAmount = displayData?.upiAmount !== undefined ? displayData?.upiAmount : total;
-  const upiVpa = displayData?.upiVpa || 'shubhamagro@upi';
+  const upiVpa = displayData?.upiVpa || '';
   const isCompleted = displayData?.isCompleted || false;
 
   // Generate UPI QR payload
   const upiPayload = useMemo(() => {
-    if (upiAmount <= 0) return '';
+    if (upiAmount <= 0 || !upiVpa) return '';
     const cleanStore = encodeURIComponent(storeName.slice(0, 25));
     return `upi://pay?pa=${encodeURIComponent(upiVpa)}&pn=${cleanStore}&am=${upiAmount.toFixed(2)}&cu=INR&tn=Invoice%20Payment`;
   }, [upiVpa, storeName, upiAmount]);
@@ -385,7 +385,9 @@ export default function PosCustomerDisplay() {
               alignItems: 'center'
             }}>
               <QrCode size={56} style={{ opacity: 0.3, marginBottom: '0.75rem' }} />
-              <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>UPI QR Will Appear When Items are Added</div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                {total > 0 && !upiVpa ? 'UPI ID not configured in Settings' : 'UPI QR Will Appear When Items are Added'}
+              </div>
             </div>
           )}
 

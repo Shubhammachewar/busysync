@@ -103,11 +103,11 @@ const SmartMessaging = () => {
 
   // Store Profile contact phone and branding (directly linked to Settings > Shop Profile)
   const [storeProfile, setStoreProfile] = useState({
-    shopName: 'SHUBHAM KRISHI KENDRA',
-    shopPhone: '7020954451',
-    shopAddress: '1721, Behind Sahakari Bhat Girni, Soundad, Tah-Sadak Arjuni, Dist-Gondia',
-    shopGstin: '27BETPM1437B1ZI',
-    shopEmail: 'shubhamkksoundad@gmail.com'
+    shopName: '',
+    shopPhone: '',
+    shopAddress: '',
+    shopGstin: '',
+    shopEmail: ''
   });
   
   // Navigation Tabs: 'ITEMS' | 'GROUP_RULES' | 'HISTORY'
@@ -235,19 +235,14 @@ const SmartMessaging = () => {
         ...(token ? { 'Authorization': `Bearer ${token}` } : {})
       };
 
-      let res;
-      try {
-        res = await fetch('/api/dashboards/settings/shop-profile', { headers });
-      } catch (_) {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/shop-profile`, { headers });
-      }
+      const res = await fetch('/api/dashboards/settings/shop-profile', { headers });
 
       if (res && res.ok) {
         const data = await res.json();
         if (data && (data.shopPhone || data.shopName)) {
           setStoreProfile({
-            shopName: data.shopName || 'SHUBHAM KRISHI KENDRA',
-            shopPhone: data.shopPhone || '7020954451',
+            shopName: data.shopName || '',
+            shopPhone: data.shopPhone || '',
             shopAddress: data.shopAddress || '',
             shopGstin: data.shopGstin || '',
             shopEmail: data.shopEmail || ''
@@ -663,17 +658,17 @@ const SmartMessaging = () => {
     if (!rawText) return <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Message preview will appear here...</span>;
 
     // Simulate variable resolution linked directly to Store Profile
-    const activeStorePhone = storeProfile.shopPhone || '7020954451';
-    const activeStoreName = storeProfile.shopName || 'SHUBHAM KRISHI KENDRA';
-    const activeStoreAddress = storeProfile.shopAddress || '1721, Behind Sahakari Bhat Girni, Soundad, Tah-Sadak Arjuni, Dist-Gondia';
-    const activeStoreGstin = storeProfile.shopGstin || '27BETPM1437B1ZI';
+    const activeStorePhone = storeProfile.shopPhone || '';
+    const activeStoreName = storeProfile.shopName || 'Store';
+    const activeStoreAddress = storeProfile.shopAddress || '';
+    const activeStoreGstin = storeProfile.shopGstin || '';
     const cleanDigits = activeStorePhone.replace(/\D/g, '').slice(-10);
-    const activeWaLink = `https://wa.me/91${cleanDigits}`;
-    const activeCallLink = `tel:+91${cleanDigits}`;
+    const activeWaLink = cleanDigits ? `https://wa.me/91${cleanDigits}` : '';
+    const activeCallLink = cleanDigits ? `tel:+91${cleanDigits}` : '';
 
     let preview = rawText
-      .replace(/{{customerName}}/gi, 'Shubham Patil')
-      .replace(/{{itemName}}/gi, sampleItem?.name || sampleItem?.targetName || 'Coragen Insecticide (FMC)')
+      .replace(/{{customerName}}/gi, 'Valued Customer')
+      .replace(/{{itemName}}/gi, sampleItem?.name || sampleItem?.targetName || 'Sample Item')
       .replace(/{{qty}}/gi, '2 PCS')
       .replace(/{{rate}}/gi, '1,850')
       .replace(/{{amount}}/gi, '3,700')
@@ -690,8 +685,8 @@ const SmartMessaging = () => {
       .replace(/{{shopAddress}}/gi, activeStoreAddress)
       .replace(/{{storeGstin}}/gi, activeStoreGstin)
       .replace(/{{shopGstin}}/gi, activeStoreGstin)
-      .replace(/{{storeEmail}}/gi, storeProfile.shopEmail || 'shubhamkksoundad@gmail.com')
-      .replace(/{{shopEmail}}/gi, storeProfile.shopEmail || 'shubhamkksoundad@gmail.com')
+      .replace(/{{storeEmail}}/gi, storeProfile.shopEmail || '')
+      .replace(/{{shopEmail}}/gi, storeProfile.shopEmail || '')
       .replace(/{{waLink}}/gi, activeWaLink)
       .replace(/{{callLink}}/gi, activeCallLink)
       .replace(/{{passbookUrl}}/gi, 'https://busysync.in/p/9822012345_a7f9');
@@ -1901,7 +1896,7 @@ const SmartMessaging = () => {
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#e9edef' }}>
-                      Shubham Agro Center
+                      {storeProfile.shopName || 'Store Official Account'}
                     </div>
                     <div style={{ fontSize: '0.7rem', color: '#8696a0' }}>
                       Official Business Account &bull; Verified
@@ -2317,7 +2312,7 @@ const SmartMessaging = () => {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ color: '#e9edef', fontSize: '0.82rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {storeProfile.shopName || 'Krushi Kendra Advisory'}
+                      {storeProfile.shopName || 'BusySync Advisory'}
                     </div>
                     <div style={{ color: '#8696a0', fontSize: '0.7rem' }}>
                       📞 {storeProfile.shopPhone || 'Store Profile Contact'} &bull; Online

@@ -31,7 +31,7 @@ const WhatsAppLogoutLoggerCard = ({ limit = 5, title = "WhatsApp Disconnect & Lo
     try {
       setLoading(true);
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/crm/whatsapp-logout-logs?limit=${limit}`);
+      const res = await fetch(`/api/crm/whatsapp-logout-logs?limit=${limit}`);
       if (res.ok) {
         const data = await res.json();
         setLogs(Array.isArray(data.logs) ? data.logs : []);
@@ -48,7 +48,7 @@ const WhatsAppLogoutLoggerCard = ({ limit = 5, title = "WhatsApp Disconnect & Lo
     try {
       setClearing(true);
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/crm/whatsapp-logout-logs/clear`, { method: 'POST' });
+      const res = await fetch(`/api/crm/whatsapp-logout-logs/clear`, { method: 'POST' });
       if (res.ok) {
         setLogs([]);
       }

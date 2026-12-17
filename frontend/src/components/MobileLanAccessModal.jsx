@@ -16,7 +16,7 @@ export default function MobileLanAccessModal({ isOpen, onClose }) {
     setLoading(true);
     try {
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/system/lan-access-info`);
+      const res = await fetch(`/api/system/lan-access-info`);
       if (res.ok) {
         const json = await res.json();
         setData(json);

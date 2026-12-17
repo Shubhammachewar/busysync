@@ -91,9 +91,9 @@ const PaymentAnalytics = () => {
       s = startOfWeek.toISOString().split('T')[0];
       e = now.toISOString().split('T')[0];
     } else if (filter === 'month') {
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      s = startOfMonth.toISOString().split('T')[0];
-      e = now.toISOString().split('T')[0];
+      const mStr = String(now.getMonth() + 1).padStart(2, '0');
+      s = `${now.getFullYear()}-${mStr}-01`;
+      e = `${now.getFullYear()}-${mStr}-${String(now.getDate()).padStart(2, '0')}`;
     } else if (filter === 'fy') {
       const currentMonth = now.getMonth();
       const currentYr = now.getFullYear();
@@ -127,10 +127,10 @@ const PaymentAnalytics = () => {
       const queryStr = params.toString() ? `?${params.toString()}` : '';
 
       const [overviewRes, modesRes, trendsRes, partiesRes] = await Promise.all([
-        fetch(`http://${host}:3001/api/dashboards/payment-analytics/overview${queryStr}`),
-        fetch(`http://${host}:3001/api/dashboards/payment-analytics/modes${queryStr}`),
-        fetch(`http://${host}:3001/api/dashboards/payment-analytics/trends${queryStr}`),
-        fetch(`http://${host}:3001/api/dashboards/payment-analytics/parties${queryStr}`)
+        fetch(`/api/dashboards/payment-analytics/overview${queryStr}`),
+        fetch(`/api/dashboards/payment-analytics/modes${queryStr}`),
+        fetch(`/api/dashboards/payment-analytics/trends${queryStr}`),
+        fetch(`/api/dashboards/payment-analytics/parties${queryStr}`)
       ]);
 
       if (overviewRes.ok) setOverview(await overviewRes.json());
@@ -155,7 +155,7 @@ const PaymentAnalytics = () => {
       params.append('page', txPage);
       params.append('limit', 50);
 
-      const res = await fetch(`http://${host}:3001/api/dashboards/payment-analytics/transactions?${params.toString()}`);
+      const res = await fetch(`/api/dashboards/payment-analytics/transactions?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
         setTransactions(data.items || []);

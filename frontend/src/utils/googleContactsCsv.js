@@ -80,28 +80,26 @@ export function formatPhoneForGoogle(phoneStr) {
   const clean = String(phoneStr).trim();
   const digits = clean.replace(/[^0-9]/g, '');
 
-  if (!digits) return clean;
+  if (!digits) return '';
 
-  // Standard 10-digit Indian mobile
-  if (digits.length === 10) {
+  // Standard 10-digit Indian mobile (starts with 6-9)
+  if (digits.length === 10 && /^[6-9]/.test(digits)) {
     return `+91${digits}`;
   }
   // 12-digit starting with 91 (India)
-  if (digits.length === 12 && digits.startsWith('91')) {
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
     return `+${digits}`;
   }
   // 11-digit starting with 0
-  if (digits.length === 11 && digits.startsWith('0')) {
+  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
     return `+91${digits.slice(1)}`;
   }
-  // Already has international prefix or other length
+  // Already has international prefix
   if (clean.startsWith('+')) {
-    return clean;
+    const cleanPlus = clean.replace(/[^0-9+]/g, '');
+    if (cleanPlus.length >= 10) return cleanPlus;
   }
-  if (digits.length >= 7) {
-    return `+${digits}`;
-  }
-  return clean;
+  return '';
 }
 
 /**

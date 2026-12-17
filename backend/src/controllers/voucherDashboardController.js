@@ -14,8 +14,14 @@ class VoucherDashboardController {
 
   async getVoucherPdf(req, res) {
     try {
-      const result = await voucherDashboardService.getVoucherPdfPath(req.params.id);
+      const options = { ...(req.query || {}), ...(req.body || {}) };
+      const result = await voucherDashboardService.getVoucherPdfPath(req.params.id, options);
       const fileName = `Voucher_${req.params.id}.pdf`;
+
+      // Strong no-cache headers to guarantee freshly rendered PDF on every update
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
       // 1. Direct Buffer delivery (fastest, zero disk latency)
       if (result && result.pdfBuffer && Buffer.isBuffer(result.pdfBuffer)) {

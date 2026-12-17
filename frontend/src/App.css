@@ -137,6 +137,7 @@
 /* ─── MAIN CONTENT ────────────────────────────────────────────────────────── */
 .main-content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -187,7 +188,9 @@
 /* ─── DASHBOARD CONTENT SCROLL AREA ──────────────────────────────────────── */
 .dashboard-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: clip;
   background: var(--bg-primary);
 }
 
@@ -198,11 +201,11 @@
   gap: 1.25rem;
   margin-bottom: 1.25rem;
 }
-.col-12 { grid-column: span 12; }
-.col-8  { grid-column: span 8; }
-.col-6  { grid-column: span 6; }
-.col-4  { grid-column: span 4; }
-.col-3  { grid-column: span 3; }
+.col-12 { grid-column: span 12; min-width: 0; }
+.col-8  { grid-column: span 8; min-width: 0; }
+.col-6  { grid-column: span 6; min-width: 0; }
+.col-4  { grid-column: span 4; min-width: 0; }
+.col-3  { grid-column: span 3; min-width: 0; }
 
 /* ─── GLASS PANEL ─────────────────────────────────────────────────────────── */
 .glass-panel {

@@ -1,5 +1,8 @@
 const { PrismaClient } = require('@prisma/client');
 const BusyReaderService = require('../src/services/busyReader');
+const { getDefaultBusyDataFolder } = require('../src/config/appConfig');
+const { resolvePrimaryCompanyCode } = require('../src/utils/companyHelper');
+const fs = require('fs');
 const path = require('path');
 
 const prisma = new PrismaClient();
@@ -7,8 +10,14 @@ const reader = new BusyReaderService();
 
 async function run() {
   console.log('--- Syncing Item HSN Code, Tax Category & Batch Numbers ---');
-  const mdbPath = 'C:\\Busy Data\\COMP0001\\db12026.bds';
-  const mdb2025Path = 'C:\\Busy Data\\COMP0001\\db12025.bds';
+  const dataFolder = getDefaultBusyDataFolder();
+  const companyCode = process.argv[2] || await resolvePrimaryCompanyCode(prisma);
+  const compDir = path.join(dataFolder, companyCode);
+  const fyDbs = fs.existsSync(compDir)
+    ? fs.readdirSync(compDir).filter(f => /^db\d+\.(bds|mdb)$/i.test(f)).sort((a, b) => (parseInt(b.replace(/\D/g, ''), 10) || 0) - (parseInt(a.replace(/\D/g, ''), 10) || 0))
+    : [];
+  const mdbPath = fyDbs[0] ? path.join(compDir, fyDbs[0]) : path.join(compDir, 'db.bds');
+  const mdb2025Path = fyDbs[1] ? path.join(compDir, fyDbs[1]) : mdbPath;
 
   // 1. Fetch Item HSN & Tax Category
   try {

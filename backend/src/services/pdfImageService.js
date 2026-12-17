@@ -114,34 +114,36 @@ class PdfImageService {
 
     // Prepare Dynamic Settings & Values
     const headerEnabled = settings.busyImageHeaderEnabled !== false;
-    const headerTitle = (settings.busyImageHeaderTitle || settings.busyShopName || '🌾 शुभम कृषी केंद्र').trim();
-    const headerSubtitle = (settings.busyImageHeaderSubtitle || settings.busyShopPhone ? `Behind Sahkari Mill, Soundad | मो. ${settings.busyShopPhone || '7020954451'}` : '').trim();
+    const headerTitle = (settings.busyImageHeaderTitle || settings.busyShopName || 'Tax Invoice').trim();
+    const headerSubtitle = (settings.busyImageHeaderSubtitle || (settings.busyShopPhone ? `मो. ${settings.busyShopPhone}` : '')).trim();
     const logoUrl = settings.busyImageLogoUrl ? settings.busyImageLogoUrl.trim() : '';
 
     const footerEnabled = settings.busyImageFooterEnabled !== false;
     let footerText = (settings.busyImageFooterText || '🙏 आमच्या दुकानाला भेट दिल्याबद्दल मनापासून धन्यवाद! पुन्हा या!').trim();
     let footerNote = (settings.busyImageFooterNote || 'टीप: विकलेला माल ७ दिवसांच्या आत योग्य स्थितीत बदलून मिळेल.').trim();
 
-    // Bifurcate Footer text for non-invoice document types
-    if (docType === 'RECEIPT') {
-      footerText = 'Thank you for your payment! Your account has been credited and updated.';
-      footerNote = 'Note: This payment receipt has been officially recorded and credited to your account.';
-    } else if (docType === 'PAYMENT') {
-      footerText = 'Thank you for your business and valued partnership!';
-      footerNote = 'Note: This payment has been successfully debited and transferred to your account. Please verify.';
-    } else if (docType === 'REMINDER') {
-      footerText = '🙏 कृपया वरील बाकी रक्कम लवकरात लवकर जमा करून सहकार्य करावे ही विनंती.';
-      footerNote = 'नोंद: काही अडचण किंवा प्रश्न असल्यास कृपया दुकानाशी त्वरित संपर्क साधावा.';
-    } else if (docType === 'PURCHASE') {
-      footerText = '🙏 आमच्या दुकानाला दर्जेदार माल पुरवठा केल्याबद्दल मनःपूर्वक धन्यवाद!';
-      footerNote = 'नोंद: खरेदी बिल आपल्या खात्यात यशस्वीरीत्या नोंदवले (Credited) आहे.';
-    } else if (docType === 'SALE_RETURN') {
-      footerText = '🙏 आमच्या सेवेबद्दल काही सूचना असल्यास नक्की कळवा.';
-      footerNote = 'नोंद: विक्री परत (Sale Return / Credit Note) खात्यात यशस्वीरीत्या नोंदवले आहे.';
+    // Bifurcate Footer text for non-invoice document types unless explicitly customized
+    if (!settings.overrideFooterText) {
+      if (docType === 'RECEIPT') {
+        footerText = 'Thank you for your payment! Your account has been credited and updated.';
+        footerNote = 'Note: This payment receipt has been officially recorded and credited to your account.';
+      } else if (docType === 'PAYMENT') {
+        footerText = 'Thank you for your business and valued partnership!';
+        footerNote = 'Note: This payment has been successfully debited and transferred to your account. Please verify.';
+      } else if (docType === 'REMINDER') {
+        footerText = '🙏 कृपया वरील बाकी रक्कम लवकरात लवकर जमा करून सहकार्य करावे ही विनंती.';
+        footerNote = 'नोंद: काही अडचण किंवा प्रश्न असल्यास कृपया दुकानाशी त्वरित संपर्क साधावा.';
+      } else if (docType === 'PURCHASE') {
+        footerText = '🙏 आमच्या दुकानाला दर्जेदार माल पुरवठा केल्याबद्दल मनःपूर्वक धन्यवाद!';
+        footerNote = 'नोंद: खरेदी बिल आपल्या खात्यात यशस्वीरीत्या नोंदवले (Credited) आहे.';
+      } else if (docType === 'SALE_RETURN') {
+        footerText = '🙏 आमच्या सेवेबद्दल काही सूचना असल्यास नक्की कळवा.';
+        footerNote = 'नोंद: विक्री परत (Sale Return / Credit Note) खात्यात यशस्वीरीत्या नोंदवले आहे.';
+      }
     }
 
     const showUpiQr = settings.busyImageShowUpiQr !== false;
-    const upiId = (settings.busyUpiId || '8928313708@okaxis').trim();
+    const upiId = (settings.busyUpiId || '').trim();
 
     // Check Paid-in-full logic
     const isPaidFull = voucherData.isPaidFull || (
@@ -289,20 +291,24 @@ class PdfImageService {
     let bannerFit = 'cover';
     let adPlacement = 'below_invoice';
 
-    // Integrate with AdSense Sponsor Queue Engine
-    try {
-      const activeAd = await adsenseService.getActiveAd(null, { advance: advanceAd });
-      if (activeAd && activeAd.image_data) {
-        bannerUrl = activeAd.image_data;
-        adPlacement = activeAd.ad_placement || 'below_invoice';
-        const fit = activeAd.image_fit || 'fill';
-        if (fit === 'fit') bannerFit = 'contain';
-        else if (fit === 'stretch') bannerFit = 'fill';
-        else if (fit === 'center') bannerFit = 'none';
-        else bannerFit = 'cover';
+    // Integrate with AdSense Sponsor Queue Engine unless disabled or custom banner pinned
+    if (settings.disableAdsense) {
+      bannerUrl = '';
+    } else if (!(settings.preferCustomBanner && bannerUrl)) {
+      try {
+        const activeAd = await adsenseService.getActiveAd(null, { advance: advanceAd });
+        if (activeAd && activeAd.image_data) {
+          bannerUrl = activeAd.image_data;
+          adPlacement = activeAd.ad_placement || 'below_invoice';
+          const fit = activeAd.image_fit || 'fill';
+          if (fit === 'fit') bannerFit = 'contain';
+          else if (fit === 'stretch') bannerFit = 'fill';
+          else if (fit === 'center') bannerFit = 'none';
+          else bannerFit = 'cover';
+        }
+      } catch (adErr) {
+        console.warn('[PdfImageService] Notice querying AdSense active ad:', adErr.message);
       }
-    } catch (adErr) {
-      console.warn('[PdfImageService] Notice querying AdSense active ad:', adErr.message);
     }
 
     const htmlContent = `

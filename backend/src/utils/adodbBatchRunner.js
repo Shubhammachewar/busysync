@@ -42,6 +42,7 @@
     conn = new ActiveXObject("ADODB.Connection");
     conn.CursorLocation = 3; // adUseClient
     conn.CommandTimeout = data.timeout || 45;
+    conn.Mode = 16; // adModeShareDenyNone = 16 (permits concurrent shared access with BUSY without locking collisions)
     conn.Open(connectionString);
 
     if (useTransaction) {

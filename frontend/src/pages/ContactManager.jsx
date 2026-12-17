@@ -3,12 +3,14 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import toast from 'react-hot-toast';
 import { Search, Download, Users, Phone, MapPin, IndianRupee, ArrowUpDown, MessageSquare, X, BarChart2, CheckCircle2, Smartphone, } from 'lucide-react';
 import { useLedger } from '../contexts/LedgerContext';
+import { useAuth } from '../contexts/AuthContext';
 import GoogleContactsModal from '../components/GoogleContactsModal';
 import { downloadGoogleContactsCsv } from '../utils/googleContactsCsv';
 
 const ContactAnalytics = lazy(() => import('../components/ContactAnalytics'));
 
 const ContactManager = () => {
+  const { selectedCompany } = useAuth();
   const { openPartyLedger } = useLedger();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -290,7 +292,7 @@ const ContactManager = () => {
         return;
       }
       const res = downloadGoogleContactsCsv(filteredContacts, 'google_contacts_directory', {
-        shopName: 'Shubham Krushi Kendra',
+        shopName: selectedCompany?.name || 'Customer',
         groupLabel: 'BusySync Customers',
         includeTownInName: true
       });
@@ -318,9 +320,9 @@ const ContactManager = () => {
         <div className="page-header-left">
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <Users size={26} color="var(--accent-primary)" />
-            Customer Analytics & Directory
+            Customer Directory &amp; Village Report
           </h1>
-          <p className="page-subtitle">Master customer accounts, geographic analytics, credit exposure, and total lifetime value intelligence.</p>
+          <p className="page-subtitle">All customer accounts, village-wise sales, credit limits, and total lifetime buying.</p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>

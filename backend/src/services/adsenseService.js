@@ -13,7 +13,7 @@ const TRACTOR_AD_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/20
 
 const SOLAR_AD_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="200" viewBox="0 0 1080 200"><defs><linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23f0fdf4"/><stop offset="100%" stop-color="%23dcfce7"/></linearGradient></defs><rect width="1080" height="200" rx="12" fill="url(%23g2)" stroke="%2310b981" stroke-width="2.5"/><rect x="24" y="16" width="220" height="26" rx="5" fill="%23059669"/><text x="134" y="34" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">GOVT SUBSIDY SCHEME</text><text x="24" y="85" fill="%230f172a" font-family="sans-serif" font-size="32" font-weight="900">PM-KUSUM SOLAR PUMP 90% SUBSIDY</text><text x="24" y="125" fill="%23059669" font-family="sans-serif" font-size="20" font-weight="bold">Install 5HP/7.5HP Solar Water Pumps • 24x7 Continuous Irrigation</text><rect x="880" y="24" width="176" height="96" rx="8" fill="%23dc2626"/><text x="968" y="75" fill="%23ffffff" font-family="sans-serif" font-size="44" font-weight="900" text-anchor="middle">90%</text><text x="968" y="105" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">GOVT SUBSIDY</text><rect x="0" y="156" width="1080" height="44" rx="0" fill="%230f172a"/><text x="540" y="184" fill="%23a7f3d0" font-family="monospace" font-size="15" font-weight="bold" text-anchor="middle">Apply Online: www.solarkisan.gov.in   |   Helpline: 1800-111-777</text></svg>`;
 
-const DRONE_AD_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="200" viewBox="0 0 1080 200"><defs><linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23f8fafc"/><stop offset="100%" stop-color="%23e2e8f0"/></linearGradient></defs><rect width="1080" height="200" rx="12" fill="url(%23g3)" stroke="%233b82f6" stroke-width="2.5"/><rect x="24" y="16" width="220" height="26" rx="5" fill="%232563eb"/><text x="134" y="34" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">AGRI-TECH INNOVATION</text><text x="24" y="85" fill="%230f172a" font-family="sans-serif" font-size="32" font-weight="900">KISAN DRONE 80% SUBSIDY SCHEME</text><text x="24" y="125" fill="%232563eb" font-family="sans-serif" font-size="20" font-weight="bold">Precision Spraying in 10 mins/acre • ₹10 Lakh Grant for FPOs &amp; CHCs</text><rect x="880" y="24" width="176" height="96" rx="8" fill="%23dc2626"/><text x="968" y="75" fill="%23ffffff" font-family="sans-serif" font-size="44" font-weight="900" text-anchor="middle">80%</text><text x="968" y="105" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">SMAM GRANT</text><rect x="0" y="156" width="1080" height="44" rx="0" fill="%231e293b"/><text x="540" y="184" fill="%2393c5fd" font-family="monospace" font-size="15" font-weight="bold" text-anchor="middle">Kisan Drone Helpline: 1800-200-5000   |   www.krushakdeals.in</text></svg>`;
+const DRONE_AD_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="200" viewBox="0 0 1080 200"><defs><linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23f8fafc"/><stop offset="100%" stop-color="%23e2e8f0"/></linearGradient></defs><rect width="1080" height="200" rx="12" fill="url(%23g3)" stroke="%233b82f6" stroke-width="2.5"/><rect x="24" y="16" width="220" height="26" rx="5" fill="%232563eb"/><text x="134" y="34" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">AGRI-TECH INNOVATION</text><text x="24" y="85" fill="%230f172a" font-family="sans-serif" font-size="32" font-weight="900">KISAN DRONE 80% SUBSIDY SCHEME</text><text x="24" y="125" fill="%232563eb" font-family="sans-serif" font-size="20" font-weight="bold">Precision Spraying in 10 mins/acre • ₹10 Lakh Grant for FPOs &amp; CHCs</text><rect x="880" y="24" width="176" height="96" rx="8" fill="%23dc2626"/><text x="968" y="75" fill="%23ffffff" font-family="sans-serif" font-size="44" font-weight="900" text-anchor="middle">80%</text><text x="968" y="105" fill="%23ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">SMAM GRANT</text><rect x="0" y="156" width="1080" height="44" rx="0" fill="%231e293b"/><text x="540" y="184" fill="%2393c5fd" font-family="monospace" font-size="15" font-weight="bold" text-anchor="middle">Kisan Drone Scheme   |   Demo Promotional Banner</text></svg>`;
 
 const DEFAULT_ADSENSE_SEEDS = [
   {
@@ -101,8 +101,20 @@ function initTables() {
       )
     `, (err) => {
       if (!err) {
-        // Safe migration in case table existed before ad_placement column
-        db.run("ALTER TABLE adsense_ads ADD COLUMN ad_placement TEXT DEFAULT 'below_invoice'", () => {});
+        // Safe migrations for extended AdSense CTA, sponsor, targeting & analytics columns
+        const extraCols = [
+          "ALTER TABLE adsense_ads ADD COLUMN ad_placement TEXT DEFAULT 'below_invoice'",
+          "ALTER TABLE adsense_ads ADD COLUMN action_url TEXT DEFAULT ''",
+          "ALTER TABLE adsense_ads ADD COLUMN action_phone TEXT DEFAULT ''",
+          "ALTER TABLE adsense_ads ADD COLUMN action_label TEXT DEFAULT ''",
+          "ALTER TABLE adsense_ads ADD COLUMN sponsor_name TEXT DEFAULT ''",
+          "ALTER TABLE adsense_ads ADD COLUMN sponsor_rate_per_view REAL DEFAULT 0",
+          "ALTER TABLE adsense_ads ADD COLUMN company_id TEXT DEFAULT 'ALL'",
+          "ALTER TABLE adsense_ads ADD COLUMN target_group TEXT DEFAULT 'ALL'",
+          "ALTER TABLE adsense_ads ADD COLUMN impressions INTEGER DEFAULT 0",
+          "ALTER TABLE adsense_ads ADD COLUMN clicks INTEGER DEFAULT 0"
+        ];
+        extraCols.forEach((sql) => db.run(sql, () => {}));
 
         db.get("SELECT COUNT(*) AS count FROM adsense_ads WHERE image_data IS NOT NULL AND image_data != ''", (countErr, row) => {
           if (!countErr && (!row || row.count === 0)) {
@@ -501,12 +513,24 @@ async function saveAd(ad) {
   const queueOrder = parseInt(ad.queue_order, 10) || 0;
   const inQueue = ad.in_queue !== undefined ? (ad.in_queue ? 1 : 0) : 1;
   const assignedDays = ad.assigned_days || 'all';
+  const actionUrl = (ad.action_url || ad.actionUrl || '').trim();
+  const actionPhone = (ad.action_phone || ad.actionPhone || '').trim();
+  const actionLabel = (ad.action_label || ad.actionLabel || '').trim();
+  const sponsorName = (ad.sponsor_name || ad.sponsorName || '').trim();
+  const sponsorRate = Number.isFinite(Number(ad.sponsor_rate_per_view)) ? Number(ad.sponsor_rate_per_view) : 0;
+  const companyId = (ad.company_id || ad.companyId || 'ALL').trim() || 'ALL';
+  const targetGroup = (ad.target_group || ad.targetGroup || 'ALL').trim() || 'ALL';
 
   if (db) {
     return new Promise((resolve, reject) => {
       const stmt = db.prepare(`
-        INSERT INTO adsense_ads (id, name, image_data, image_fit, ad_placement, start_date, end_date, is_active, queue_order, in_queue, assigned_days, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        INSERT INTO adsense_ads (
+          id, name, image_data, image_fit, ad_placement, start_date, end_date,
+          is_active, queue_order, in_queue, assigned_days,
+          action_url, action_phone, action_label, sponsor_name, sponsor_rate_per_view,
+          company_id, target_group, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           image_data = excluded.image_data,
@@ -518,9 +542,21 @@ async function saveAd(ad) {
           queue_order = CASE WHEN excluded.queue_order > 0 THEN excluded.queue_order ELSE adsense_ads.queue_order END,
           in_queue = excluded.in_queue,
           assigned_days = excluded.assigned_days,
+          action_url = excluded.action_url,
+          action_phone = excluded.action_phone,
+          action_label = excluded.action_label,
+          sponsor_name = excluded.sponsor_name,
+          sponsor_rate_per_view = excluded.sponsor_rate_per_view,
+          company_id = excluded.company_id,
+          target_group = excluded.target_group,
           updated_at = CURRENT_TIMESTAMP
       `);
-      stmt.run([adId, name, imageData, imageFit, adPlacement, startDate, endDate, isActive, queueOrder, inQueue, assignedDays], function(err) {
+      stmt.run([
+        adId, name, imageData, imageFit, adPlacement, startDate, endDate,
+        isActive, queueOrder, inQueue, assignedDays,
+        actionUrl, actionPhone, actionLabel, sponsorName, sponsorRate,
+        companyId, targetGroup
+      ], function(err) {
         if (err) return reject(err);
         resolve({
           id: adId,
@@ -533,7 +569,14 @@ async function saveAd(ad) {
           is_active: isActive,
           queue_order: queueOrder,
           in_queue: inQueue,
-          assigned_days: assignedDays
+          assigned_days: assignedDays,
+          action_url: actionUrl,
+          action_phone: actionPhone,
+          action_label: actionLabel,
+          sponsor_name: sponsorName,
+          sponsor_rate_per_view: sponsorRate,
+          company_id: companyId,
+          target_group: targetGroup
         });
       });
       stmt.finalize();
@@ -542,6 +585,7 @@ async function saveAd(ad) {
     const data = readFallbackJson();
     if (!data.adsense_ads) data.adsense_ads = [];
     const idx = data.adsense_ads.findIndex(a => a.id === adId);
+    const prev = idx >= 0 ? data.adsense_ads[idx] : {};
     const updated = {
       id: adId,
       name,
@@ -554,6 +598,15 @@ async function saveAd(ad) {
       queue_order: queueOrder,
       in_queue: inQueue,
       assigned_days: assignedDays,
+      action_url: actionUrl,
+      action_phone: actionPhone,
+      action_label: actionLabel,
+      sponsor_name: sponsorName,
+      sponsor_rate_per_view: sponsorRate,
+      company_id: companyId,
+      target_group: targetGroup,
+      impressions: prev.impressions || 0,
+      clicks: prev.clicks || 0,
       updated_at: new Date().toISOString()
     };
     if (idx >= 0) {
@@ -602,6 +655,96 @@ async function deleteAd(id) {
   }
 }
 
+async function recordAdImpression(id) {
+  if (!id) return false;
+  if (db) {
+    return new Promise((resolve) => {
+      db.run(
+        'UPDATE adsense_ads SET impressions = COALESCE(impressions, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [id],
+        function(err) { resolve(!err && this.changes > 0); }
+      );
+    });
+  }
+  const data = readFallbackJson();
+  const target = (data.adsense_ads || []).find(a => a.id === id);
+  if (target) {
+    target.impressions = (target.impressions || 0) + 1;
+    writeFallbackJson(data);
+    return true;
+  }
+  return false;
+}
+
+async function recordAdClick(id) {
+  if (!id) return null;
+  if (db) {
+    return new Promise((resolve) => {
+      db.run(
+        'UPDATE adsense_ads SET clicks = COALESCE(clicks, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [id],
+        async () => {
+          const ad = await getAdById(id).catch(() => null);
+          resolve(ad);
+        }
+      );
+    });
+  }
+  const data = readFallbackJson();
+  const target = (data.adsense_ads || []).find(a => a.id === id);
+  if (target) {
+    target.clicks = (target.clicks || 0) + 1;
+    writeFallbackJson(data);
+    return target;
+  }
+  return null;
+}
+
+async function getAdAnalytics(companyId = null) {
+  const ads = await getAllAds();
+  const filtered = companyId && companyId !== 'ALL'
+    ? ads.filter(a => !a.company_id || a.company_id === 'ALL' || a.company_id === companyId)
+    : ads;
+
+  let totalImpressions = 0;
+  let totalClicks = 0;
+  let estimatedRevenue = 0;
+
+  const campaigns = filtered.map((a) => {
+    const impressions = Number(a.impressions || 0);
+    const clicks = Number(a.clicks || 0);
+    const rate = Number(a.sponsor_rate_per_view || 0);
+    const revenue = Math.round(impressions * rate * 100) / 100;
+    const ctr = impressions > 0 ? Math.round((clicks / impressions) * 10000) / 100 : 0;
+    totalImpressions += impressions;
+    totalClicks += clicks;
+    estimatedRevenue += revenue;
+    return {
+      id: a.id,
+      name: a.name,
+      sponsor_name: a.sponsor_name || '',
+      company_id: a.company_id || 'ALL',
+      target_group: a.target_group || 'ALL',
+      impressions,
+      clicks,
+      ctr,
+      sponsor_rate_per_view: rate,
+      estimatedRevenue: revenue,
+      is_active: Boolean(a.is_active)
+    };
+  });
+
+  const overallCtr = totalImpressions > 0 ? Math.round((totalClicks / totalImpressions) * 10000) / 100 : 0;
+  return {
+    totalCampaigns: campaigns.length,
+    totalImpressions,
+    totalClicks,
+    overallCtr,
+    estimatedRevenue: Math.round(estimatedRevenue * 100) / 100,
+    campaigns: campaigns.sort((a, b) => b.impressions - a.impressions)
+  };
+}
+
 async function getChannelSettings() {
   const master = await getSetting('adsense_master_enabled');
   const whatsapp = await getSetting('adsense_whatsapp_enabled');
@@ -630,5 +773,8 @@ module.exports = {
   getSetting,
   setSetting,
   getChannelSettings,
+  recordAdImpression,
+  recordAdClick,
+  getAdAnalytics,
   DEFAULT_ADSENSE_SEEDS
 };

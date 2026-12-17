@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, Home, MessageSquare, PhoneCall, ShieldAlert, Copy, Check, Zap, CheckCircle2 } from 'lucide-react';
+import { getSupportPhone, getSupportWhatsAppUrl } from '../config/appDefaults';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -22,13 +23,25 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an exception:', error, errorInfo);
     
-    // Auto-recover from Vite dynamic import chunk errors
+    // Auto-recover from Vite / PWA dynamic import chunk errors after rebuilds
     const errorMsg = error?.message || error?.toString() || '';
-    if (errorMsg.includes('Failed to fetch dynamically imported module')) {
+    const isChunkError =
+      error?.name === 'ChunkLoadError' ||
+      errorMsg.includes('Failed to fetch dynamically imported module') ||
+      errorMsg.includes('Loading chunk') ||
+      errorMsg.includes('Importing a module script failed');
+
+    if (isChunkError) {
       const hasReloaded = sessionStorage.getItem('vite_chunk_reload');
       if (!hasReloaded) {
         sessionStorage.setItem('vite_chunk_reload', 'true');
-        window.location.reload();
+        if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+          caches.keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
         return; // Don't show error UI if we are reloading
       }
     } else {
@@ -65,7 +78,7 @@ class ErrorBoundary extends React.Component {
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
-          developerPhone: '8928313708',
+          developerPhone: getSupportPhone() || undefined,
           category: 'CRITICAL_ERROR',
           location: `Anti-Crash Guard: ${location}`,
           message: `🚨 Anti-Crash Guard Captured Exception:\n\nError: ${this.state.error?.toString() || 'Unknown'}\n\nRoute: ${location}\n\nStack Trace:\n${errorMsg}\n\nComponent Stack:\n${compStack}`,
@@ -95,8 +108,7 @@ class ErrorBoundary extends React.Component {
       `🕒 *Time:* ${new Date().toLocaleString('en-IN')}\n\n` +
       `Please inspect and resolve this issue.`;
 
-    const encoded = encodeURIComponent(text);
-    window.open(`https://web.whatsapp.com/send?phone=918928313708&text=${encoded}`, '_blank');
+    window.open(getSupportWhatsAppUrl(text), '_blank');
   };
 
   handleCopyError = () => {
@@ -156,7 +168,8 @@ class ErrorBoundary extends React.Component {
                 <PhoneCall size={16} /> <span>Developer & Technical Support</span>
               </div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                Developer: <strong style={{ color: 'var(--text-primary)' }}>Shubham Machewar</strong> &bull; WhatsApp: <strong style={{ color: '#22c55e' }}>+91 8928313708</strong>
+                Support: <strong style={{ color: 'var(--text-primary)' }}>BusySync Technical Desk</strong>
+                {getSupportPhone() ? <> &bull; WhatsApp: <strong style={{ color: '#22c55e' }}>{getSupportPhone()}</strong></> : null}
               </div>
             </div>
 
@@ -239,7 +252,7 @@ class ErrorBoundary extends React.Component {
               gap: '0.5rem'
             }}>
               <CheckCircle2 size={16} color="#22c55e" />
-              <span>Full diagnostic report and crash logs have been compiled into a .txt file and sent directly to developer <b>Shubham Machewar (+91 8928313708)</b> on WhatsApp.</span>
+              <span>Diagnostic report and crash logs have been compiled and dispatched to BusySync Technical Support{getSupportPhone() ? <> (<b>{getSupportPhone()}</b>)</> : ''}.</span>
             </div>
           )}
 

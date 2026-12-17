@@ -37,7 +37,7 @@ export default function ContraCashFlowEntry({
     setLoadingAccounts(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/bank-cash-accounts?companyCode=${compCode}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -85,7 +85,7 @@ export default function ContraCashFlowEntry({
     setLoadingCashFlow(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       
       let from = new Date().toISOString().slice(0, 10);
       let to = from;
@@ -144,7 +144,7 @@ export default function ContraCashFlowEntry({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const fromObj = accounts.find(a => String(a.code) === String(fromAccount));
       const toObj = accounts.find(a => String(a.code) === String(toAccount));

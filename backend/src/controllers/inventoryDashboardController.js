@@ -1,7 +1,7 @@
 const inventoryDashboardService = require('../services/inventoryDashboardService');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 
 class InventoryDashboardController {
   async getInventoryDashboard(req, res) {

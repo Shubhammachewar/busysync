@@ -22,6 +22,8 @@ const UserProfileModal = ({ isOpen, onClose }) => {
   // Account details form
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [preferredLang, setPreferredLang] = useState('EN');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Password change form
@@ -36,14 +38,21 @@ const UserProfileModal = ({ isOpen, onClose }) => {
   // HWID copy state
   const [copiedHwid, setCopiedHwid] = useState(false);
 
+  const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
+
   // Sync user state when opened
   useEffect(() => {
     if (isOpen && user) {
       setName(user.name || '');
       setUsername(user.username || '');
+      setMobile(user.mobile || '');
+      setPreferredLang(user.preferredLang || 'EN');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      if (!isAdmin && activeTab === 'system') {
+        setActiveTab('account');
+      }
     }
   }, [isOpen, user]);
 
@@ -64,7 +73,12 @@ const UserProfileModal = ({ isOpen, onClose }) => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ name: name.trim(), username: username.trim() })
+        body: JSON.stringify({
+          name: name.trim(),
+          username: username.trim(),
+          mobile: mobile.replace(/\D/g, '').slice(-10),
+          preferredLang
+        })
       });
 
       const data = await res.json();
@@ -293,26 +307,28 @@ const UserProfileModal = ({ isOpen, onClose }) => {
             <span>Password &amp; Security</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('system')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.5rem 0.9rem',
-              borderRadius: '0.6rem',
-              fontSize: '0.82rem',
-              fontWeight: activeTab === 'system' ? 700 : 500,
-              background: activeTab === 'system' ? 'var(--accent-primary)' : 'transparent',
-              color: activeTab === 'system' ? '#ffffff' : 'var(--text-secondary)',
-              border: 'none',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <ShieldCheck size={15} />
-            <span>License &amp; System</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => setActiveTab('system')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.5rem 0.9rem',
+                borderRadius: '0.6rem',
+                fontSize: '0.82rem',
+                fontWeight: activeTab === 'system' ? 700 : 500,
+                background: activeTab === 'system' ? 'var(--accent-primary)' : 'transparent',
+                color: activeTab === 'system' ? '#ffffff' : 'var(--text-secondary)',
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <ShieldCheck size={15} />
+              <span>License &amp; System</span>
+            </button>
+          )}
         </div>
 
         {/* Modal Body */}
@@ -351,29 +367,102 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                 </div>
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                  Username (Login Handle)
-                </label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. admin"
-                  style={{
-                    width: '100%',
-                    padding: '0.65rem 0.85rem',
-                    borderRadius: '0.6rem',
-                    background: 'var(--bg-primary)',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.86rem',
-                    boxSizing: 'border-box'
-                  }}
-                />
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.25rem', display: 'block' }}>
-                  Used to sign in to BusySync ERP Dashboard.
-                </span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                    Username (Login Handle)
+                  </label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. admin"
+                    disabled={!isAdmin}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 0.85rem',
+                      borderRadius: '0.6rem',
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.86rem',
+                      opacity: isAdmin ? 1 : 0.75,
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                    Mobile Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))}
+                    placeholder="10-digit WhatsApp / phone"
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 0.85rem',
+                      borderRadius: '0.6rem',
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.86rem',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Language & Role Access Info */}
+              <div style={{
+                background: 'var(--glass-bg-subtle)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: '0.75rem',
+                padding: '0.8rem 1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.6rem'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Access Role: <span style={{ color: 'var(--accent-primary)' }}>{user?.role || 'ADMIN'}</span>
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                    {isAdmin
+                      ? 'Full shop, billing, WhatsApp & settings access'
+                      : 'Billing & reports access (settings managed by Admin)'}
+                    {user?.lastLoginAt ? ` • Last sign-in: ${new Date(user.lastLoginAt).toLocaleString('en-IN')}` : ''}
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                  {[
+                    { id: 'EN', label: 'EN' },
+                    { id: 'MR', label: 'मराठी' },
+                    { id: 'HI', label: 'हिंदी' }
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPreferredLang(opt.id)}
+                      style={{
+                        padding: '0.25rem 0.55rem',
+                        borderRadius: '0.4rem',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: `1px solid ${preferredLang === opt.id ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                        background: preferredLang === opt.id ? 'var(--accent-primary)' : 'var(--bg-secondary)',
+                        color: preferredLang === opt.id ? '#fff' : 'var(--text-secondary)'
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Active Workspace Info Card */}
@@ -391,37 +480,39 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                   <Building2 size={18} style={{ color: 'var(--accent-primary)' }} />
                   <div>
                     <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {selectedCompany?.name || 'Shubham Krushi Kendra'}
+                      {selectedCompany?.name || 'Active Company'}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                      Active Company Code: {selectedCompany?.companyCode || 'COMP0001'}
+                      Active Company Code: {selectedCompany?.companyCode || '—'}
                     </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    navigate('/settings');
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                    borderRadius: '0.5rem',
-                    padding: '0.35rem 0.65rem',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.3rem'
-                  }}
-                >
-                  <span>Company Config</span>
-                  <ExternalLink size={12} />
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate('/settings');
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                      borderRadius: '0.5rem',
+                      padding: '0.35rem 0.65rem',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.3rem'
+                    }}
+                  >
+                    <span>Shop Settings</span>
+                    <ExternalLink size={12} />
+                  </button>
+                )}
               </div>
 
               {/* Quick Appearance Setting */}
@@ -670,8 +761,8 @@ const UserProfileModal = ({ isOpen, onClose }) => {
             </form>
           )}
 
-          {/* ── TAB 3: SYSTEM & LICENSE ── */}
-          {activeTab === 'system' && (
+          {/* ── TAB 3: SYSTEM & LICENSE (ADMIN ONLY) ── */}
+          {isAdmin && activeTab === 'system' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               {/* License Status Card */}
               <div style={{
@@ -701,7 +792,7 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                     </span>
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.3rem' }}>
-                    Licensed to: <strong style={{ color: 'var(--text-primary)' }}>{license?.clientName || 'Shubham Krushi Kendra'}</strong>
+                    Licensed to: <strong style={{ color: 'var(--text-primary)' }}>{license?.clientName || 'Licensed Business'}</strong>
                   </div>
                 </div>
 
@@ -728,12 +819,13 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(license?.hwid || 'BS-MACH-7823-2A7C-0E91-158C')}
+                    onClick={() => license?.hwid && copyToClipboard(license.hwid)}
+                    disabled={!license?.hwid}
                     style={{
                       background: 'transparent',
                       border: 'none',
                       color: copiedHwid ? '#10b981' : 'var(--accent-primary)',
-                      cursor: 'pointer',
+                      cursor: license?.hwid ? 'pointer' : 'not-allowed',
                       fontSize: '0.72rem',
                       fontWeight: 600,
                       display: 'flex',
@@ -758,7 +850,7 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                   overflowX: 'auto',
                   whiteSpace: 'nowrap'
                 }}>
-                  {license?.hwid || 'BS-MACH-7823-2A7C-0E91-158C'}
+                  {license?.hwid || 'Unavailable'}
                 </code>
               </div>
 
@@ -776,7 +868,7 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                 }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>App Version</div>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                    BusySync v2.6.4 (PRO)
+                    BusySync v{user?.appVersion || '1.3.1'}
                   </div>
                 </div>
 
@@ -788,7 +880,7 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                 }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>License Expiry</div>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                    {license?.expiryDate || '2028-12-31'}
+                    {license?.expiryDate || '—'}
                   </div>
                 </div>
               </div>

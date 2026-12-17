@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Calculator, X, TrendingUp, Clock, ShieldCheck, Zap, ArrowRight, IndianRupee } from 'lucide-react';
+import { getSupportWhatsAppUrl } from '../../config/appDefaults';
 
 const DemoRoiCalculatorModal = ({ isOpen, onClose }) => {
   const [billsPerMonth, setBillsPerMonth] = useState(650);
@@ -14,9 +15,7 @@ const DemoRoiCalculatorModal = ({ isOpen, onClose }) => {
   const cashflowAccelerated = Math.round(avgOutstanding * 0.24); // ~₹6 Lakhs
   const paperPrintingSaved = Math.round(billsPerMonth * 4.2); // ~₹2,700/mo
 
-  const waText = encodeURIComponent(
-    `Hi Shubham, I ran the ROI calculator for my business (${billsPerMonth} bills/mo, ₹${(avgOutstanding / 100000).toFixed(1)}L outstanding). I want to claim the 3 Months Free Trial for BusySync.`
-  );
+  const waText = `Hi, I ran the ROI calculator for my business (${billsPerMonth} bills/mo, ₹${(avgOutstanding / 100000).toFixed(1)}L outstanding). I want to claim the Free Trial for BusySync.`;
 
   return (
     <div className="modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
@@ -168,7 +167,7 @@ const DemoRoiCalculatorModal = ({ isOpen, onClose }) => {
           </button>
 
           <a
-            href={`https://wa.me/918928313708?text=${waText}`}
+            href={getSupportWhatsAppUrl(waText)}
             target="_blank"
             rel="noreferrer"
             className="ent-demo-submit-btn"

@@ -5,9 +5,16 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useAuth } from '../contexts/AuthContext';
+import { getSoftwareMeta } from '../utils/softwareBadge';
 
 const StatusIndicators = () => {
   const navigate = useNavigate();
+  const { selectedCompany, activeCompanyId } = useAuth();
+  const softwareMeta = getSoftwareMeta(selectedCompany);
+  const softwareKey = softwareMeta?.key || 'BUSY';
+  const isAdv = softwareKey === 'ADV';
+  const companyCode = selectedCompany?.companyCode || selectedCompany?.code || '';
   
   // 1. Internet Connection State
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -16,13 +23,16 @@ const StatusIndicators = () => {
   const [waStatus, setWaStatus] = useState('INITIALIZING');
 
   // 3. System Diagnostics State
-  const [sysHealth, setSysHealth] = useState({ status: 'OK', memoryMb: 0, uptime: 0, database: 'OK', cloudflareTunnel: null, busyServer: null });
+  const [sysHealth, setSysHealth] = useState({ status: 'OK', memoryMb: 0, uptime: 0, database: 'OK', cloudflareTunnel: null, busyServer: null, advEngine: null, advAutoShare: null });
   const [bdsWatcher, setBdsWatcher] = useState({ status: 'ACTIVE', isEnabled: true, totalTriggers: 0 });
+  const [advWatcher, setAdvWatcher] = useState(null);
   const [builderStatus, setBuilderStatus] = useState(null);
   const [isRepairing, setIsRepairing] = useState(false);
   const [showDiagModal, setShowDiagModal] = useState(false);
   const [isTriggeringBds, setIsTriggeringBds] = useState(false);
   const [isTestingBusy981, setIsTestingBusy981] = useState(false);
+  const [isTriggeringAdv, setIsTriggeringAdv] = useState(false);
+  const [isRestartingAdvWatcher, setIsRestartingAdvWatcher] = useState(false);
 
   // Auto-hide references & timers
   const diagContainerRef = useRef(null);
@@ -115,16 +125,30 @@ const StatusIndicators = () => {
     };
   }, []);
 
+  const getAuthHeaders = useCallback((withJson = false) => {
+    const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(activeCompanyId ? { 'x-company-id': activeCompanyId } : {}),
+      ...(companyCode ? { 'x-company-code': companyCode } : {})
+    };
+  }, [activeCompanyId, companyCode]);
+
   // WhatsApp & System Diagnostics Polling
-  const fetchDiagnostics = async () => {
+  const fetchDiagnostics = useCallback(async () => {
     try {
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/system/health-diagnostics`);
+      const qs = new URLSearchParams({
+        software: softwareKey,
+        ...(activeCompanyId ? { companyId: activeCompanyId } : {}),
+        ...(companyCode ? { companyCode } : {})
+      }).toString();
+      const res = await fetch(`/api/system/health-diagnostics?${qs}`);
       let busySrv = null;
       if (res.ok) {
         const data = await res.json();
         busySrv = data.busyServer || null;
-        if (!busySrv) {
+        if (!isAdv && !busySrv) {
           try {
             const bRes = await fetch('/api/busy-web/status');
             if (bRes.ok) busySrv = await bRes.json();
@@ -136,39 +160,52 @@ const StatusIndicators = () => {
           uptime: data.uptime || 0,
           database: data.database?.status || 'OK',
           cloudflareTunnel: data.cloudflareTunnel || null,
-          busyServer: busySrv
+          busyServer: isAdv ? null : busySrv,
+          advEngine: data.advEngine || null,
+          advAutoShare: data.advAutoShare || null
         });
         setWaStatus(data.whatsapp?.status || 'DISCONNECTED');
         if (data.bdsWatcher) setBdsWatcher(data.bdsWatcher);
+        if (data.advWatcher !== undefined) setAdvWatcher(data.advWatcher);
         if (data.communityBuilder) setBuilderStatus(data.communityBuilder);
       }
     } catch {
       let fallbackBusy = null;
-      try {
-        const bRes = await fetch('/api/busy-web/status');
-        if (bRes.ok) fallbackBusy = await bRes.json();
-      } catch (_) {}
-      setSysHealth({ status: 'OFFLINE', memoryMb: 0, uptime: 0, database: 'UNAVAILABLE', cloudflareTunnel: null, busyServer: fallbackBusy });
+      if (!isAdv) {
+        try {
+          const bRes = await fetch('/api/busy-web/status');
+          if (bRes.ok) fallbackBusy = await bRes.json();
+        } catch (_) {}
+      }
+      setSysHealth({ status: 'OFFLINE', memoryMb: 0, uptime: 0, database: 'UNAVAILABLE', cloudflareTunnel: null, busyServer: fallbackBusy, advEngine: null, advAutoShare: null });
       setWaStatus('DISCONNECTED');
     }
-  };
+  }, [softwareKey, activeCompanyId, companyCode, isAdv]);
 
   useEffect(() => {
     fetchDiagnostics();
     const interval = setInterval(fetchDiagnostics, 10000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchDiagnostics]);
 
   const triggerSelfRepair = async () => {
     setIsRepairing(true);
     try {
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/system/self-repair`, { method: 'POST' });
-      if (res.ok) {
-        toast.success('System self-repair completed');
+      const res = await fetch(`/api/system/self-repair`, {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          software: softwareKey,
+          companyId: activeCompanyId || '',
+          companyCode
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success !== false) {
+        toast.success(json.message || 'System self-repair completed');
         await fetchDiagnostics();
       } else {
-        toast.error('Self-repair encountered an issue');
+        toast.error(json.error || 'Self-repair encountered an issue');
       }
     } catch {
       toast.error('Network error during self-repair');
@@ -176,12 +213,57 @@ const StatusIndicators = () => {
     setIsRepairing(false);
   };
 
+  const handleTriggerAdvSync = async (e) => {
+    if (e) e.stopPropagation();
+    setIsTriggeringAdv(true);
+    try {
+      const res = await fetch('/api/adv/sync', {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ companyCode: companyCode || undefined, isAsync: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success('⚡ AdvPACK Real-Time Sync triggered!');
+        setTimeout(fetchDiagnostics, 1000);
+      } else {
+        toast.error(data.error || 'Failed to trigger AdvPACK sync');
+      }
+    } catch (_) {
+      toast.error('Connection error triggering AdvPACK sync');
+    } finally {
+      setIsTriggeringAdv(false);
+    }
+  };
+
+  const handleRestartAdvWatcher = async (e) => {
+    if (e) e.stopPropagation();
+    setIsRestartingAdvWatcher(true);
+    try {
+      const res = await fetch('/api/adv/watcher/restart', {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success('🔄 AdvPACK Watcher restarted');
+        await fetchDiagnostics();
+      } else {
+        toast.error(data.error || 'Failed to restart AdvPACK Watcher');
+      }
+    } catch (_) {
+      toast.error('Connection error restarting AdvPACK Watcher');
+    } finally {
+      setIsRestartingAdvWatcher(false);
+    }
+  };
+
   const handleTriggerBdsSync = async (e) => {
     if (e) e.stopPropagation();
     setIsTriggeringBds(true);
     try {
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/bds-watcher/trigger`, {
+      const res = await fetch(`/api/dashboards/settings/bds-watcher/trigger`, {
         method: 'POST'
       });
       if (res.ok) {
@@ -257,15 +339,32 @@ const StatusIndicators = () => {
   const isHealthy = sysHealth.status === 'HEALTHY' || sysHealth.status === 'OK';
   const sysColor = isHealthy ? '#10b981' : '#ef4444';
 
-  // BDS Watcher Properties
-  const isWatcherActive = bdsWatcher?.isEnabled !== false && bdsWatcher?.status === 'ACTIVE';
+  // BDS Watcher & Standalone Mode Properties (non-ADV)
+  const isStandalone = bdsWatcher?.status === 'STANDALONE_MODE';
+  const isWatcherActive = isStandalone || (bdsWatcher?.isEnabled !== false && bdsWatcher?.status === 'ACTIVE');
   const isWatcherSyncing = bdsWatcher?.status === 'SYNCING';
   const watcherColor = isWatcherSyncing ? '#f59e0b' : (isWatcherActive ? '#10b981' : '#94a3b8');
 
-  // BUSY 981 Server Status Properties
+  // AdvPACK / PFA 9.1 Properties (ADV only)
+  const advEngine = sysHealth.advEngine;
+  const advAutoShare = sysHealth.advAutoShare;
+  const isAdvSyncing = Boolean(advWatcher?.isSyncRunning || isTriggeringAdv);
+  const isAdvWatcherActive = Boolean(advWatcher?.isWatching && advWatcher?.exists !== false);
+  const advWatcherColor = isAdvSyncing ? '#f59e0b' : (isAdvWatcherActive ? '#10b981' : (advWatcher?.exists === false ? '#ef4444' : '#94a3b8'));
+  const advEngineOk = Boolean(advEngine?.datExists && !advEngine?.fileLocked && !advEngine?.reindexPending);
+  const advEngineColor = advEngine?.datExists
+    ? (advEngine?.fileLocked || advEngine?.reindexPending ? '#f59e0b' : '#10b981')
+    : '#ef4444';
+
+  // BUSY 981 Server Status Properties (non-ADV)
   const busy981 = sysHealth.busyServer;
   const isBusy981Online = !!(busy981?.online || busy981?.reachable || busy981?.status === 'ONLINE');
   const busy981Color = isBusy981Online ? '#10b981' : '#f59e0b';
+
+  const activeHeaderSyncing = isAdv ? isAdvSyncing : isWatcherSyncing;
+  const statusTooltip = isAdv
+    ? `System Resilience: ${isHealthy ? '100% Protected (WAL Mode)' : 'System Alert'} • Mode: ${isAdvSyncing ? 'Syncing AdvPACK...' : isAdvWatcherActive ? 'AdvWatcher Live' : 'Watcher Inactive'} • Engine: FoxPro 9.1 / PFA (${advEngine?.companyCode || companyCode || 'PFA'})`
+    : `System Resilience: ${isHealthy ? '100% Protected (WAL Mode)' : 'System Alert'} • Mode: ${isStandalone ? 'Standalone Web ERP / POS (SQLite)' : (isWatcherSyncing ? 'Syncing...' : isWatcherActive ? 'Live BDS Sync' : 'Disabled')} • BUSY: ${isBusy981Online ? 'Online (Port 981)' : (isStandalone ? 'Standalone Mode (BUSY Not Required)' : 'Offline (Direct BDS Mode)')}`;
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0, position: 'relative' }}>
@@ -278,14 +377,14 @@ const StatusIndicators = () => {
       >
         <div 
           onClick={() => setShowDiagModal(prev => !prev)}
-          title={`System Resilience: ${isHealthy ? '100% Protected (WAL Mode)' : 'System Alert'} • Sync BDS: ${isWatcherSyncing ? 'Syncing...' : isWatcherActive ? 'Live Watching' : 'Disabled'} • BUSY 981: ${isBusy981Online ? 'Online (Port 981)' : 'Offline (Direct BDS Mode)'}`}
+          title={statusTooltip}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '0.35rem',
-            background: isWatcherSyncing ? 'rgba(245, 158, 11, 0.12)' : 'var(--glass-bg-subtle)',
-            border: isWatcherSyncing ? '1px solid rgba(245, 158, 11, 0.4)' : 'var(--border-subtle)',
+            background: activeHeaderSyncing ? 'rgba(245, 158, 11, 0.12)' : 'var(--glass-bg-subtle)',
+            border: activeHeaderSyncing ? '1px solid rgba(245, 158, 11, 0.4)' : 'var(--border-subtle)',
             borderRadius: '9999px',
             padding: '0 0.55rem',
             height: '30px',
@@ -298,8 +397,8 @@ const StatusIndicators = () => {
             e.currentTarget.style.background = 'var(--glass-bg-hover)';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = isWatcherSyncing ? 'rgba(245, 158, 11, 0.4)' : 'transparent';
-            e.currentTarget.style.background = isWatcherSyncing ? 'rgba(245, 158, 11, 0.12)' : 'var(--glass-bg-subtle)';
+            e.currentTarget.style.borderColor = activeHeaderSyncing ? 'rgba(245, 158, 11, 0.4)' : 'transparent';
+            e.currentTarget.style.background = activeHeaderSyncing ? 'rgba(245, 158, 11, 0.12)' : 'var(--glass-bg-subtle)';
           }}
         >
           <span 
@@ -307,14 +406,14 @@ const StatusIndicators = () => {
               width: '6px',
               height: '6px',
               borderRadius: '50%',
-              backgroundColor: isWatcherSyncing ? '#f59e0b' : sysColor,
-              boxShadow: `0 0 8px ${isWatcherSyncing ? '#f59e0b' : sysColor}`,
+              backgroundColor: activeHeaderSyncing ? '#f59e0b' : sysColor,
+              boxShadow: `0 0 8px ${activeHeaderSyncing ? '#f59e0b' : sysColor}`,
               display: 'inline-block',
               flexShrink: 0
             }} 
           />
-          <ShieldCheck size={13} style={{ color: isWatcherSyncing ? '#f59e0b' : sysColor, flexShrink: 0 }} />
-          {isWatcherSyncing && (
+          <ShieldCheck size={13} style={{ color: activeHeaderSyncing ? '#f59e0b' : sysColor, flexShrink: 0 }} />
+          {activeHeaderSyncing && (
             <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#f59e0b' }}>
               SYNC
             </span>
@@ -366,200 +465,403 @@ const StatusIndicators = () => {
               </div>
             </div>
 
-            {/* ── CARD 1: Sync BDS (Real-Time Watcher) ── */}
-            <div style={{
-              background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
-              border: isWatcherSyncing ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
-              borderRadius: '10px',
-              padding: '10px',
-              marginBottom: '8px'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
-                  <Zap size={14} color={watcherColor} className={isWatcherSyncing || isTriggeringBds ? 'spin' : ''} />
-                  <span>Sync BDS (Watcher)</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  {bdsWatcher?.isBusyWriting && (
+            {isAdv ? (
+              <>
+                {/* ── ADV CARD 1: AdvPACK Watcher (Live Folder Sync) ── */}
+                <div style={{
+                  background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
+                  border: isAdvSyncing ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
+                  borderRadius: '10px',
+                  padding: '10px',
+                  marginBottom: '8px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
+                      <Zap size={14} color={advWatcherColor} className={isAdvSyncing ? 'spin' : ''} />
+                      <span>AdvPACK Watcher</span>
+                    </div>
                     <span style={{
-                      fontSize: '9.5px',
+                      fontSize: '10px',
                       fontWeight: 700,
-                      padding: '1px 6px',
+                      padding: '2px 7px',
                       borderRadius: '9999px',
-                      background: 'rgba(245, 158, 11, 0.2)',
-                      color: '#f59e0b',
-                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      background: isAdvSyncing ? 'rgba(245, 158, 11, 0.15)' : (isAdvWatcherActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.12)'),
+                      color: advWatcherColor,
+                      border: `1px solid ${isAdvSyncing ? 'rgba(245, 158, 11, 0.3)' : (isAdvWatcherActive ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)')}`,
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '3px'
+                      gap: '4px'
                     }}>
-                      <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#f59e0b' }} />
-                      BUSY Writing...
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: advWatcherColor }} />
+                      {isAdvSyncing ? 'SYNCING...' : isAdvWatcherActive ? 'LIVE WATCHING' : (advWatcher?.exists === false ? 'FOLDER MISSING' : 'STOPPED')}
                     </span>
-                  )}
-                  <span style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    padding: '2px 7px',
-                    borderRadius: '9999px',
-                    background: isWatcherSyncing || isTriggeringBds ? 'rgba(245, 158, 11, 0.15)' : (isWatcherActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)'),
-                    color: isWatcherSyncing || isTriggeringBds ? '#f59e0b' : (isWatcherActive ? '#10b981' : '#64748b'),
-                    border: `1px solid ${isWatcherSyncing || isTriggeringBds ? 'rgba(245, 158, 11, 0.3)' : (isWatcherActive ? 'rgba(16, 185, 129, 0.3)' : 'rgba(148, 163, 184, 0.3)')}`,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}>
-                    <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: watcherColor }} />
-                    {isWatcherSyncing || isTriggeringBds ? 'SYNCING...' : isWatcherActive ? 'LIVE WATCHING' : 'DISABLED'}
-                  </span>
-                </div>
-              </div>
+                  </div>
 
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.4 }}>
-                <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bdsWatcher?.watchedPath || 'C:\\Busy Data\\COMP0001'}>
-                  📁 {bdsWatcher?.watchedPath || 'C:\\Busy Data\\COMP0001'}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', marginTop: '2px', color: 'var(--text-tertiary, #94a3b8)' }}>
-                  <span>Triggers: <strong>{bdsWatcher?.totalTriggers || 0}</strong></span>
-                  <span>{bdsWatcher?.lastFileChanged ? `Last: ${bdsWatcher.lastFileChanged}` : 'Direct BDS Mode'}</span>
-                </div>
-              </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.4 }}>
+                    <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={advWatcher?.folderPath || advEngine?.folderPath || 'C:\\pfa91'}>
+                      📁 {advWatcher?.folderPath || advEngine?.folderPath || 'Not configured'}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', marginTop: '2px', color: 'var(--text-tertiary, #94a3b8)' }}>
+                      <span>Triggers: <strong>{advWatcher?.totalTriggers || 0}</strong></span>
+                      <span>
+                        {advWatcher?.lastFileChanged
+                          ? `Last: ${advWatcher.lastFileChanged}${advWatcher?.lastDurationMs ? ` (${advWatcher.lastDurationMs}ms)` : ''}`
+                          : '4s Recursive Poller Active'}
+                      </span>
+                    </div>
+                    {advWatcher?.lastError && (
+                      <div style={{ fontSize: '10px', color: '#ef4444', marginTop: '2px' }}>
+                        Warning: {advWatcher.lastError}
+                      </div>
+                    )}
+                  </div>
 
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={handleTriggerBdsSync}
-                  disabled={isTriggeringBds || isWatcherSyncing}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                    padding: '5px 8px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    background: 'var(--accent-primary, #2563eb)',
-                    color: '#ffffff',
-                    border: 'none',
-                    cursor: (isTriggeringBds || isWatcherSyncing) ? 'not-allowed' : 'pointer'
-                  }}
-                  title="Trigger immediate BDS incremental sync"
-                >
-                  <RefreshCw size={11} className={isTriggeringBds || isWatcherSyncing ? 'spin' : ''} />
-                  {isTriggeringBds || isWatcherSyncing ? 'Syncing...' : 'Trigger Sync'}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/settings'); }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                    padding: '5px 8px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
-                    color: 'var(--text-secondary, #475569)',
-                    border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
-                    cursor: 'pointer'
-                  }}
-                  title="Configure BDS File Watcher in Settings"
-                >
-                  Configure <ChevronRight size={12} />
-                </button>
-              </div>
-            </div>
-
-            {/* ── CARD 2: BUSY 981 Server ── */}
-            <div style={{
-              background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
-              border: '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
-              borderRadius: '10px',
-              padding: '10px',
-              marginBottom: '10px'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
-                  <Server size={14} color={busy981Color} />
-                  <span>BUSY 981 Server</span>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={handleTriggerAdvSync}
+                      disabled={isAdvSyncing}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: '#8b5cf6',
+                        color: '#ffffff',
+                        border: 'none',
+                        cursor: isAdvSyncing ? 'not-allowed' : 'pointer'
+                      }}
+                      title="Trigger AdvPACK PFA 9.1 sync now"
+                    >
+                      <RefreshCw size={11} className={isAdvSyncing ? 'spin' : ''} />
+                      {isAdvSyncing ? 'Syncing...' : 'Sync ADV Now'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRestartAdvWatcher}
+                      disabled={isRestartingAdvWatcher}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
+                        color: 'var(--text-secondary, #475569)',
+                        border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
+                        cursor: isRestartingAdvWatcher ? 'not-allowed' : 'pointer'
+                      }}
+                      title="Restart AdvPACK Folder Watcher"
+                    >
+                      <RefreshCw size={11} className={isRestartingAdvWatcher ? 'spin' : ''} />
+                      Restart
+                    </button>
+                  </div>
                 </div>
-                <span style={{
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  padding: '2px 7px',
-                  borderRadius: '9999px',
-                  background: isBusy981Online ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.12)',
-                  color: isBusy981Online ? '#10b981' : '#f59e0b',
-                  border: `1px solid ${isBusy981Online ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
+
+                {/* ── ADV CARD 2: FoxPro 9.1 / PFA Engine Integrity ── */}
+                <div style={{
+                  background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
+                  border: '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
+                  borderRadius: '10px',
+                  padding: '10px',
+                  marginBottom: '10px'
                 }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: busy981Color }} />
-                  {isBusy981Online ? `PORT 981 ONLINE${busy981?.latencyMs ? ` (${busy981.latencyMs}ms)` : ''}` : 'PORT 981 OFFLINE'}
-                </span>
-              </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
+                      <Server size={14} color={advEngineColor} />
+                      <span>FoxPro 9.1 / PFA Engine</span>
+                    </div>
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '2px 7px',
+                      borderRadius: '9999px',
+                      background: advEngineOk ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                      color: advEngineColor,
+                      border: `1px solid ${advEngineOk ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}>
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: advEngineColor }} />
+                      {!advEngine?.datExists
+                        ? 'TABLE MISSING'
+                        : advEngine?.reindexPending
+                          ? 'REINDEX NEEDED'
+                          : advEngine?.fileLocked
+                            ? 'PFA91 LOCKED'
+                            : 'FOXPRO READY'}
+                    </span>
+                  </div>
 
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.4 }}>
-                {isBusy981Online ? (
-                  <span>Direct bidirectional web connector running on port 981</span>
-                ) : (
-                  <span>Port 981 offline • Direct BDS Database Engine is actively running</span>
-                )}
-              </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.45 }}>
+                    <div>
+                      <strong>{advEngine?.datFile || '$s_26001.dat'}</strong>
+                      {advEngine?.datExists ? ` (${advEngine.datSizeKb} KB)` : ' missing'}
+                      {' • '}BK2: <strong>{advEngine?.bk2Exists ? 'OK' : 'No'}</strong>
+                      {' • '}BK4: <strong>{advEngine?.bk4Exists ? 'OK' : 'No'}</strong>
+                    </div>
+                    <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary, #94a3b8)', marginTop: '2px' }}>
+                      Lock: <strong>{advEngine?.fileLocked ? 'PFA91 Active' : 'Unlocked'}</strong>
+                      {advEngine?.mirror ? ` • ${advEngine.mirror.accounts} Accts • ${advEngine.mirror.items} Items • ${advEngine.mirror.vouchers} Vchs` : ''}
+                    </div>
+                  </div>
 
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/busy-on-web'); }}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                    padding: '5px 8px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    background: 'var(--accent-primary, #2563eb)',
-                    color: '#ffffff',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                  title="Open BUSY on Web Module"
-                >
-                  Open BUSY on Web <ExternalLink size={11} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleTestBusy981}
-                  disabled={isTestingBusy981}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                    padding: '5px 8px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
-                    color: 'var(--text-secondary, #475569)',
-                    border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
-                    cursor: isTestingBusy981 ? 'not-allowed' : 'pointer'
-                  }}
-                  title="Re-test Port 981 connection"
-                >
-                  <RefreshCw size={11} className={isTestingBusy981 ? 'spin' : ''} />
-                  {isTestingBusy981 ? 'Testing...' : 'Test Port'}
-                </button>
-              </div>
-            </div>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/settings?tab=busy'); }}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--accent-primary, #2563eb)',
+                        color: '#ffffff',
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                      title="Open AdvPACK / PFA 9.1 Connector & Diagnostics"
+                    >
+                      AdvPACK Connector <ExternalLink size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); fetchDiagnostics(); }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
+                        color: 'var(--text-secondary, #475569)',
+                        border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
+                        cursor: 'pointer'
+                      }}
+                      title="Refresh AdvPACK & FoxPro checks"
+                    >
+                      <RefreshCw size={11} />
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* ── CARD 1: Sync BDS (Real-Time Watcher) ── */}
+                <div style={{
+                  background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
+                  border: isWatcherSyncing ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
+                  borderRadius: '10px',
+                  padding: '10px',
+                  marginBottom: '8px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
+                      <Zap size={14} color={watcherColor} className={isWatcherSyncing || isTriggeringBds ? 'spin' : ''} />
+                      <span>Sync BDS (Watcher)</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {bdsWatcher?.isBusyWriting && (
+                        <span style={{
+                          fontSize: '9.5px',
+                          fontWeight: 700,
+                          padding: '1px 6px',
+                          borderRadius: '9999px',
+                          background: 'rgba(245, 158, 11, 0.2)',
+                          color: '#f59e0b',
+                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}>
+                          <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#f59e0b' }} />
+                          BUSY Writing...
+                        </span>
+                      )}
+                      <span style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 7px',
+                        borderRadius: '9999px',
+                        background: isWatcherSyncing || isTriggeringBds ? 'rgba(245, 158, 11, 0.15)' : (isWatcherActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)'),
+                        color: isWatcherSyncing || isTriggeringBds ? '#f59e0b' : (isWatcherActive ? '#10b981' : '#64748b'),
+                        border: `1px solid ${isWatcherSyncing || isTriggeringBds ? 'rgba(245, 158, 11, 0.3)' : (isWatcherActive ? 'rgba(16, 185, 129, 0.3)' : 'rgba(148, 163, 184, 0.3)')}`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: watcherColor }} />
+                        {isWatcherSyncing || isTriggeringBds ? 'SYNCING...' : isWatcherActive ? 'LIVE WATCHING' : 'DISABLED'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.4 }}>
+                    <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={bdsWatcher?.watchedPath || 'Not configured'}>
+                      📁 {bdsWatcher?.watchedPath || 'Not configured'}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', marginTop: '2px', color: 'var(--text-tertiary, #94a3b8)' }}>
+                      <span>Triggers: <strong>{bdsWatcher?.totalTriggers || 0}</strong></span>
+                      <span>{bdsWatcher?.lastFileChanged ? `Last: ${bdsWatcher.lastFileChanged}` : 'Direct BDS Mode'}</span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={handleTriggerBdsSync}
+                      disabled={isTriggeringBds || isWatcherSyncing}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--accent-primary, #2563eb)',
+                        color: '#ffffff',
+                        border: 'none',
+                        cursor: (isTriggeringBds || isWatcherSyncing) ? 'not-allowed' : 'pointer'
+                      }}
+                      title="Trigger immediate BDS incremental sync"
+                    >
+                      <RefreshCw size={11} className={isTriggeringBds || isWatcherSyncing ? 'spin' : ''} />
+                      {isTriggeringBds || isWatcherSyncing ? 'Syncing...' : 'Trigger Sync'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/settings'); }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
+                        color: 'var(--text-secondary, #475569)',
+                        border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
+                        cursor: 'pointer'
+                      }}
+                      title="Configure BDS File Watcher in Settings"
+                    >
+                      Configure <ChevronRight size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* ── CARD 2: BUSY 981 Server ── */}
+                <div style={{
+                  background: 'var(--glass-bg-subtle, rgba(0,0,0,0.02))',
+                  border: '1px solid var(--border-subtle, rgba(0,0,0,0.08))',
+                  borderRadius: '10px',
+                  padding: '10px',
+                  marginBottom: '10px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12px' }}>
+                      <Server size={14} color={busy981Color} />
+                      <span>BUSY 981 Server</span>
+                    </div>
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '2px 7px',
+                      borderRadius: '9999px',
+                      background: isBusy981Online ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.12)',
+                      color: isBusy981Online ? '#10b981' : '#f59e0b',
+                      border: `1px solid ${isBusy981Online ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}>
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: busy981Color }} />
+                      {isBusy981Online ? `PORT 981 ONLINE${busy981?.latencyMs ? ` (${busy981.latencyMs}ms)` : ''}` : 'PORT 981 OFFLINE'}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', marginBottom: '8px', lineHeight: 1.4 }}>
+                    {isBusy981Online ? (
+                      <span>Direct bidirectional web connector running on port 981</span>
+                    ) : (
+                      <span>Port 981 offline • Direct BDS Database Engine is actively running</span>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/busy-on-web'); }}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--accent-primary, #2563eb)',
+                        color: '#ffffff',
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                      title="Open BUSY on Web Module"
+                    >
+                      Open BUSY on Web <ExternalLink size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTestBusy981}
+                      disabled={isTestingBusy981}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        padding: '5px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        background: 'var(--glass-bg-hover, rgba(0,0,0,0.05))',
+                        color: 'var(--text-secondary, #475569)',
+                        border: '1px solid var(--border-subtle, rgba(0,0,0,0.1))',
+                        cursor: isTestingBusy981 ? 'not-allowed' : 'pointer'
+                      }}
+                      title="Re-test Port 981 connection"
+                    >
+                      <RefreshCw size={11} className={isTestingBusy981 ? 'spin' : ''} />
+                      {isTestingBusy981 ? 'Testing...' : 'Test Port'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* ── CORE SYSTEM METRICS & SERVICES ── */}
             <div style={{
@@ -582,6 +884,17 @@ const StatusIndicators = () => {
                 <span style={{ color: 'var(--text-tertiary, #64748b)' }}>Watchdog Status:</span>
                 <span style={{ color: '#10b981', fontWeight: '600' }}>Active & Guarding</span>
               </div>
+              {isAdv && advAutoShare && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ color: 'var(--text-tertiary, #64748b)' }}>AdvPACK Studio:</span>
+                  <span
+                    onClick={(e) => { e.stopPropagation(); setShowDiagModal(false); navigate('/whatsapp-suite?tab=erp-autoshare'); }}
+                    style={{ color: advAutoShare.enabled ? '#10b981' : '#f59e0b', fontWeight: '600', cursor: 'pointer' }}
+                  >
+                    {advAutoShare.enabled ? `LIVE ON (${advAutoShare.sentToday || 0} today)` : 'PAUSED'} ↗
+                  </span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: 'var(--text-tertiary, #64748b)' }}>WhatsApp Gateway:</span>
                 <span 

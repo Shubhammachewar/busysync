@@ -1,4 +1,4 @@
-const { resolveCompanyAndFy } = require('../utils/companyHelper');
+const { resolveCompanyAndFy, resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
@@ -13,16 +13,17 @@ router.use(async (req, res, next) => {
   next();
 });
 
-const getOrCreateSettings = async (companyId = 'COMP0001') => {
+const getOrCreateSettings = async (companyId = '') => {
+  const effectiveCompId = (companyId && String(companyId).trim()) || await resolvePrimaryCompanyCode(prisma);
   let settings = await prisma.loyaltySettings.findFirst({
-    where: companyId ? { companyId } : {}
+    where: effectiveCompId ? { companyId: effectiveCompId } : {}
   });
   if (!settings) {
     settings = await prisma.loyaltySettings.findFirst();
   }
   if (!settings) {
     settings = await prisma.loyaltySettings.create({
-      data: { companyId: companyId || 'COMP0001', enabled: true, autoCalculateOnSync: false }
+      data: { companyId: effectiveCompId, enabled: true, autoCalculateOnSync: false }
     });
   }
   return settings;
@@ -31,7 +32,7 @@ const getOrCreateSettings = async (companyId = 'COMP0001') => {
 // ─── 1. Executive Loyalty Analytics & KPIs ──────────────────────────────────
 router.get('/analytics', async (req, res) => {
   try {
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
 
     // 1. Fetch loyalty settings
     const settings = await getOrCreateSettings(compId);
@@ -162,11 +163,11 @@ router.get('/analytics', async (req, res) => {
 // ─── 2. Customer Directory & Leaderboard with Tier Progress ─────────────────
 router.get('/customers', async (req, res) => {
   try {
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
     const { q, tierId } = req.query;
 
     const tiers = await prisma.loyaltyTier.findMany({
-      where: { companyId: compId },
+      where: compId ? { companyId: compId } : {},
       orderBy: { minPoints: 'asc' }
     });
 
@@ -257,7 +258,7 @@ router.get('/customers', async (req, res) => {
 router.get('/customers/:accountCode', async (req, res) => {
   try {
     const { accountCode } = req.params;
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
 
     const account = await prisma.account.findUnique({
       where: { masterCode: accountCode }
@@ -351,7 +352,7 @@ router.post('/adjust-points', async (req, res) => {
     const pts = Number(points);
     if (isNaN(pts) || pts === 0) return res.status(400).json({ error: 'Valid non-zero points value is required' });
 
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
 
     let loyalty = await prisma.customerLoyalty.findUnique({ where: { accountCode } });
     if (!loyalty) {
@@ -460,7 +461,7 @@ router.delete('/rules/:itemCode', async (req, res) => {
 // ─── 6. Tier Management ────────────────────────────────────────────────────
 router.get('/tiers', async (req, res) => {
   try {
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
     let tiers = await prisma.loyaltyTier.findMany({
       include: {
         _count: { select: { customers: true } }
@@ -495,7 +496,7 @@ router.get('/tiers', async (req, res) => {
 router.post('/tiers', async (req, res) => {
   try {
     const { id, name, minPoints, benefits, companyId } = req.body || {};
-    const compId = companyId || req.resolved?.companyId || 'COMP0001';
+    const compId = companyId || req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
     let tier;
     if (id) {
       tier = await prisma.loyaltyTier.update({
@@ -525,7 +526,7 @@ router.delete('/tiers/:id', async (req, res) => {
 // ─── 7. Loyalty Settings ───────────────────────────────────────────────────
 router.get('/settings', async (req, res) => {
   try {
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
     const settings = await getOrCreateSettings(compId);
     res.json(settings);
   } catch (error) {
@@ -553,7 +554,7 @@ router.post('/settings', async (req, res) => {
     } else {
       settings = await prisma.loyaltySettings.create({
         data: {
-          companyId: 'COMP0001',
+          companyId: req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma),
           enabled: true,
           autoCalculateOnSync: false,
           ...updateData
@@ -637,7 +638,7 @@ router.post('/settings/test', async (req, res) => {
 router.post('/recalculate', async (req, res) => {
   try {
     const SyncEngine = require('../services/syncEngine');
-    const compId = req.resolved?.companyId || 'COMP0001';
+    const compId = req.resolved?.companyId || await resolvePrimaryCompanyCode(prisma);
 
     const settings = await prisma.loyaltySettings.findUnique({ where: { companyId: compId } });
     if (settings && settings.enabled === false) {

@@ -110,9 +110,9 @@ class PfaDbfReader {
       fs.readSync(fd, headerBuf, 0, 32, 0);
 
       const magic = headerBuf[0];
-      const headerNumRecs = headerBuf.readInt32LE(4);
-      const headerLen = headerBuf.readInt16LE(8);
-      const recLen = headerBuf.readInt16LE(10);
+      const headerNumRecs = headerBuf.readUInt32LE(4);
+      const headerLen = headerBuf.readUInt16LE(8);
+      const recLen = headerBuf.readUInt16LE(10);
 
       // FoxPro often delays updating header numRecs during active POS transactions.
       // Calculate authentic record count from physical file size so uncommitted records are read:

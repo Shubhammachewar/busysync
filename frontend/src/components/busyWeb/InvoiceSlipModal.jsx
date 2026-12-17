@@ -75,11 +75,11 @@ const INDIAN_STATES = {
 };
 
 const DEFAULT_BANK_SETTINGS = {
-  bankName: 'Bank of Maharashtra',
-  accountNo: '60184920491',
-  ifscCode: 'MAHB0000492',
-  branch: 'Soundad Branch',
-  upiId: '8928313708@okaxis',
+  bankName: '',
+  accountNo: '',
+  ifscCode: '',
+  branch: '',
+  upiId: '',
   terms: '1. Goods once sold will not be taken back.\n2. Interest @ 18% p.a. will be charged after due date.\n3. Certified that particulars are true and correct.\n4. Subject to local jurisdiction only.'
 };
 
@@ -105,30 +105,31 @@ export default function InvoiceSlipModal({
 
   const printAreaRef = useRef(null);
 
-  if (!isOpen || !billData) return null;
+  // Safe normalized bill reference so all hooks run unconditionally
+  const data = billData || {};
 
   // Company details
-  const compName = selectedCompany?.name || billData.companyName || 'BusySync Enterprise';
-  const compGst = selectedCompany?.gstin || selectedCompany?.gstNo || billData.companyGstin || '27AABCU9603R1ZM';
-  const compAddress = selectedCompany?.address || 'Main Road, Market Yard';
-  const compPhone = selectedCompany?.phone || selectedCompany?.mobile || '9876543210';
+  const compName = selectedCompany?.name || data.companyName || 'BusySync Business';
+  const compGst = selectedCompany?.gstin || selectedCompany?.gstNo || data.companyGstin || '';
+  const compAddress = selectedCompany?.address || '';
+  const compPhone = selectedCompany?.phone || selectedCompany?.mobile || '';
   const compStateCode = (compGst && compGst.length >= 2) ? compGst.substring(0, 2) : '27';
   const compStateName = INDIAN_STATES[compStateCode] || 'Maharashtra';
 
   // Bill metadata
-  const vchNo = billData.vchNo || 'DRAFT';
-  const billDate = billData.date ? new Date(billData.date).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
-  const billTime = billData.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const partyName = billData.partyName || 'Cash Customer';
-  const customerMobile = billData.mobileNo || billData.mobile || '';
-  const partyAddress = billData.address || billData.partyAddress || 'Local Counter';
-  const partyGst = billData.gstin || billData.gstNo || billData.partyGst || '';
+  const vchNo = data.vchNo || 'DRAFT';
+  const billDate = data.date ? new Date(data.date).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+  const billTime = data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const partyName = data.partyName || 'Cash Customer';
+  const customerMobile = data.mobileNo || data.mobile || '';
+  const partyAddress = data.address || data.partyAddress || 'Local Counter';
+  const partyGst = data.gstin || data.gstNo || data.partyGst || '';
   const partyStateCode = partyGst && partyGst.length >= 2 ? partyGst.substring(0, 2) : compStateCode;
   const partyStateName = INDIAN_STATES[partyStateCode] || compStateName;
   const isIntraState = !partyGst || partyStateCode === compStateCode;
 
   // Normalized Line Items
-  const items = (billData.items || []).map((it, idx) => {
+  const items = (data.items || []).map((it, idx) => {
     const qty = parseFloat(it.qty) || 1;
     const price = parseFloat(it.price || it.rate) || 0;
     const mrp = parseFloat(it.mrp) || price;
@@ -159,10 +160,11 @@ export default function InvoiceSlipModal({
   const totalQty = items.reduce((s, it) => s + it.qty, 0);
   const taxableTotal = items.reduce((s, it) => s + it.taxableAmt, 0);
   const totalTaxAmt = items.reduce((s, it) => s + it.taxAmt, 0);
-  const totalAmt = parseFloat(billData.totalAmt || billData.total || items.reduce((s, it) => s + it.lineTotal, 0)) || 0;
-  const discountAmt = parseFloat(billData.discountAmt || billData.discount || 0);
-  const freightAmt = parseFloat(billData.freightAmt || 0);
-  const roundOff = parseFloat(billData.roundOff || (totalAmt - Math.round(totalAmt)));
+  const totalAmt = parseFloat(data.totalAmt || data.total || items.reduce((s, it) => s + it.lineTotal, 0)) || 0;
+  const discountAmt = parseFloat(data.discountAmt || data.discount || 0);
+  const freightAmt = parseFloat(data.freightAmt || 0);
+  const roundOff = parseFloat(data.roundOff || (totalAmt - Math.round(totalAmt)));
+  const sundryList = Array.isArray(data.billSundries) ? data.billSundries : (Array.isArray(data.billSundry?.list) ? data.billSundry.list : []);
 
   // Statutory HSN/SAC Summary
   const hsnSummary = useMemo(() => {
@@ -196,7 +198,8 @@ export default function InvoiceSlipModal({
 
   // Dynamic UPI String for instant Scan-to-Pay
   const upiPayString = useMemo(() => {
-    const activeUpi = bankSettings.upiId || '8928313708@okaxis';
+    const activeUpi = (bankSettings.upiId || '').trim();
+    if (!activeUpi) return '';
     const cleanComp = encodeURIComponent(compName.replace(/[^\w\s]/gi, ''));
     const cleanInv = encodeURIComponent(`Bill-${vchNo}`);
     return `upi://pay?pa=${activeUpi}&pn=${cleanComp}&am=${totalAmt.toFixed(2)}&cu=INR&tn=${cleanInv}`;
@@ -297,6 +300,8 @@ export default function InvoiceSlipModal({
     toast.success('Invoice summary copied to clipboard!');
     setTimeout(() => setCopied(false), 2000);
   };
+
+  if (!isOpen || !billData) return null;
 
   return (
     <div 
@@ -755,23 +760,34 @@ export default function InvoiceSlipModal({
 
                   {/* Right: Sundries & Final Net Total */}
                   <div style={{ padding: '0.5rem 0.8rem', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                    {discountAmt > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#dc2626' }}>
-                        <span>Trade Discount:</span>
-                        <span>-₹{discountAmt.toFixed(2)}</span>
-                      </div>
-                    )}
-                    {freightAmt > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Freight &amp; Cartage:</span>
-                        <span>+₹{freightAmt.toFixed(2)}</span>
-                      </div>
-                    )}
-                    {roundOff !== 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
-                        <span>Round Off:</span>
-                        <span>{roundOff > 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}</span>
-                      </div>
+                    {sundryList.length > 0 ? (
+                      sundryList.map((s, idx) => (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', color: (s.amount < 0 || (s.name && s.name.toLowerCase().includes('discount'))) ? '#dc2626' : '#1e293b' }}>
+                          <span>{s.name || `Sundry ${s.code || s.sundryCode}`}{s.rate ? ` (${s.rate}%)` : ''}:</span>
+                          <span>{s.amount < 0 ? `-₹${Math.abs(s.amount).toFixed(2)}` : (s.name && s.name.toLowerCase().includes('discount') ? `-₹${Math.abs(s.amount).toFixed(2)}` : `+₹${Number(s.amount).toFixed(2)}`)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        {discountAmt > 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#dc2626' }}>
+                            <span>Trade Discount:</span>
+                            <span>-₹{discountAmt.toFixed(2)}</span>
+                          </div>
+                        )}
+                        {freightAmt > 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Freight &amp; Cartage:</span>
+                            <span>+₹{freightAmt.toFixed(2)}</span>
+                          </div>
+                        )}
+                        {roundOff !== 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+                            <span>Round Off:</span>
+                            <span>{roundOff > 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}</span>
+                          </div>
+                        )}
+                      </>
                     )}
                     <div style={{
                       display: 'flex',

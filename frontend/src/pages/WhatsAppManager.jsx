@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import ErpAutoSharePanel from '../components/ErpAutoSharePanel';
 import { 
   Users, MessageSquare, ShieldCheck, Search, RefreshCw, 
   Trash2, CheckCircle2, AlertCircle, Settings, UserPlus, Layers, Zap,
@@ -13,10 +15,80 @@ import QRCode from 'react-qr-code';
 import * as XLSX from 'xlsx';
 import { downloadGoogleContactsCsv } from '../utils/googleContactsCsv';
 import { exportToCsv } from '../utils/exportUtils';
+import WhatsAppHealthBadge from '../components/WhatsAppHealthBadge';
+import { useAuth } from '../contexts/AuthContext';
+import { getSoftwareMeta } from '../utils/softwareBadge';
+
+const PfaWhatsAppGateway = React.lazy(() => import('../components/whatsapp/PfaWhatsAppGateway'));
+
+export const formatDisplayPhone = (raw) => {
+  if (!raw) return '—';
+  const clean = String(raw).replace(/\D/g, '');
+  if (!clean) return '—';
+  // 10-digit Indian phone (starts with 6, 7, 8, 9)
+  if (clean.length === 10 && /^[6-9]/.test(clean)) {
+    return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
+  }
+  // 12-digit with 91 country code prefix
+  if (clean.length === 12 && clean.startsWith('91')) {
+    const last10 = clean.slice(2);
+    if (/^[6-9]/.test(last10)) {
+      return `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`;
+    }
+  }
+  // 11-digit with leading 0
+  if (clean.length === 11 && clean.startsWith('0')) {
+    const last10 = clean.slice(1);
+    if (/^[6-9]/.test(last10)) {
+      return `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`;
+    }
+  }
+  // If string already has a plus sign
+  if (String(raw).trim().startsWith('+')) {
+    return String(raw).trim();
+  }
+  if (clean.length === 10) {
+    return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
+  }
+  return clean;
+};
 
 export default function WhatsAppManager() {
-  // Navigation Tabs: 'contacts' (default) | 'builder' | 'register'
-  const [activeTab, setActiveTab] = useState('contacts');
+  const { selectedCompany } = useAuth();
+  const softwareKey = getSoftwareMeta(selectedCompany)?.key || 'BUSY';
+  if (softwareKey === 'ADV') {
+    let initialTab = 'directory';
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'erp-autoshare') initialTab = 'erp-autoshare';
+      else if (t === 'builder' || t === 'groups') initialTab = 'groups';
+    } catch (_) {}
+    return (
+      <React.Suspense fallback={<div className="content-card" style={{ padding: '2rem', textAlign: 'center' }}>Loading PFA WhatsApp Official Gateway…</div>}>
+        <PfaWhatsAppGateway initialTab={initialTab} />
+      </React.Suspense>
+    );
+  }
+  return <LegacyWhatsAppManager />;
+}
+
+function LegacyWhatsAppManager() {
+  const location = useLocation();
+  // Navigation Tabs: 'contacts' (default) | 'builder' | 'register' | 'erp-autoshare'
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      return t || 'contacts';
+    } catch {
+      return 'contacts';
+    }
+  });
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(location.search).get('tab');
+      if (t) setActiveTab(t);
+    } catch { /* ignore */ }
+  }, [location.search]);
 
   // Contact Manager Mode: 'SINGLE' | 'COMMUNITY' (Multi-group aggregate)
   const [viewMode, setViewMode] = useState('COMMUNITY');
@@ -251,10 +323,10 @@ export default function WhatsAppManager() {
   const handleDownloadSampleExcel = () => {
     try {
       const sampleRows = [
-        { "Farmer Name": "Ramesh Patil", "Mobile Number": "9823123456", "Village": "Soundad", "Crop / Notes": "Paddy, Cotton" },
-        { "Farmer Name": "Ganesh Bhoyar", "Mobile Number": "9422987654", "Village": "Dawwa", "Crop / Notes": "Soybean" },
-        { "Farmer Name": "Kisan Rahangdale", "Mobile Number": "8928112233", "Village": "Futala", "Crop / Notes": "Chilli, Vegetables" },
-        { "Farmer Name": "Vinod Nimbekar", "Mobile Number": "7744556677", "Village": "Shendurwafa", "Crop / Notes": "Wheat" }
+        { "Farmer Name": "Sample Farmer 1", "Mobile Number": "9000000001", "Village": "North Block", "Crop / Notes": "Paddy, Cotton" },
+        { "Farmer Name": "Sample Farmer 2", "Mobile Number": "9000000002", "Village": "East Block", "Crop / Notes": "Soybean" },
+        { "Farmer Name": "Sample Farmer 3", "Mobile Number": "9000000003", "Village": "West Block", "Crop / Notes": "Chilli, Vegetables" },
+        { "Farmer Name": "Sample Farmer 4", "Mobile Number": "9000000004", "Village": "South Block", "Crop / Notes": "Wheat" }
       ];
       const ws = XLSX.utils.json_to_sheet(sampleRows);
       const wb = XLSX.utils.book_new();
@@ -804,7 +876,7 @@ export default function WhatsAppManager() {
 
   // ─── Group Affix (Prefix & Suffix) Helpers ───
 
-  // Clean WhatsApp group title to a compact default affix (e.g. "🌾 कृषक 4 (साकोली)" -> "Krushak 4")
+  // Clean WhatsApp group title to a compact default affix (e.g. "Customer Group" -> "Customer Group")
   const cleanGroupTitleToSuffix = (title) => {
     if (!title) return '';
     let cleaned = title
@@ -1305,19 +1377,19 @@ export default function WhatsAppManager() {
       // Determine resolved name: with prefix & suffix if enabled
       let resolvedBaseName = (prependGroupPrefix || appendGroupSuffix) 
         ? (p.nameWithAffixes || p.nameWithSuffix || p.name) 
-        : (p.formattedNameVillage || p.name || p.busyAccountName || `Customer ${p.mobileNo}`);
+        : (p.formattedNameVillage || p.name || p.busyAccountName || (p.mobileNo ? `Customer ${p.mobileNo}` : 'WhatsApp Privacy User'));
 
       let groupLabel = defaultLabel;
       let notes = '';
 
-      if (isCommunity && p.groups && p.groups.length > 0) {
-        const gNames = p.groups.map(g => g.name.replace(/[:]/g, '-').trim());
+      if (isCommunity && p.groups && Array.isArray(p.groups) && p.groups.length > 0) {
+        const gNames = p.groups.map(g => (typeof g === 'string' ? g : (g?.name || 'Group')).replace(/[:]/g, '-').trim());
         groupLabel = `WhatsApp Community ::: ${gNames.join(' ::: ')}`;
-        notes = `Present in ${p.groupCount || 1} WhatsApp Groups: ${gNames.join(', ')} | Role: ${p.role}`;
+        notes = `Present in ${p.groupCount || p.groups.length || 1} WhatsApp Groups: ${gNames.join(', ')} | Role: ${p.role || 'Member'}`;
         if (p.groupPrefix) notes += ` | Prefix: ${p.groupPrefix}`;
         if (p.groupSuffix) notes += ` | Suffix: ${p.groupSuffix}`;
       } else {
-        notes = `WhatsApp Group: ${defaultLabel} | Role: ${p.role}${p.pushname ? ` | WhatsApp Name: ${p.pushname}` : ''}`;
+        notes = `WhatsApp Group: ${defaultLabel} | Role: ${p.role || 'Member'}${p.pushname ? ` | WhatsApp Name: ${p.pushname}` : ''}`;
         if (p.groupPrefix) notes += ` | Prefix: ${p.groupPrefix}`;
         if (p.groupSuffix) notes += ` | Suffix: ${p.groupSuffix}`;
       }
@@ -1380,20 +1452,24 @@ export default function WhatsAppManager() {
         'Busy Account Code',
         'Village / Station'
       ];
-      rows = participantsToExport.map((p, idx) => [
-        idx + 1,
-        (prependGroupPrefix || appendGroupSuffix) ? (p.nameWithAffixes || p.nameWithSuffix || p.name) : (p.formattedNameVillage || p.name || p.busyAccountName || `Customer ${p.mobileNo}`),
-        `'+91${p.mobileNo}`,
-        p.groupCount || (p.groups ? p.groups.length : 1),
-        p.groupNames || (p.groups ? p.groups.map(g => g.name).join('; ') : 'WhatsApp Group'),
-        p.isMultiGroup ? `YES (${p.groupCount} Groups)` : 'NO (1 Group)',
-        p.role || 'Member',
-        p.groupPrefix || '',
-        p.groupSuffix || '',
-        p.isBusyCustomer ? 'YES' : 'NO',
-        p.accountCode || '',
-        p.town || ''
-      ]);
+      rows = participantsToExport.map((p, idx) => {
+        const cleanMobile = p.mobileNo ? String(p.mobileNo).replace(/\D/g, '').slice(-10) : '';
+        const fallback = cleanMobile ? `Customer ${cleanMobile}` : 'WhatsApp Privacy User';
+        return [
+          idx + 1,
+          (prependGroupPrefix || appendGroupSuffix) ? (p.nameWithAffixes || p.nameWithSuffix || p.name) : (p.formattedNameVillage || p.name || p.busyAccountName || fallback),
+          cleanMobile ? `'+91${cleanMobile}` : (p.isLid ? 'Privacy Protected' : ''),
+          p.groupCount || (Array.isArray(p.groups) ? p.groups.length : 1),
+          p.groupNames || (Array.isArray(p.groups) ? p.groups.map(g => (typeof g === 'string' ? g : (g?.name || 'Group'))).join('; ') : 'WhatsApp Group'),
+          p.isMultiGroup ? `YES (${p.groupCount || (Array.isArray(p.groups) ? p.groups.length : 1)} Groups)` : 'NO (1 Group)',
+          p.role || 'Member',
+          p.groupPrefix || '',
+          p.groupSuffix || '',
+          p.isBusyCustomer ? 'YES' : 'NO',
+          p.accountCode || '',
+          p.town || ''
+        ];
+      });
     } else {
       const gName = currentGroup ? currentGroup.name : 'WhatsApp Group';
       headers = [
@@ -1408,18 +1484,22 @@ export default function WhatsAppManager() {
         'Village / Town',
         'WhatsApp Group'
       ];
-      rows = participantsToExport.map((p, idx) => [
-        idx + 1,
-        (prependGroupPrefix || appendGroupSuffix) ? (p.nameWithAffixes || p.nameWithSuffix || p.name) : (p.formattedNameVillage || p.name || p.busyAccountName || `Customer ${p.mobileNo}`),
-        `'+91${p.mobileNo}`,
-        p.role || 'Member',
-        p.groupPrefix || singleGroupPrefixDraft || '',
-        p.groupSuffix || singleGroupSuffixDraft || '',
-        p.isBusyCustomer ? 'YES' : 'NO',
-        p.accountCode || '',
-        p.town || '',
-        gName
-      ]);
+      rows = participantsToExport.map((p, idx) => {
+        const cleanMobile = p.mobileNo ? String(p.mobileNo).replace(/\D/g, '').slice(-10) : '';
+        const fallback = cleanMobile ? `Customer ${cleanMobile}` : 'WhatsApp Privacy User';
+        return [
+          idx + 1,
+          (prependGroupPrefix || appendGroupSuffix) ? (p.nameWithAffixes || p.nameWithSuffix || p.name) : (p.formattedNameVillage || p.name || p.busyAccountName || fallback),
+          cleanMobile ? `'+91${cleanMobile}` : (p.isLid ? 'Privacy Protected' : ''),
+          p.role || 'Member',
+          p.groupPrefix || singleGroupPrefixDraft || '',
+          p.groupSuffix || singleGroupSuffixDraft || '',
+          p.isBusyCustomer ? 'YES' : 'NO',
+          p.accountCode || '',
+          p.town || '',
+          gName
+        ];
+      });
     }
 
     exportToCsv(safeFilename, headers, rows);
@@ -1440,7 +1520,7 @@ export default function WhatsAppManager() {
       .map(p => p.mobileNo)
       .filter(Boolean)
       .map(n => String(n).replace(/[^0-9]/g, '').slice(-10))
-      .filter(n => n.length === 10);
+      .filter(n => n.length === 10 && /^[6-9]/.test(n));
 
     const uniqueNumbers = [...new Set(numbers)];
     if (uniqueNumbers.length === 0) {
@@ -1626,6 +1706,8 @@ export default function WhatsAppManager() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <WhatsAppHealthBadge showFullDetails={false} />
+
             <button
               onClick={() => {
                 fetchData();
@@ -1704,6 +1786,14 @@ export default function WhatsAppManager() {
         </button>
 
         <button
+          onClick={() => setActiveTab('erp-autoshare')}
+          className={`wa-nav-tab-btn ${activeTab === 'erp-autoshare' ? 'active-emerald' : ''}`}
+        >
+          <ShieldCheck size={16} />
+          <span>ERP Auto-Share</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('builder')}
           className={`wa-nav-tab-btn ${activeTab === 'builder' ? 'active-emerald' : ''}`}
         >
@@ -1743,8 +1833,43 @@ export default function WhatsAppManager() {
       {/* ═════════════════════════════════════════════════════════════════════ */}
       {/* TAB 1: COMMUNITY CONTACTS & OVERLAP STUDIO                           */}
       {/* ═════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'erp-autoshare' && <ErpAutoSharePanel />}
       {activeTab === 'contacts' && (
         <div>
+          {groups.length === 0 && !loading && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(239, 68, 68, 0.06) 100%)',
+              border: '1.5px solid rgba(245, 158, 11, 0.3)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '1rem 1.25rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem',
+              flexWrap: 'wrap'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <AlertCircle size={22} color="#f59e0b" style={{ flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                    No WhatsApp Groups Loaded Yet
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+                    Ensure your WhatsApp Gateway is connected in the top status bar. You can click &quot;Refresh Groups&quot; to fetch the latest group list from your WhatsApp session.
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => fetchData()}
+                className="btn btn-secondary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700 }}
+              >
+                <RefreshCw size={14} />
+                <span>Refresh Groups Now</span>
+              </button>
+            </div>
+          )}
           
           {/* Mode Switcher & Community Control Banner */}
           <div className="content-card" style={{ marginBottom: '1.25rem', border: '1px solid rgba(59, 130, 246, 0.22)', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
@@ -2072,7 +2197,7 @@ export default function WhatsAppManager() {
                         </label>
                         <input
                           type="text"
-                          placeholder="e.g. Krushak-4"
+                          placeholder="e.g. VIP Group"
                           value={singleGroupPrefixDraft}
                           onChange={e => setSingleGroupPrefixDraft(e.target.value)}
                           style={{
@@ -2096,7 +2221,7 @@ export default function WhatsAppManager() {
                         </label>
                         <input
                           type="text"
-                          placeholder="e.g. Krushak-4"
+                          placeholder="e.g. Customers"
                           value={singleGroupSuffixDraft}
                           onChange={e => setSingleGroupSuffixDraft(e.target.value)}
                           style={{
@@ -2478,14 +2603,14 @@ export default function WhatsAppManager() {
                                 border: p.isBusyCustomer ? '1.5px solid rgba(16, 185, 129, 0.35)' : '1.5px solid rgba(245, 158, 11, 0.35)'
                               }}
                             >
-                              {(p.name || p.formattedNameVillage || p.partyName || 'U').charAt(0).toUpperCase()}
+                              {(p.name || p.formattedNameVillage || p.partyName || (p.mobileNo ? 'C' : 'P')).charAt(0).toUpperCase()}
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                                 <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.875rem' }}>
                                   {(prependGroupPrefix || appendGroupSuffix)
                                     ? (p.nameWithAffixes || p.nameWithSuffix || p.name)
-                                    : (p.formattedNameVillage || p.busyAccountName || p.name || `Customer ${p.mobileNo}`)}
+                                    : (p.formattedNameVillage || p.busyAccountName || p.name || (p.mobileNo ? `Customer ${p.mobileNo}` : 'WhatsApp Privacy User'))}
                                 </span>
                                 {p.groupPrefix && (
                                   <span style={{
@@ -2546,21 +2671,40 @@ export default function WhatsAppManager() {
                         {/* Mobile Number */}
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--accent-primary)', fontSize: '0.875rem' }}>
-                              {p.mobileNo ? `+91 ${p.mobileNo}` : '—'}
-                            </span>
-                            {p.mobileNo && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(p.mobileNo);
-                                  showToast(`Copied ${p.mobileNo}`);
-                                }}
-                                title="Copy mobile number"
-                                style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '0.15rem', display: 'inline-flex' }}
-                              >
-                                <Copy size={12} />
-                              </button>
+                            {p.mobileNo ? (
+                              <>
+                                <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--accent-primary)', fontSize: '0.875rem', letterSpacing: '0.02em' }}>
+                                  {formatDisplayPhone(p.mobileNo)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const clean = String(p.mobileNo).replace(/\D/g, '').slice(-10);
+                                    navigator.clipboard?.writeText(clean);
+                                    showToast(`Copied ${clean}`);
+                                  }}
+                                  title="Copy 10-digit mobile number"
+                                  style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '0.15rem', display: 'inline-flex' }}
+                                >
+                                  <Copy size={12} />
+                                </button>
+                              </>
+                            ) : (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                color: '#f59e0b',
+                                background: 'rgba(245, 158, 11, 0.1)',
+                                border: '1px solid rgba(245, 158, 11, 0.25)',
+                                padding: '0.15rem 0.45rem',
+                                borderRadius: '6px'
+                              }}>
+                                <Shield size={11} color="#f59e0b" />
+                                <span>Privacy Protected</span>
+                              </span>
                             )}
                           </div>
                         </td>
@@ -3193,11 +3337,11 @@ export default function WhatsAppManager() {
                 Combined Live Preview:
               </span>
               <span style={{ fontSize: '0.825rem', fontWeight: 800, color: '#10b981' }}>
-                {formatAffixesPreview('Padmakar Lanje, Shindipar', {
-                  prefix: customStaticPrefix || 'Krushak-4',
+                {formatAffixesPreview('Sample Customer, Market City', {
+                  prefix: customStaticPrefix || 'Customer Group',
                   prefixFormat: groupPrefixFormat,
                   prependPrefix: prependGroupPrefix,
-                  suffix: 'Krushak-4',
+                  suffix: 'VIP',
                   suffixFormat: groupSuffixFormat,
                   appendSuffix: appendGroupSuffix
                 })}
@@ -3727,7 +3871,7 @@ export default function WhatsAppManager() {
                       </div>
                       <div>
                         <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>Mobile Number:</span>
-                        <div style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--accent-primary)' }}>+91 {lookupResult.mobileNo}</div>
+                        <div style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--accent-primary)' }}>{formatDisplayPhone(lookupResult.mobileNo)}</div>
                       </div>
                       <div>
                         <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>Source:</span>
@@ -4047,7 +4191,7 @@ export default function WhatsAppManager() {
                   <button
                     type="button"
                     onClick={() => setShowBuilderSettingsModal(true)}
-                    title="Open Settings &amp; DM Templates (Anti-Ban Limits)"
+                    title="Open Group Speed &amp; Welcome Message Settings"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -4093,7 +4237,7 @@ export default function WhatsAppManager() {
                     }}
                   >
                     <Wheat size={15} />
-                    <span>ERP Gap &amp; Segmentation</span>
+                    <span>Customers Missing in Groups</span>
                   </button>
                   <button
                     type="button"
@@ -4226,7 +4370,7 @@ export default function WhatsAppManager() {
                 <button
                   type="button"
                   onClick={() => setShowBuilderSettingsModal(true)}
-                  title="Configure Community Builder Anti-Ban Limits & DM Templates"
+                  title="Set Safe Sending Speed & Welcome Message"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -4259,7 +4403,7 @@ export default function WhatsAppManager() {
                         <div>
                           <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#10b981' }}>Auto-Add Engine is Actively Running in Background</span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginLeft: '0.5rem' }}>
-                            ({builderStatus.queueRemaining || 0} farmers remaining in queue • {builderStatus.stats?.totalAddedToday || 0} added today)
+                            ({builderStatus?.queueRemaining || 0} farmers remaining in queue • {builderStatus?.stats?.totalAddedToday || 0} added today)
                           </span>
                         </div>
                       </div>
@@ -4578,10 +4722,10 @@ export default function WhatsAppManager() {
                       <div>
                         <h4 style={{ margin: '0 0 0.2rem 0', fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           <Activity size={16} color="#8b5cf6" />
-                          <span>Recent Community Additions &amp; Dispatch Log</span>
+                          <span>Recent Group Members &amp; Message Log</span>
                         </h4>
                         <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                          Live trail of additions and privacy fallback DMs handled by the anti-ban engine.
+                          Recent group additions and private welcome messages sent safely.
                         </p>
                       </div>
 
@@ -4848,7 +4992,7 @@ export default function WhatsAppManager() {
                       <div style={{ background: 'rgba(249, 115, 22, 0.05)', border: '1px solid rgba(249, 115, 22, 0.25)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                         <Shield size={16} color="#f97316" />
                         <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                          <strong>Anti-Ban Protection Active:</strong> Broadcasts are sequentially paced with randomized 3.5s–5s delays between groups to prevent WhatsApp rate limits.
+                          <strong>Safe Sending Speed ON:</strong> Messages wait 3.5s–5s between groups so your WhatsApp number stays safe.
                         </span>
                       </div>
 
@@ -4876,7 +5020,7 @@ export default function WhatsAppManager() {
                           <Send size={16} />
                           <span>
                             {broadcastSending
-                              ? 'Dispatching Broadcast to Groups...'
+                              ? 'Sending Message to Groups...'
                               : `Broadcast to ${(broadcastGroups.length > 0 ? broadcastGroups : effectiveBuilderSelectedGroupIds).length} Community Groups`}
                           </span>
                         </button>
@@ -4917,15 +5061,15 @@ export default function WhatsAppManager() {
                             🌾
                           </div>
                           <div>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Shubham Krushi Kendra Community</div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{posterCustomShop || posterData?.shopName || 'Business Store'} Community</div>
                             <div style={{ fontSize: '0.68rem', color: '#8696a0' }}>850 participants</div>
                           </div>
                         </div>
 
                         <div style={{ background: '#005c4b', padding: '0.75rem 0.85rem', borderRadius: '8px 8px 8px 0px', maxWidth: '90%', alignSelf: 'flex-start', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.82rem', lineHeight: '1.4', color: '#e9edef' }}>
                           {broadcastMessage
-                            .replace(/{{shopName}}/gi, 'Shubham Krushi Kendra')
-                            .replace(/{{shopPhone}}/gi, '+91 94221 58242')
+                            .replace(/{{shopName}}/gi, posterCustomShop || posterData?.shopName || 'Business Store')
+                            .replace(/{{shopPhone}}/gi, posterData?.shopPhone || '')
                             .replace(/{{date}}/gi, new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }))}
                           <div style={{ textAlign: 'right', fontSize: '0.65rem', color: 'rgba(255,255,255,0.6)', marginTop: '0.35rem' }}>
                             {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ✓✓
@@ -5109,7 +5253,7 @@ export default function WhatsAppManager() {
                               <tr key={m.id || idx}>
                                 <td style={{ color: 'var(--text-tertiary)' }}>{idx + 1}</td>
                                 <td style={{ fontWeight: 600 }}>{m.partyName}</td>
-                                <td>{m.mobileNo}</td>
+                                <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--accent-primary)' }}>{formatDisplayPhone(m.mobileNo)}</td>
                                 <td style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{m.groupName}</td>
                                 <td style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{m.daysSinceAdded ? `${m.daysSinceAdded}d` : '—'}</td>
                                 <td>
@@ -5459,7 +5603,7 @@ export default function WhatsAppManager() {
                             <tr key={lead.id}>
                               <td style={{ color: 'var(--text-tertiary)' }}>{idx + 1}</td>
                               <td style={{ fontWeight: 600 }}>{lead.name}</td>
-                              <td>{lead.mobileNo}</td>
+                              <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--accent-primary)' }}>{formatDisplayPhone(lead.mobileNo)}</td>
                               <td>{lead.village || '—'}</td>
                               <td>{lead.crop || lead.notes || '—'}</td>
                               <td>
@@ -5870,7 +6014,7 @@ export default function WhatsAppManager() {
                             <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.4rem' }}>
                               <input
                                 type="text"
-                                placeholder="Search village (e.g. Soundad, Parsodi)..."
+                                placeholder="Search village / area..."
                                 value={villageFilter === 'ALL' ? '' : villageFilter}
                                 onChange={e => setVillageFilter(e.target.value.trim() ? e.target.value : 'ALL')}
                                 className="input-field"
@@ -6235,7 +6379,7 @@ export default function WhatsAppManager() {
                                     <tr key={c.mobileNo + idx}>
                                       <td style={{ color: 'var(--text-tertiary)' }}>{idx + 1}</td>
                                       <td style={{ fontWeight: 600 }}>{c.name}</td>
-                                      <td>{c.mobileNo}</td>
+                                      <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--accent-primary)' }}>{formatDisplayPhone(c.mobileNo)}</td>
                                       <td>{c.village || '—'}</td>
                                       <td>{c.crop || c.notes || '—'}</td>
                                       <td>
@@ -6545,7 +6689,7 @@ export default function WhatsAppManager() {
                            </tr>
                          </thead>
                          <tbody>
-                           {builderStatus.stats.recentAdds.map((add, idx) => (
+                           {(builderStatus?.stats?.recentAdds || []).map((add, idx) => (
                              <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                                <td style={{ padding: '0.75rem 1rem', fontWeight: 600, color: 'var(--accent-primary)' }}>{add.groupName}</td>
                                <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{add.partyName}</td>

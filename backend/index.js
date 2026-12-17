@@ -1,4 +1,53 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+
+// Guarantee essential environment variables and directory structure on client PCs
+const prismaDbPath = path.join(__dirname, 'prisma', 'dev.db');
+const rootDbPath = path.join(__dirname, 'dev.db');
+const templateDbPath = path.join(__dirname, 'data', 'template.db');
+const distDbPath = path.join(__dirname, 'prisma', 'dev_dist.db');
+const cleanDistDbPath = path.join(__dirname, 'prisma', 'clean_dist.db');
+
+// Ensure directory exists
+if (!fs.existsSync(path.join(__dirname, 'prisma'))) {
+  try { fs.mkdirSync(path.join(__dirname, 'prisma'), { recursive: true }); } catch (_) {}
+}
+
+// Self-heal dev.db on fresh installation if missing
+if (!fs.existsSync(prismaDbPath) || fs.statSync(prismaDbPath).size === 0) {
+  const candidate = [templateDbPath, distDbPath, cleanDistDbPath, rootDbPath].find(p => fs.existsSync(p) && fs.statSync(p).size > 0);
+  if (candidate) {
+    try {
+      fs.copyFileSync(candidate, prismaDbPath);
+      console.log(`[Database Resilience] Self-healed dev.db from ${candidate}`);
+    } catch (copyErr) {
+      console.warn('[Database Resilience] Warning copying db template:', copyErr.message);
+    }
+  }
+}
+
+// Guarantee absolute path for Prisma to avoid cwd inconsistencies
+process.env.DATABASE_URL = `file:${prismaDbPath}`;
+
+if (!process.env.PORT) {
+  process.env.PORT = '3001';
+}
+
+// Ensure essential application folders exist to prevent ENOENT crashes
+const requiredDirs = [
+  path.join(__dirname, 'prisma'),
+  path.join(__dirname, 'uploads'),
+  path.join(__dirname, 'uploads', 'branding'),
+  path.join(__dirname, 'data'),
+  path.join(__dirname, 'data', 'baileys_auth'),
+  path.join(__dirname, 'logs')
+];
+for (const dir of requiredDirs) {
+  if (!fs.existsSync(dir)) {
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (_) { }
+  }
+}
 
 const WORKER_TYPE = process.env.WORKER_TYPE || 'all';
 const IS_API = WORKER_TYPE === 'all' || WORKER_TYPE === 'api';
@@ -16,14 +65,12 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('[System] Caught unhandledRejection (non-fatal):', reason?.stack || reason?.message || reason);
 });
 
-const fs = require('fs');
-const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const cron = require('node-cron');
 const http = require('http');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('./src/utils/prismaClient');
+const prisma = getSharedPrisma();
 const dashboardRoutes = require('./src/routes/dashboardRoutes');
 const crmRoutes = require('./src/routes/crmRoutes');
 const loyaltyRoutes = require('./src/routes/loyaltyRoutes');
@@ -36,6 +83,7 @@ const whatsappService = require('./src/services/whatsappService');
 const SyncEngine = require('./src/services/syncEngine');
 const tunnelService = require('./src/services/tunnelService');
 const bdsWatcherService = require('./src/services/bdsWatcherService');
+const { unifiedSyncScheduler } = require('./src/services/unifiedSyncScheduler');
 let advWatcherService = null;
 try {
   const advModule = fs.existsSync(path.join(__dirname, 'AdvPack'))
@@ -48,10 +96,9 @@ try {
 const communityBuilderService = require('./src/services/communityBuilderService');
 const busyWebRoutes = require('./src/routes/busyWebRoutes');
 
-const { tunnelGuard } = require('./src/middleware/tunnelGuard');
+const { tunnelGuard, isTunnelOrExternalRequest } = require('./src/middleware/tunnelGuard');
 const { sanitizeInput } = require('./src/middleware/sanitizeInput');
 const { requireAuth } = require('./src/middleware/authMiddleware');
-const { demoIsolationGuard } = require('./src/middleware/demoIsolationGuard');
 
 const compression = require('compression');
 
@@ -136,7 +183,6 @@ app.get('/health', (req, res) => {
 // Global Security & Input Sanitization Middlewares
 app.use(sanitizeInput);
 app.use(tunnelGuard);
-app.use(demoIsolationGuard);
 
 // Public API Routes (Authentication, Passbook Magic Links, Supplier Portal Login)
 app.use('/api/auth', authRoutes);
@@ -153,11 +199,53 @@ app.use('/api/license', licenseRoutes);
 app.use('/api/ota', require('./src/routes/otaRoutes'));
 app.use(licenseGuard);
 
+// Direct BDS Watcher Sync Status & Company Switch Endpoints
+app.get('/api/sync/status', (req, res) => {
+  const companyCode = req.query.companyCode || req.query.companyId || null;
+  res.json(bdsWatcherService.getStatus(companyCode));
+});
+app.post('/api/sync/switch-company', async (req, res) => {
+  try {
+    const { companyCode, companyId, folderPath } = req.body || {};
+    let code = companyCode;
+    if (!code && companyId) {
+      const { PrismaClient } = require('@prisma/client');
+      const prisma = new PrismaClient();
+      const comp = await prisma.company.findUnique({ where: { id: companyId }, select: { companyCode: true } });
+      code = comp?.companyCode;
+    }
+    if (!code) return res.status(400).json({ error: 'companyCode is required' });
+    const status = await bdsWatcherService.switchCompany(code, folderPath);
+    res.json({ success: true, status });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+app.post('/api/sync/fast-sync', async (req, res) => {
+  try {
+    const { companyCode } = req.body || {};
+    const result = await bdsWatcherService.triggerManual(companyCode);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+app.post('/api/sync/trigger', async (req, res) => {
+  try {
+    const { companyCode } = req.body || {};
+    const result = await bdsWatcherService.triggerManual(companyCode);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Protected ERP Routes (Guarded by JWT Authentication)
 app.use('/api/dashboards', requireAuth, dashboardRoutes);
 app.use('/api/dashboards/payment-analytics', requireAuth, paymentAnalyticsRoutes);
 app.use('/api/crm', crmRoutes); // crmRoutes allows /busy-send for Busy ERP and guards other endpoints with requireAuth
 app.use('/api/crm/google-contacts', requireAuth, googleContactsRoutes);
+app.use('/api/whatsapp/erp-autoshare', requireAuth, require('./src/routes/erpAutoShareRoutes'));
 app.use('/api/loyalty', requireAuth, loyaltyRoutes);
 app.use('/api/crop-scheduler', requireAuth, cropSchedulerRoutes);
 app.use('/api/cfo', requireAuth, require('./src/routes/cfoDashboardRoutes'));
@@ -167,16 +255,28 @@ app.use('/api/gst', requireAuth, require('./src/routes/gstRoutes'));
 app.use('/api/dashboards/gst', requireAuth, require('./src/routes/gstRoutes'));
 app.use('/api/report-builder', requireAuth, require('./src/routes/reportBuilderRoutes'));
 app.use('/api/sathi', requireAuth, require('./src/routes/sathiRoutes'));
-app.use('/api/pricelist', requireAuth, require('./src/routes/pricelistRoutes'));
+
+app.use('/api/pos/cashier-shift', requireAuth, require('./src/routes/cashierShiftRoutes'));
+
+app.use('/api/gst/e-invoice', requireAuth, require('./src/routes/gstEInvoiceRoutes'));
+app.use('/api/sms-fallback', requireAuth, require('./src/routes/smsFallbackRoutes'));
+app.use('/api/outward-sync', requireAuth, require('./src/routes/outwardSyncRoutes'));
+app.use('/api/credit-score', requireAuth, require('./src/routes/creditScoreRoutes'));
 app.use('/api/retention', requireAuth, require('./src/routes/retentionRoutes'));
 app.use('/api/interest', requireAuth, require('./src/routes/interestRoutes'));
 app.use('/api/busy-web', busyWebRoutes);
 app.use('/api/transit-slip', requireAuth, require('./src/routes/transitSlipRoutes'));
 app.use('/api/delivery', requireAuth, require('./src/routes/deliveryRoutes'));
-app.use('/api/backup', requireAuth, require('./src/routes/autoBackupRoutes'));
+app.use('/api/backup', (req, res, next) => (isTunnelOrExternalRequest(req) ? requireAuth(req, res, next) : next()), require('./src/routes/autoBackupRoutes'));
 app.use('/api/system/update', requireAuth, require('./src/routes/autoUpdateRoutes'));
-require('./src/services/retentionCronService');
-require('./src/services/vyaajCronService');
+app.use('/api/manufacturing', require('./src/routes/manufacturingRoutes'));
+app.use('/api/v1/organizations', require('./src/routes/organizationRoutes'));
+app.use('/api/v1/company-master', require('./src/routes/companyMasterRoutes'));
+if (process.env.BUSYSYNC_ENABLE_CRONS === 'true') {
+  require('./src/services/retentionCronService');
+  require('./src/services/vyaajCronService');
+  require('./src/services/monthlyLedgerCronService');
+}
 
 // TallyPrime Connector API (backend/Tally)
 try {
@@ -208,6 +308,62 @@ try {
   console.warn('[System] Could not mount Adv routes:', advMountErr.message);
 }
 
+// Vyapar Accounting Connector API (backend/Vyapar)
+try {
+  const vyaparConnPath = path.join(__dirname, 'Vyapar');
+  if (fs.existsSync(vyaparConnPath)) {
+    const { vyaparRoutes } = require(vyaparConnPath);
+    if (vyaparRoutes) {
+      app.use('/api/vyapar', requireAuth, vyaparRoutes);
+      console.log('[System] Vyapar Accounting Connector mounted at /api/vyapar');
+    }
+  }
+} catch (vyaparMountErr) {
+  console.warn('[System] Could not mount Vyapar routes:', vyaparMountErr.message);
+}
+
+// Marg ERP 9+ Connector API (backend/Marg)
+try {
+  const margConnPath = path.join(__dirname, 'Marg');
+  if (fs.existsSync(margConnPath)) {
+    const { margRoutes } = require(margConnPath);
+    if (margRoutes) {
+      app.use('/api/marg', requireAuth, margRoutes);
+      console.log('[System] Marg ERP 9+ Connector mounted at /api/marg');
+    }
+  }
+} catch (margMountErr) {
+  console.warn('[System] Could not mount Marg routes:', margMountErr.message);
+}
+
+// myBillBook (FloBiz) Connector API (backend/MyBillBook)
+try {
+  const mbbConnPath = path.join(__dirname, 'MyBillBook');
+  if (fs.existsSync(mbbConnPath)) {
+    const { myBillBookRoutes } = require(mbbConnPath);
+    if (myBillBookRoutes) {
+      app.use('/api/mybillbook', requireAuth, myBillBookRoutes);
+      console.log('[System] myBillBook Connector mounted at /api/mybillbook');
+    }
+  }
+} catch (mbbMountErr) {
+  console.warn('[System] Could not mount myBillBook routes:', mbbMountErr.message);
+}
+
+// Universal ERP / Excel / Webhook Connector API (backend/UniversalSync)
+try {
+  const univConnPath = path.join(__dirname, 'UniversalSync');
+  if (fs.existsSync(univConnPath)) {
+    const { universalRoutes } = require(univConnPath);
+    if (universalRoutes) {
+      app.use('/api/universal-sync', universalRoutes);
+      console.log('[System] Universal Sync Connector mounted at /api/universal-sync');
+    }
+  }
+} catch (univMountErr) {
+  console.warn('[System] Could not mount Universal Sync routes:', univMountErr.message);
+}
+
 // Busy Formatting Resources API (Formats, Templates, Thermal Slips & Challans)
 try {
   const resourceRoutes = require('./src/routes/resourceRoutes');
@@ -220,6 +376,23 @@ try {
 
 // Serve Uploaded Files & Branding Assets
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Direct Download Endpoint for BusySync Design System Package
+app.get('/api/download/design-system', (req, res) => {
+  const zipPath = path.join(__dirname, '..', 'busysync-design-system.zip');
+  if (fs.existsSync(zipPath)) {
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="busysync-design-system.zip"');
+    return res.sendFile(zipPath);
+  }
+  const fallbackUploadPath = path.join(__dirname, 'uploads', 'busysync-design-system.zip');
+  if (fs.existsSync(fallbackUploadPath)) {
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="busysync-design-system.zip"');
+    return res.sendFile(fallbackUploadPath);
+  }
+  return res.status(404).json({ error: 'Design system package not found' });
+});
 
 // Serve Build Output Installer Files (Protected: Local admin only, never exposed to demo or external passbook traffic)
 const { verifyToken } = require('./src/utils/tokenManager');
@@ -239,17 +412,21 @@ app.use('/dist_installer', (req, res, next) => {
   next();
 }, express.static(path.join(__dirname, '..', 'dist_installer')));
 
-// Serve Frontend Production Static Assets with maxAge caching (no-cache for index.html)
+// Serve Frontend Production Static Assets with maxAge caching (no-cache for index.html, immutable for hashed assets)
 const frontendDistPath = path.join(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(frontendDistPath)) {
   app.use(express.static(frontendDistPath, {
     maxAge: '1h',
     etag: true,
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('index.html')) {
+      const fileBase = path.basename(filePath);
+      if (fileBase === 'index.html' || fileBase === 'sw.js' || fileBase === 'registerSW.js' || fileBase === 'manifest.webmanifest') {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
+      } else if (filePath.includes(path.sep + 'assets' + path.sep) || filePath.includes('/assets/')) {
+        // Hashed assets generated by Vite are immutable and can be cached aggressively
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
     }
   }));
@@ -261,12 +438,285 @@ if (fs.existsSync(frontendDistPath)) {
 async function initDatabaseResilience() {
   try {
     await prisma.$queryRawUnsafe('PRAGMA journal_mode=WAL;');
-    await prisma.$queryRawUnsafe('PRAGMA busy_timeout=10000;');
+    await prisma.$queryRawUnsafe('PRAGMA busy_timeout=15000;');
     await prisma.$queryRawUnsafe('PRAGMA synchronous=NORMAL;');
-    await prisma.$queryRawUnsafe('PRAGMA cache_size=-64000;'); // 64 MB fast in-memory query cache
-    await prisma.$queryRawUnsafe('PRAGMA mmap_size=268435456;'); // 256 MB memory-mapped I/O
-    await prisma.$queryRawUnsafe('PRAGMA temp_store=MEMORY;'); // Temporary tables & sorts in RAM
-    console.log('[Database Resilience] SQLite WAL Mode, 64MB Cache & 256MB MMAP configured.');
+    await prisma.$queryRawUnsafe('PRAGMA cache_size=-128000;'); // 128 MB ultra-fast in-memory query cache
+    await prisma.$queryRawUnsafe('PRAGMA mmap_size=1073741824;'); // 1 GB memory-mapped zero-copy I/O
+    await prisma.$queryRawUnsafe('PRAGMA temp_store=MEMORY;'); // Temporary tables & sorts executed in RAM
+    await prisma.$queryRawUnsafe('PRAGMA threads=4;'); // Multi-threaded query planner
+    await prisma.$queryRawUnsafe('PRAGMA optimize;'); // Cost-based query plan optimizer
+    console.log('[Database Resilience] SQLite Ultra-Performance: WAL Mode, 128MB Cache, 1GB MMAP & 4 Worker Threads configured.');
+
+    // Automatic self-healing: Ensure essential tables and columns exist on any machine
+    const coreTables = [
+      `CREATE TABLE IF NOT EXISTS "Organization" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "name" TEXT NOT NULL,
+        "pan" TEXT,
+        "phone" TEXT,
+        "address" TEXT,
+        "isActive" BOOLEAN NOT NULL DEFAULT 1,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "CompanyOrg" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT NOT NULL,
+        "organizationId" TEXT NOT NULL,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "CompanyOrg_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS "Branch" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT NOT NULL,
+        "name" TEXT NOT NULL,
+        "address" TEXT,
+        "phone" TEXT,
+        "isActive" BOOLEAN NOT NULL DEFAULT 1,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "ExciseLicense" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT NOT NULL,
+        "licenseNumber" TEXT NOT NULL,
+        "category" TEXT NOT NULL,
+        "premises" TEXT,
+        "validFrom" DATETIME NOT NULL,
+        "validTo" DATETIME NOT NULL,
+        "isActive" BOOLEAN NOT NULL DEFAULT 1,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "Godown" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT NOT NULL,
+        "branchId" TEXT,
+        "licenseId" TEXT,
+        "name" TEXT NOT NULL,
+        "location" TEXT,
+        "isActive" BOOLEAN NOT NULL DEFAULT 1,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "CompanyUser" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "userId" TEXT NOT NULL,
+        "companyId" TEXT NOT NULL,
+        "role" TEXT NOT NULL DEFAULT 'ACCOUNTANT',
+        "permissions" TEXT NOT NULL DEFAULT '{}',
+        "branchId" TEXT,
+        "isActive" BOOLEAN NOT NULL DEFAULT 1,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "ConsolidationGroup" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "organizationId" TEXT NOT NULL,
+        "name" TEXT NOT NULL,
+        "companyIds" TEXT NOT NULL,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "ConsolidationGroup_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS "ErpAuditLog" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyId" TEXT,
+        "userId" TEXT NOT NULL,
+        "action" TEXT NOT NULL,
+        "entityType" TEXT,
+        "entityId" TEXT,
+        "prevData" TEXT,
+        "newData" TEXT,
+        "reason" TEXT,
+        "ipAddress" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "StoreSetting" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyCode" TEXT NOT NULL DEFAULT '',
+        "storeName" TEXT NOT NULL DEFAULT 'BusySync Digital Store',
+        "tagline" TEXT DEFAULT 'Fresh Stock & Fast Delivery via WhatsApp',
+        "phone" TEXT DEFAULT '',
+        "alternatePhone" TEXT DEFAULT '',
+        "address" TEXT DEFAULT '',
+        "city" TEXT DEFAULT '',
+        "pincode" TEXT DEFAULT '',
+        "upiId" TEXT DEFAULT '',
+        "upiName" TEXT DEFAULT '',
+        "minOrderAmount" REAL NOT NULL DEFAULT 100,
+        "deliveryFee" REAL NOT NULL DEFAULT 30,
+        "freeDeliveryAbove" REAL NOT NULL DEFAULT 500,
+        "isOpen" BOOLEAN NOT NULL DEFAULT 1,
+        "bannerText" TEXT DEFAULT '⚡ Fast Express Delivery & 1-Click WhatsApp Ordering!',
+        "deliveryAreas" TEXT,
+        "allowWhatsAppCheckout" BOOLEAN NOT NULL DEFAULT 1,
+        "allowDirectWebCheckout" BOOLEAN NOT NULL DEFAULT 1,
+        "autoCreateBusySalesOrder" BOOLEAN NOT NULL DEFAULT 0,
+        "autoAlertStoreOwnerWhatsApp" BOOLEAN NOT NULL DEFAULT 1,
+        "passbookDisplay" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "StoreOrder" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "orderId" TEXT NOT NULL UNIQUE,
+        "companyCode" TEXT NOT NULL DEFAULT '',
+        "source" TEXT NOT NULL DEFAULT 'WEB_CATALOG',
+        "orderType" TEXT NOT NULL DEFAULT 'DELIVERY',
+        "pickupOtp" TEXT,
+        "utrNumber" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "customerName" TEXT NOT NULL,
+        "customerPhone" TEXT NOT NULL,
+        "customerVillage" TEXT,
+        "customerAddress" TEXT,
+        "customerInstructions" TEXT,
+        "items" TEXT NOT NULL,
+        "subtotal" REAL NOT NULL DEFAULT 0,
+        "deliveryFee" REAL NOT NULL DEFAULT 0,
+        "totalAmount" REAL NOT NULL DEFAULT 0,
+        "busySynced" BOOLEAN NOT NULL DEFAULT 0,
+        "busyVchNo" TEXT,
+        "busySyncedAt" DATETIME,
+        "statusHistory" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "BalanceConfirmation" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyCode" TEXT NOT NULL,
+        "accountCode" TEXT NOT NULL,
+        "partyName" TEXT NOT NULL,
+        "mobileNo" TEXT,
+        "financialYear" TEXT NOT NULL,
+        "closingBalance" REAL NOT NULL,
+        "balanceType" TEXT NOT NULL,
+        "asOfDate" DATETIME NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "signatoryName" TEXT,
+        "signatoryDesignation" TEXT,
+        "signatoryPhone" TEXT,
+        "signatureDataUrl" TEXT,
+        "remarks" TEXT,
+        "discrepancyNote" TEXT,
+        "clientIp" TEXT,
+        "userAgent" TEXT,
+        "confirmedAt" DATETIME,
+        "auditConfirmed" BOOLEAN NOT NULL DEFAULT 0,
+        "auditConfirmedBy" TEXT,
+        "auditConfirmedAt" DATETIME,
+        "pdfGenerated" BOOLEAN NOT NULL DEFAULT 0,
+        "pdfRelativePath" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "PaymentSubmission" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyCode" TEXT NOT NULL,
+        "accountCode" TEXT NOT NULL,
+        "partyName" TEXT NOT NULL,
+        "mobileNo" TEXT,
+        "amount" REAL NOT NULL,
+        "paymentMode" TEXT NOT NULL DEFAULT 'UPI',
+        "utrNumber" TEXT NOT NULL,
+        "screenshotUrl" TEXT,
+        "notes" TEXT,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "verifiedBy" TEXT,
+        "verifiedAt" DATETIME,
+        "busyVchCode" TEXT,
+        "clientIp" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "LocalDelivery" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "orderId" TEXT NOT NULL UNIQUE,
+        "vchCode" TEXT,
+        "companyCode" TEXT NOT NULL,
+        "customerName" TEXT NOT NULL,
+        "customerPhone" TEXT NOT NULL,
+        "deliveryAddress" TEXT NOT NULL,
+        "itemsSummary" TEXT NOT NULL,
+        "totalAmount" REAL NOT NULL,
+        "codAmount" REAL NOT NULL DEFAULT 0,
+        "deliveryStatus" TEXT NOT NULL DEFAULT 'DISPATCHED',
+        "pickupOtp" TEXT,
+        "deliveryOtp" TEXT,
+        "riderName" TEXT,
+        "riderPhone" TEXT,
+        "dispatchedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "deliveredAt" DATETIME,
+        "proofPhotoUrl" TEXT,
+        "customerSignature" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`,
+      `CREATE TABLE IF NOT EXISTS "VoucherAuditLog" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "companyCode" TEXT NOT NULL,
+        "vchCode" TEXT NOT NULL,
+        "action" TEXT NOT NULL,
+        "actorUser" TEXT,
+        "actorRole" TEXT DEFAULT 'ADMIN',
+        "changeSummary" TEXT,
+        "diffPayload" TEXT,
+        "reason" TEXT,
+        "clientIp" TEXT,
+        "timestamp" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`
+    ];
+    for (const sql of coreTables) {
+      try { await prisma.$executeRawUnsafe(sql); } catch (_) {}
+    }
+
+    // Dynamic Column Self-Healing (ensure newly added schema fields exist)
+    const columnPatches = [
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'reportHeaderConfig' TEXT DEFAULT '{}'",
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'industryLicenses' TEXT DEFAULT '{}'",
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'activeIndustryCode' TEXT DEFAULT 'AGRI'",
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'hideNumbers' INTEGER DEFAULT 0",
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'hideSaleNumbers' INTEGER DEFAULT 0",
+      "ALTER TABLE 'SyncSettings' ADD COLUMN 'smartBroadcastEnabled' INTEGER DEFAULT 1",
+      "ALTER TABLE 'Company' ADD COLUMN 'industryType' TEXT DEFAULT 'AGRI'",
+      "ALTER TABLE 'Company' ADD COLUMN 'industryLicenses' TEXT DEFAULT '{}'",
+      "ALTER TABLE 'Company' ADD COLUMN 'itemMfgSourceMapping' TEXT",
+      "ALTER TABLE 'Company' ADD COLUMN 'itemCategorySourceMapping' TEXT",
+      "ALTER TABLE 'StoreSetting' ADD COLUMN 'passbookDisplay' TEXT"
+    ];
+    for (const patch of columnPatches) {
+      try { await prisma.$executeRawUnsafe(patch); } catch (_) {}
+    }
+
+    // Ensure high-performance composite indexes for instant searches & analytics
+    const perfIndexes = [
+      'CREATE INDEX IF NOT EXISTS idx_voucher_fy_date ON Voucher(financialYearId, date);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_type_date ON Voucher(type, date);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_partyName ON Voucher(partyName);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_mobileNo ON Voucher(mobileNo);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_vchNo ON Voucher(vchNo);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_acc_date ON Voucher(accountCode, date);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_acc2_date ON Voucher(accountCode2, date);',
+      'CREATE INDEX IF NOT EXISTS idx_account_company_name ON Account(companyId, name);',
+      'CREATE INDEX IF NOT EXISTS idx_account_mobileNo ON Account(mobileNo);',
+      'CREATE INDEX IF NOT EXISTS idx_account_parentGrp ON Account(parentGrp);',
+      'CREATE INDEX IF NOT EXISTS idx_item_company_name ON Item(companyId, name);',
+      'CREATE INDEX IF NOT EXISTS idx_item_parentGrp ON Item(parentGrp);',
+      'CREATE INDEX IF NOT EXISTS idx_item_hsnCode ON Item(hsnCode);',
+      'CREATE INDEX IF NOT EXISTS idx_vitem_voucherId ON VoucherItem(voucherId);',
+      'CREATE INDEX IF NOT EXISTS idx_vitem_itemCode ON VoucherItem(itemCode);',
+      'CREATE INDEX IF NOT EXISTS idx_vitem_fy_item ON VoucherItem(financialYearId, itemCode);',
+      'CREATE INDEX IF NOT EXISTS idx_batch_item_exp ON Batch(itemCode, expiryDate);',
+      'CREATE INDEX IF NOT EXISTS idx_batch_fy_item ON Batch(financialYearId, itemCode);',
+      'CREATE INDEX IF NOT EXISTS idx_voucher_fy_type_date ON Voucher(financialYearId, type, date);',
+      'CREATE INDEX IF NOT EXISTS idx_account_masterCode ON Account(masterCode);',
+      'CREATE INDEX IF NOT EXISTS idx_item_itemCode ON Item(itemCode);',
+      'CREATE INDEX IF NOT EXISTS idx_cashiershift_comp_status ON CashierRegisterSession(companyCode, status);',
+      'CREATE INDEX IF NOT EXISTS idx_outwardsync_status ON OutwardSyncQueue(status, createdAt);'
+    ];
+    for (const idxSql of perfIndexes) {
+      try { await prisma.$queryRawUnsafe(idxSql); } catch (_) { }
+    }
   } catch (err) {
     console.warn('[Database Resilience] PRAGMA notice:', err.message);
   }
@@ -277,7 +727,13 @@ async function initDatabaseResilience() {
     if (fs.existsSync(dbPath)) {
       if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
       const backupFile = path.join(backupDir, `dev_backup_${new Date().toISOString().slice(0, 10)}.db`);
-      fs.copyFileSync(dbPath, backupFile);
+
+      // Fast path: Only backup once per day, non-blocking to prevent server startup delay
+      if (!fs.existsSync(backupFile)) {
+        fs.copyFile(dbPath, backupFile, (err) => {
+          if (err) console.warn('[Database Resilience] Daily backup notice:', err.message);
+        });
+      }
 
       const files = fs.readdirSync(backupDir)
         .filter(f => f.startsWith('dev_backup_') && f.endsWith('.db'))
@@ -297,6 +753,33 @@ async function initDatabaseResilience() {
 
 initDatabaseResilience();
 
+// Automated temporary uploads maintenance (prunes voucher PDFs/temp files older than 48 hours)
+function pruneStaleUploads() {
+  try {
+    const uploadsDir = path.join(__dirname, 'uploads');
+    if (!fs.existsSync(uploadsDir)) return;
+    const now = Date.now();
+    const maxAgeMs = 48 * 60 * 60 * 1000;
+    const entries = fs.readdirSync(uploadsDir);
+    for (const file of entries) {
+      if (file.startsWith('voucher_') || file.startsWith('busy_upload_') || file.startsWith('busy_up_') || file.startsWith('invoice_img_')) {
+        const fullPath = path.join(uploadsDir, file);
+        try {
+          const stat = fs.statSync(fullPath);
+          if (stat.isFile() && (now - stat.mtimeMs > maxAgeMs)) {
+            fs.unlinkSync(fullPath);
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (err) {
+    console.warn('[Maintenance] Uploads pruning notice:', err.message);
+  }
+}
+
+pruneStaleUploads();
+setInterval(pruneStaleUploads, 24 * 60 * 60 * 1000);
+
 // Health check & System Diagnostics
 app.get(['/health', '/api/health'], (req, res) => {
   const mem = process.memoryUsage();
@@ -311,8 +794,414 @@ app.get(['/health', '/api/health'], (req, res) => {
   });
 });
 
+// 1-Click Sanitized Support Diagnostics Bundle
+app.get('/api/system/support-bundle', requireAuth, async (req, res) => {
+  try {
+    const sanitizeLine = (line) => String(line || '')
+      .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+      .replace(/token=[A-Za-z0-9\-._~+/]+=*/gi, 'token=[REDACTED]')
+      .replace(/ILoveMyINDIA/gi, '[REDACTED]');
+
+    const readTail = (filePath, maxLines = 60) => {
+      try {
+        if (!fs.existsSync(filePath)) return [];
+        const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/).filter(Boolean);
+        return lines.slice(-maxLines).map(sanitizeLine);
+      } catch {
+        return [];
+      }
+    };
+
+    const [companies, financialYears, accounts, items, vouchers] = await Promise.all([
+      prisma.company.count().catch(() => 0),
+      prisma.financialYear.count().catch(() => 0),
+      prisma.account.count().catch(() => 0),
+      prisma.item.count().catch(() => 0),
+      prisma.voucher.count().catch(() => 0)
+    ]);
+
+    let licenseSummary = null;
+    try {
+      const licenseService = require('./src/services/licenseService');
+      const st = await licenseService.getLicenseStatus();
+      licenseSummary = { status: st?.status, plan: st?.plan, daysRemaining: st?.daysRemaining };
+    } catch {}
+
+    const bundle = {
+      generatedAt: new Date().toISOString(),
+      platform: process.platform,
+      nodeVersion: process.version,
+      uptimeSeconds: Math.round(process.uptime()),
+      memory: process.memoryUsage(),
+      license: licenseSummary,
+      database: { companies, financialYears, accounts, items, vouchers },
+      recentLogs: {
+        backend: readTail(path.join(__dirname, 'logs/backend.log')),
+        backendErr: readTail(path.join(__dirname, 'logs/backend_err.log'))
+      }
+    };
+
+    res.setHeader('Content-Disposition', 'attachment; filename="busysync-support-bundle.json"');
+    res.json(bundle);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+let preflightCache = { timestamp: 0, data: null };
+async function runPreflightChecks(forceRefresh = false) {
+  if (!forceRefresh && preflightCache.data && Date.now() - preflightCache.timestamp < 15000) {
+    return preflightCache.data;
+  }
+
+  let dbOk = true;
+  let dbMessage = 'SQLite WAL Ready';
+  try {
+    await prisma.$queryRawUnsafe('SELECT 1');
+  } catch (e) {
+    dbOk = false;
+    dbMessage = e.message;
+  }
+
+  const aceOledb = { ok: false, versions: [], status: 'CHECKING', message: '', downloadUrl: 'https://www.microsoft.com/en-us/download/details.aspx?id=54920' };
+  const port3001Firewall = { ok: true, ruleFound: false, portListening: true, status: 'OK', message: 'Port 3001 active on localhost/LAN' };
+
+  if (process.platform === 'win32') {
+    const { execSync } = require('child_process');
+    const regChecks = [
+      { ver: '16.0', key: 'HKLM\\SOFTWARE\\Classes\\Microsoft.ACE.OLEDB.16.0' },
+      { ver: '12.0', key: 'HKLM\\SOFTWARE\\Classes\\Microsoft.ACE.OLEDB.12.0' },
+      { ver: '16.0 (32-bit)', key: 'HKLM\\SOFTWARE\\WOW6432Node\\Classes\\Microsoft.ACE.OLEDB.16.0' },
+      { ver: '12.0 (32-bit)', key: 'HKLM\\SOFTWARE\\WOW6432Node\\Classes\\Microsoft.ACE.OLEDB.12.0' }
+    ];
+    const foundVers = [];
+    for (const chk of regChecks) {
+      try {
+        execSync(`reg query "${chk.key}"`, { stdio: 'ignore', timeout: 1500 });
+        foundVers.push(chk.ver);
+      } catch (_) {}
+    }
+    if (foundVers.length > 0) {
+      aceOledb.ok = true;
+      aceOledb.versions = foundVers;
+      aceOledb.status = 'OK';
+      aceOledb.message = `Microsoft ACE OLEDB installed (${foundVers[0]})`;
+    } else {
+      aceOledb.ok = false;
+      aceOledb.status = 'MISSING';
+      aceOledb.message = 'Microsoft Access Database Engine (ACE OLEDB) not detected. Required only for Busy .bds sync.';
+    }
+
+    try {
+      const fwOut = execSync('netsh advfirewall firewall show rule name=all | findstr /I "3001 BusySync"', { timeout: 2000, encoding: 'utf8' });
+      if (fwOut && (fwOut.includes('3001') || fwOut.toLowerCase().includes('busysync'))) {
+        port3001Firewall.ruleFound = true;
+        port3001Firewall.status = 'OK';
+        port3001Firewall.message = 'Port 3001 Firewall rule active for LAN & Passbook access';
+      }
+    } catch (_) {
+      port3001Firewall.ruleFound = false;
+      port3001Firewall.status = 'LOCAL_ONLY';
+      port3001Firewall.message = 'Port 3001 running locally (add Windows Firewall exception for LAN phones/PCs)';
+    }
+  } else {
+    aceOledb.ok = true;
+    aceOledb.status = 'N/A';
+    aceOledb.message = 'Non-Windows host';
+  }
+
+  const os = require('os');
+  const nets = os.networkInterfaces();
+  const lanIps = [];
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) lanIps.push(net.address);
+    }
+  }
+
+  const payload = {
+    success: true,
+    checkedAt: new Date().toISOString(),
+    database: { ok: dbOk, status: dbOk ? 'OK' : 'ERROR', message: dbMessage },
+    aceOledb,
+    port3001Firewall: { ...port3001Firewall, lanIps },
+    whatsapp: whatsappService.getStatus(),
+    platform: process.platform
+  };
+  preflightCache = { timestamp: Date.now(), data: payload };
+  return payload;
+}
+
+let onboardingTableReady = false;
+async function ensureOnboardingTable() {
+  if (onboardingTableReady) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS app_onboarding_state (
+      id TEXT PRIMARY KEY DEFAULT 'default',
+      wizard_completed INTEGER DEFAULT 0,
+      banner_dismissed INTEGER DEFAULT 0,
+      completed_at TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+  `);
+  onboardingTableReady = true;
+}
+
+async function withSqliteRetry(fn, retries = 4) {
+  for (let i = 0; i <= retries; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if ((msg.includes('database is locked') || msg.includes('sqlite_busy')) && i < retries) {
+        await new Promise(r => setTimeout(r, 150 * (i + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+app.get('/api/system/preflight-check', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const data = await runPreflightChecks(force);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/system/onboarding', async (req, res) => {
+  try {
+    await ensureOnboardingTable();
+    const rows = await prisma.$queryRawUnsafe(`SELECT * FROM app_onboarding_state WHERE id = 'default' LIMIT 1`);
+    const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+
+    const [companies, accountsCount, itemsCount, vouchersCount, adminUser] = await Promise.all([
+      prisma.company.findMany({ orderBy: { createdAt: 'desc' }, select: { id: true, companyCode: true, name: true, gstin: true, address: true, industryType: true } }).catch(() => []),
+      prisma.account.count().catch(() => 0),
+      prisma.item.count().catch(() => 0),
+      prisma.voucher.count().catch(() => 0),
+      prisma.user.findUnique({ where: { username: 'admin' }, select: { password: true } }).catch(() => null)
+    ]);
+
+    const { getDefaultAdminPassword } = require('./src/config/appConfig');
+    const { verifyPassword } = require('./src/utils/tokenManager');
+    let adminPasswordChanged = true;
+    if (adminUser?.password) {
+      const defPwd = getDefaultAdminPassword() || 'admin123';
+      try {
+        const resPwd = verifyPassword(defPwd, adminUser.password);
+        if (resPwd && resPwd.valid) adminPasswordChanged = false;
+      } catch (_) {}
+    }
+
+    let backupConfigured = false;
+    try {
+      const autoBackupService = require('./src/services/autoBackupService');
+      const cfg = autoBackupService.getConfig?.() || {};
+      const listRes = await autoBackupService.listBackups?.().catch(() => null);
+      backupConfigured = Boolean(cfg.enabled || cfg.customDir || cfg.targetDir || (listRes?.backups?.length > 0));
+    } catch (_) {}
+
+    const waStatus = whatsappService.getStatus?.() || {};
+    const erpLinked = companies.length > 0;
+    const firstSyncDone = vouchersCount > 0 || accountsCount > 0;
+    const whatsappConnected = waStatus.status === 'CONNECTED';
+
+    let cashInHand = 0;
+    const activeCompany = companies[0] || null;
+    if (activeCompany) {
+      try {
+        const { calculateCashAndBankBalances } = require('./src/utils/cashHelper');
+        const cb = await calculateCashAndBankBalances(prisma, activeCompany.id);
+        cashInHand = cb?.closingCash || 0;
+      } catch (_) {}
+    }
+
+    res.json({
+      success: true,
+      wizardCompleted: Boolean(row?.wizard_completed),
+      bannerDismissed: Boolean(row?.banner_dismissed),
+      completedAt: row?.completed_at || null,
+      companiesCount: companies.length,
+      accountsCount,
+      itemsCount,
+      vouchersCount,
+      checklist: {
+        erpLinked,
+        firstSyncDone,
+        whatsappConnected,
+        backupConfigured,
+        adminPasswordChanged
+      },
+      activeCompanySummary: activeCompany ? {
+        ...activeCompany,
+        cashInHand,
+        accountsCount,
+        itemsCount,
+        vouchersCount
+      } : null
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/system/onboarding', async (req, res) => {
+  try {
+    await withSqliteRetry(() => ensureOnboardingTable());
+    const existingRows = await prisma.$queryRawUnsafe(`SELECT * FROM app_onboarding_state WHERE id = 'default' LIMIT 1`);
+    const existing = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : {};
+
+    const wizardCompleted = req.body?.wizardCompleted !== undefined ? (req.body.wizardCompleted ? 1 : 0) : Number(existing.wizard_completed || 0);
+    const bannerDismissed = req.body?.bannerDismissed !== undefined ? (req.body.bannerDismissed ? 1 : 0) : Number(existing.banner_dismissed || 0);
+    const completedAt = wizardCompleted ? (existing.completed_at || new Date().toISOString()) : '';
+
+    await withSqliteRetry(() => prisma.$executeRawUnsafe(
+      `INSERT INTO app_onboarding_state (id, wizard_completed, banner_dismissed, completed_at, updated_at)
+       VALUES ('default', ?, ?, ?, datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         wizard_completed = excluded.wizard_completed,
+         banner_dismissed = excluded.banner_dismissed,
+         completed_at = excluded.completed_at,
+         updated_at = datetime('now')`,
+      wizardCompleted,
+      bannerDismissed,
+      completedAt
+    ));
+
+    res.json({
+      success: true,
+      wizardCompleted: Boolean(wizardCompleted),
+      bannerDismissed: Boolean(bannerDismissed),
+      completedAt: completedAt || null
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+async function buildAdvSystemHealthTelemetry({ companyId = '', companyCode = '' }) {
+  const advStatus = advWatcherService && typeof advWatcherService.getStatus === 'function'
+    ? advWatcherService.getStatus()
+    : null;
+
+  let folderPath = advStatus?.folderPath || '';
+  if (!folderPath) {
+    try {
+      const cfgPath = path.join(__dirname, 'data', 'software_directories.json');
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        if (cfg.adv?.path) folderPath = cfg.adv.path;
+      }
+    } catch (_) {}
+  }
+  if (!folderPath && fs.existsSync('C:\\pfa91')) folderPath = 'C:\\pfa91';
+
+  const rawComp = String(companyCode || '').replace(/\D/g, '').slice(-3) || '001';
+  const PfaDataParser = require('./AdvPack/pfaDataParser');
+  const resolvedFiles = PfaDataParser.resolveCompanyHealthFiles(folderPath, rawComp);
+  const { datFile, datPath, datExists, bk2Exists, bk4Exists, yearCode } = resolvedFiles;
+
+  let datSizeKb = 0;
+  let datMtime = null;
+  let fileLocked = false;
+  if (datExists) {
+    try {
+      const st = fs.statSync(datPath);
+      datSizeKb = Math.round(st.size / 1024);
+      datMtime = st.mtime.toISOString();
+      const fd = fs.openSync(datPath, 'r');
+      fs.closeSync(fd);
+    } catch (_) {
+      fileLocked = true;
+    }
+  }
+
+  let reindexPending = false;
+  try {
+    const injectorPath = path.join(__dirname, 'AdvPack', 'AdvDataInjector', 'advDataInjector.js');
+    if (folderPath && fs.existsSync(injectorPath)) {
+      const AdvDataInjector = require(injectorPath);
+      const s1 = AdvDataInjector.checkReindexStatus(folderPath, `${yearCode}${rawComp}`);
+      const s2 = AdvDataInjector.checkReindexStatus(folderPath, rawComp);
+      reindexPending = Boolean(s1?.isPending || s2?.isPending);
+    }
+  } catch (_) {}
+
+  let mirror = { accounts: 0, items: 0, vouchers: 0 };
+  if (companyId) {
+    try {
+      const [accounts, items, vouchers] = await Promise.all([
+        prisma.account.count({ where: { companyId } }),
+        prisma.item.count({ where: { companyId } }),
+        prisma.voucher.count({ where: { financialYear: { companyId } } })
+      ]);
+      mirror = { accounts, items, vouchers };
+    } catch (_) {}
+  }
+
+  let advAutoShare = { enabled: false, attachPdf: true, sentToday: 0, failedToday: 0, skippedNoPhone: 0 };
+  try {
+    const sqlite3 = require('sqlite3');
+    const sqliteDb = new sqlite3.Database(prismaDbPath);
+    const getRow = (sql, params) => new Promise((res) => sqliteDb.get(sql, params, (_, r) => res(r || null)));
+    const cid = companyId || 'default';
+    const [cfgRow, statsRow] = await Promise.all([
+      getRow('SELECT enabled, attach_pdf FROM erp_autoshare_settings WHERE company_id = ?', [cid])
+        .then(r => r || getRow("SELECT enabled, attach_pdf FROM erp_autoshare_settings WHERE company_id = 'default'", [])),
+      getRow(`
+        SELECT
+          SUM(CASE WHEN status = 'SENT' AND date(sent_at) = date('now') THEN 1 ELSE 0 END) AS sentToday,
+          SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failedToday,
+          SUM(CASE WHEN status = 'SKIPPED_NO_PHONE' THEN 1 ELSE 0 END) AS skippedNoPhone
+        FROM erp_whatsapp_dispatch_log
+        WHERE company_id = ? OR ? = 'default'
+      `, [cid, cid])
+    ]);
+    sqliteDb.close();
+    if (cfgRow) {
+      advAutoShare.enabled = Boolean(cfgRow.enabled);
+      advAutoShare.attachPdf = Boolean(cfgRow.attach_pdf);
+    }
+    if (statsRow) {
+      advAutoShare.sentToday = Number(statsRow.sentToday || 0);
+      advAutoShare.failedToday = Number(statsRow.failedToday || 0);
+      advAutoShare.skippedNoPhone = Number(statsRow.skippedNoPhone || 0);
+    }
+  } catch (_) {}
+
+  return {
+    advWatcher: advStatus,
+    advEngine: {
+      folderPath,
+      companyCode: `PFA_${yearCode}${rawComp}`,
+      datFile,
+      datExists,
+      datSizeKb,
+      datMtime,
+      bk2Exists,
+      bk4Exists,
+      fileLocked,
+      reindexPending,
+      mirror
+    },
+    advAutoShare
+  };
+}
+
 app.get('/api/system/health-diagnostics', async (req, res) => {
   try {
+    const reqSoftware = String(req.query.software || '').trim().toUpperCase();
+    const reqCompanyId = String(req.query.companyId || req.headers['x-company-id'] || '').trim();
+    const reqCompanyCode = String(req.query.companyCode || req.headers['x-company-code'] || '').trim();
+    const isAdvMode = reqSoftware === 'ADV'
+      || reqCompanyCode.toUpperCase().startsWith('PFA_')
+      || reqCompanyCode.toUpperCase().startsWith('ADV_');
+    const scopedCompanyId = (reqCompanyId && reqCompanyId !== 'default') ? reqCompanyId : '';
+
     let dbStatus = 'OK';
     try {
       await prisma.$queryRawUnsafe('SELECT 1');
@@ -320,10 +1209,12 @@ app.get('/api/system/health-diagnostics', async (req, res) => {
       dbStatus = `ERROR: ${e.message}`;
     }
 
+    const vchScopeWhere = scopedCompanyId ? { financialYear: { companyId: scopedCompanyId } } : {};
     const [vouchersCount, blankPartyVouchers] = await Promise.all([
-      prisma.voucher.count().catch(() => 0),
+      prisma.voucher.count({ where: vchScopeWhere }).catch(() => 0),
       prisma.voucher.count({
         where: {
+          ...vchScopeWhere,
           OR: [{ partyName: '' }, { partyName: null }],
           accountCode: { notIn: ['1', null] }
         }
@@ -331,13 +1222,25 @@ app.get('/api/system/health-diagnostics', async (req, res) => {
     ]);
 
     const mem = process.memoryUsage();
+    let advTelemetry = null;
+    let preflight = null;
     let busyServerStatus = null;
-    try {
-      busyServerStatus = await busyWebRoutes.probeBusyServer(1200);
-    } catch (_) { }
+
+    if (isAdvMode) {
+      advTelemetry = await buildAdvSystemHealthTelemetry({
+        companyId: scopedCompanyId || reqCompanyId,
+        companyCode: reqCompanyCode
+      }).catch(() => null);
+    } else {
+      [preflight, busyServerStatus] = await Promise.all([
+        runPreflightChecks(false).catch(() => null),
+        busyWebRoutes.probeBusyServer(1200).catch(() => null)
+      ]);
+    }
 
     res.json({
-      system: 'BusySync ERP Engine',
+      system: isAdvMode ? 'BusySync AdvPACK / PFA 9.1 Engine' : 'BusySync ERP Engine',
+      software: isAdvMode ? 'ADV' : (reqSoftware || 'BUSY'),
       status: 'HEALTHY',
       version: '1.3.1',
       uptime: Math.floor(process.uptime()),
@@ -352,11 +1255,16 @@ app.get('/api/system/health-diagnostics', async (req, res) => {
         totalVouchers: vouchersCount,
         unresolvedParties: blankPartyVouchers
       },
+      aceOledb: isAdvMode ? null : (preflight?.aceOledb || null),
+      port3001Firewall: isAdvMode ? null : (preflight?.port3001Firewall || null),
       whatsapp: whatsappService.getStatus(),
       cloudflareTunnel: tunnelService.getStatus(),
-      bdsWatcher: bdsWatcherService.getStatus(),
+      bdsWatcher: isAdvMode ? null : bdsWatcherService.getStatus(),
       communityBuilder: communityBuilderService.getStatus(),
-      busyServer: busyServerStatus,
+      busyServer: isAdvMode ? null : busyServerStatus,
+      advWatcher: advTelemetry?.advWatcher || null,
+      advEngine: advTelemetry?.advEngine || null,
+      advAutoShare: advTelemetry?.advAutoShare || null,
       memory: {
         rssMb: Math.round(mem.rss / 1024 / 1024),
         heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
@@ -371,22 +1279,49 @@ app.get('/api/system/health-diagnostics', async (req, res) => {
 // Self-Repair & Deep Lock Cleanup & Voucher Integrity Healer Endpoint
 app.post('/api/system/self-repair', requireAuth, async (req, res) => {
   try {
-    console.log('[Self-Repair] Triggering on-demand deep clean & voucher integrity repair...');
-    if (typeof whatsappService.cleanChromeLockFiles === 'function') {
+    const reqSoftware = String(req.body?.software || req.query?.software || '').trim().toUpperCase();
+    const reqCompanyId = String(req.body?.companyId || req.query?.companyId || req.headers['x-company-id'] || '').trim();
+    const reqCompanyCode = String(req.body?.companyCode || req.query?.companyCode || req.headers['x-company-code'] || '').trim();
+    const isAdvMode = reqSoftware === 'ADV'
+      || reqCompanyCode.toUpperCase().startsWith('PFA_')
+      || reqCompanyCode.toUpperCase().startsWith('ADV_');
+    const scopedCompanyId = (reqCompanyId && reqCompanyId !== 'default') ? reqCompanyId : '';
+
+    console.log(`[Self-Repair] Triggering on-demand deep clean (${isAdvMode ? 'ADV' : 'STANDARD'})...`);
+    if (!isAdvMode && typeof whatsappService.cleanChromeLockFiles === 'function') {
       whatsappService.cleanChromeLockFiles();
     }
     await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE);').catch(() => { });
     await prisma.$queryRawUnsafe('PRAGMA busy_timeout=10000;').catch(() => { });
 
-    // Auto-heal vouchers with missing party names
+    if (isAdvMode) {
+      try {
+        const advEnginePath = path.join(__dirname, 'AdvPack', 'advSyncEngine.js');
+        if (fs.existsSync(advEnginePath)) {
+          const AdvSyncEngine = require(advEnginePath);
+          if (typeof AdvSyncEngine.resetLock === 'function') AdvSyncEngine.resetLock();
+        }
+        if (advWatcherService && advWatcherService.isEnabled && !advWatcherService.isWatching) {
+          advWatcherService.start();
+        }
+      } catch (advRepairErr) {
+        console.warn('[Self-Repair] AdvPACK reset notice:', advRepairErr.message);
+      }
+    }
+
+    // Auto-heal vouchers with missing party names (scoped to active company when provided)
     let vouchersHealed = 0;
     try {
-      const accounts = await prisma.account.findMany({ select: { masterCode: true, name: true } });
+      const accounts = await prisma.account.findMany({
+        where: scopedCompanyId ? { companyId: scopedCompanyId } : {},
+        select: { masterCode: true, name: true }
+      });
       const accMap = new Map(accounts.map(a => [a.masterCode, a.name]));
 
       const brokenVouchers = await prisma.voucher.findMany({
         where: {
           AND: [
+            ...(scopedCompanyId ? [{ financialYear: { companyId: scopedCompanyId } }] : []),
             { OR: [{ partyName: '' }, { partyName: null }] },
             { OR: [{ accountCode: { not: '1' } }, { accountCode2: { not: '1' } }] }
           ]
@@ -418,29 +1353,92 @@ app.post('/api/system/self-repair', requireAuth, async (req, res) => {
     res.json({
       success: true,
       vouchersHealed,
-      message: `Self-repair executed successfully: Locks cleaned, SQLite WAL checkpointed, ${vouchersHealed} vouchers verified & healed.`
+      message: isAdvMode
+        ? `AdvPACK self-repair completed: Sync locks cleared, Watcher verified, SQLite WAL checkpointed, ${vouchersHealed} vouchers healed.`
+        : `Self-repair executed successfully: Locks cleaned, SQLite WAL checkpointed, ${vouchersHealed} vouchers verified & healed.`
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Fallback route for React SPA client-side routing
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api') || req.path.startsWith('/health') || req.path.startsWith('/dist_installer')) {
-    return next();
+// 🩺 Audit Doctor 360-degree ERP Integrity & Auto-Healer Endpoints
+app.get('/api/system/audit-doctor', requireAuth, async (req, res) => {
+  try {
+    const auditDoctorService = require('./src/services/auditDoctorService');
+    const { resolvePrimaryCompanyCode } = require('./src/utils/companyHelper');
+    const companyCode = await resolvePrimaryCompanyCode(prisma, req.query.companyCode);
+    const audit = await auditDoctorService.runAudit(companyCode);
+    res.json(audit);
+  } catch (err) {
+    console.error('[AuditDoctor] Error running audit:', err.message);
+    res.status(500).json({ error: err.message });
   }
-  const indexPath = path.join(frontendDistPath, 'index.html');
-  if (fs.existsSync(indexPath)) {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    return res.sendFile(indexPath);
-  }
-  next();
 });
 
+app.post('/api/system/audit-doctor/heal', requireAuth, async (req, res) => {
+  try {
+    const auditDoctorService = require('./src/services/auditDoctorService');
+    const { resolvePrimaryCompanyCode } = require('./src/utils/companyHelper');
+    const companyCode = await resolvePrimaryCompanyCode(prisma, req.body?.companyCode || req.query.companyCode);
+    const result = await auditDoctorService.autoHeal(companyCode);
+    res.json(result);
+  } catch (err) {
+    console.error('[AuditDoctor] Error healing audit discrepancies:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+async function getLatestCompanyDbMtimeMs(folderPath, companyCode) {
+  try {
+    const cleanCode = String(companyCode || '').trim();
+    const candidates = [
+      cleanCode ? path.join(folderPath, cleanCode) : folderPath,
+      folderPath
+    ];
+    let maxMtime = 0;
+
+    const scanDir = async (dir, depth) => {
+      let entries;
+      try {
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      const statTasks = [];
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (depth < 2) {
+            await scanDir(full, depth + 1);
+          }
+        } else {
+          const lower = entry.name.toLowerCase();
+          if (lower.endsWith('.bds') || lower.endsWith('.mdb') || lower.endsWith('.dat')) {
+            statTasks.push(
+              fs.promises.stat(full).then(st => {
+                if (st.mtimeMs > maxMtime) maxMtime = st.mtimeMs;
+              }).catch(() => {})
+            );
+          }
+        }
+      }
+      if (statTasks.length > 0) await Promise.all(statTasks);
+    };
+
+    for (const root of candidates) {
+      await scanDir(root, 0);
+      if (maxMtime > 0) break;
+    }
+    return maxMtime;
+  } catch {
+    return 0;
+  }
+}
+
 if (IS_SYNC) {
+  let _lastCronSkipTime = 0;
+
   // ==========================================
   // CRON JOB: Background Auto-Sync Engine
   // Runs every 1 minute to check if a sync is due
@@ -456,10 +1454,27 @@ if (IS_SYNC) {
 
       const intervalMs = (settings.syncIntervalMinutes || 5) * 60 * 1000;
       const now = new Date();
+      const SAFETY_SWEEP_MS = 6 * 60 * 60 * 1000; // Full safety sweep every 6 hours even if mtime unchanged
 
       // Check if enough time has passed since last sync
       if (!settings.lastSyncTime || (now.getTime() - settings.lastSyncTime.getTime()) >= intervalMs) {
         if (SyncEngine.isCompanySyncing(settings.targetCompanyCode)) return;
+
+        // Skip redundant 90-day re-sync when Busy files on disk haven't changed since last successful sync
+        if (settings.lastSyncTime && settings.lastSyncStatus === 'SUCCESS') {
+          const elapsedSinceSync = now.getTime() - settings.lastSyncTime.getTime();
+          if (elapsedSinceSync < SAFETY_SWEEP_MS) {
+            const latestMtimeMs = await getLatestCompanyDbMtimeMs(settings.targetFolderPath, settings.targetCompanyCode);
+            if (latestMtimeMs > 0 && latestMtimeMs <= settings.lastSyncTime.getTime()) {
+              if (now.getTime() - _lastCronSkipTime >= 30 * 60 * 1000) {
+                _lastCronSkipTime = now.getTime();
+                console.log(`CRON: Skipping Auto-Sync for ${settings.targetCompanyCode} (no .bds/.mdb file changes since last sync).`);
+              }
+              return;
+            }
+          }
+        }
+
         console.log(`CRON: Triggering background Auto-Sync for ${settings.targetCompanyCode}...`);
 
         try {
@@ -880,7 +1895,7 @@ if (IS_SYNC) {
       }
 
       const syncSetting = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-      const shopName = syncSetting.shopName || 'SHUBHAM KRUSHI KENDRA';
+      const shopName = syncSetting.shopName || 'BusySync Business';
 
       const now = new Date();
       const todayIstStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -1007,19 +2022,59 @@ if (IS_SYNC) {
   });
 } // END if (IS_SYNC)
 
-const errorHandler = require('./src/middleware/errorHandler');
-app.use('/api', errorHandler);
+// ==========================================
+// API 404 & ERROR HANDLING PIPELINE
+// Guarantee JSON is ALWAYS returned for API routes (never HTML!)
+// ==========================================
 
-// SPA Fallback: Serve index.html for all non-API client routes
+// 1. Explicit 404 handler for any unmatched /api requests (matches all HTTP methods and subpaths under /api)
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `API endpoint not found: ${req.method} ${req.originalUrl || req.path}`,
+    method: req.method,
+    path: req.originalUrl || req.path
+  });
+});
+
+// 2. Global Error Handler for all routes (always outputs JSON)
+const errorHandler = require('./src/middleware/errorHandler');
+app.use(errorHandler);
+
+// 3. SPA Fallback: Serve index.html for GET requests on client-side routes
 if (fs.existsSync(frontendDistPath)) {
+  const indexPath = path.join(frontendDistPath, 'index.html');
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();
-    if (req.path.startsWith('/api') || req.path.startsWith('/busy-send') || req.path.startsWith('/uploads') || req.path.startsWith('/dist_installer')) {
+    // Strictly block API, Busy integrations, uploads, and socket requests from returning HTML
+    if (
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/busy-send') ||
+      req.path.startsWith('/uploads') ||
+      req.path.startsWith('/dist_installer') ||
+      req.path.startsWith('/socket.io')
+    ) {
       return next();
     }
-    res.sendFile(path.join(frontendDistPath, 'index.html'));
+    if (fs.existsSync(indexPath)) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      return res.sendFile(indexPath);
+    }
+    next();
   });
 }
+
+// 4. Final 404 Handler for non-API routes that didn't match SPA (e.g. non-GET requests or missing static files)
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: `Resource not found: ${req.method} ${req.originalUrl || req.path}`,
+    method: req.method,
+    path: req.originalUrl || req.path
+  });
+});
 
 // ==========================================
 // SERVER STARTUP & GRACEFUL SHUTDOWN
@@ -1037,7 +2092,32 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => console.log('[Socket.io] Client disconnected:', socket.id));
 });
 
+let bindRetries = 0;
+const MAX_BIND_RETRIES = 5;
+
 server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    if (bindRetries < MAX_BIND_RETRIES) {
+      bindRetries++;
+      console.warn(`[Server Warning] Port ${PORT} is temporarily busy. Auto-clearing and retrying (${bindRetries}/${MAX_BIND_RETRIES}) in 1.5s...`);
+      try {
+        if (process.platform === 'win32') {
+          require('child_process').execSync(
+            `powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort ${PORT} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { if ($_ -ne ${process.pid} -and $_ -gt 4) { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }"`,
+            { stdio: 'ignore', timeout: 4000 }
+          );
+        }
+      } catch (_) {}
+      setTimeout(() => {
+        try { server.close(); } catch (_) {}
+        server.listen(PORT, '0.0.0.0');
+      }, 1500);
+      return;
+    }
+    console.error(`[Server Error] Port ${PORT} is already in use by another instance or process.`);
+    console.error('[Server Error] Please check Task Manager or run stop.bat before launching.');
+    process.exit(1);
+  }
   console.error('[Server Error]:', err.message || err);
 });
 
@@ -1059,11 +2139,41 @@ if (IS_API) {
     } catch (advStartErr) {
       console.error('[Adv Watcher] Auto-start error:', advStartErr.message);
     }
-
-    // Initial WAL checkpoint on startup
     try {
+      if (unifiedSyncScheduler) {
+        unifiedSyncScheduler.start();
+      }
+    } catch (schedErr) {
+      console.warn('[UnifiedSyncScheduler] Auto-start notice:', schedErr.message);
+    }
+
+    // Initial SQLite Engine & PRAGMA Optimization on startup
+    try {
+      await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+      await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
+      await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 30000;');
+      await prisma.$queryRawUnsafe('PRAGMA cache_size = -128000;');
+      await prisma.$queryRawUnsafe('PRAGMA mmap_size = 1073741824;');
+      await prisma.$queryRawUnsafe('PRAGMA temp_store = MEMORY;');
+      await prisma.$queryRawUnsafe('PRAGMA threads = 4;');
+      await prisma.$queryRawUnsafe('PRAGMA wal_autocheckpoint = 1000;');
       await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(PASSIVE);');
-    } catch (_) { }
+      console.log('[Database Pragmas] High-performance SQLite engine settings applied.');
+    } catch (dbPragmaErr) {
+      console.warn('[Database Pragmas] Warning applying optimal pragmas:', dbPragmaErr.message);
+    }
+
+    // Background pre-warm of active company dashboard caches after boot
+    try {
+      const { prewarmCompanyDashboards } = require('./src/utils/dashboardCache');
+      prewarmCompanyDashboards();
+    } catch (_) {}
+
+    // Verify any pending OTA patch installation on startup & report telemetry to Hub
+    try {
+      const otaService = require('./src/services/otaService');
+      otaService.verifyPendingPatchOnBoot(prisma).catch(() => {});
+    } catch (_) {}
   });
 
   // Periodic SQLite WAL Maintenance Checkpoint (every 4 hours: flushes WAL and truncates log to keep queries ultra-fast)
@@ -1091,6 +2201,11 @@ const gracefulShutdown = async () => {
   try {
     if (advWatcherService) {
       advWatcherService.stop();
+    }
+  } catch { }
+  try {
+    if (unifiedSyncScheduler) {
+      unifiedSyncScheduler.stop();
     }
   } catch { }
   try {

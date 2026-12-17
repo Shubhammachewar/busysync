@@ -22,14 +22,15 @@ class CreditBreachService {
       });
     }
 
-    const syncSetting = await prisma.syncSettings.findFirst({
-      where: { id: 'default' }
-    });
+    const [syncSetting, company] = await Promise.all([
+      prisma.syncSettings.findFirst({ where: { id: 'default' } }),
+      prisma.company.findFirst()
+    ]);
 
-    const shopName = globalSetting.busyShopName || syncSetting?.shopName || 'Shubham Krushi Kendra';
-    const shopPhone = globalSetting.busyShopPhone || syncSetting?.shopPhone || '8928313708';
+    const shopName = globalSetting.busyShopName || syncSetting?.shopName || company?.name || 'BusySync Merchant';
+    const shopPhone = globalSetting.busyShopPhone || syncSetting?.shopPhone || company?.phone || '';
     const ownerPhone = (globalSetting.creditBreachOwnerPhone || '').trim() || shopPhone;
-    const upiId = globalSetting.busyUpiId || '8928313708@okaxis';
+    const upiId = globalSetting.busyUpiId || syncSetting?.upiId || '';
 
     return {
       enabled: globalSetting.creditBreachAlertsEnabled ?? true,
@@ -87,13 +88,14 @@ class CreditBreachService {
 
     const openingBal = account.openingBal || 0;
 
-    // Fetch all vouchers involving this account
+    // Fetch all vouchers involving this account, scoped to company
     const vouchers = await prisma.voucher.findMany({
       where: {
         OR: [
           { accountCode: accountCode },
           { accountCode2: accountCode }
-        ]
+        ],
+        ...(account.companyId ? { financialYear: { companyId: account.companyId } } : {})
       },
       select: {
         id: true,
@@ -101,8 +103,10 @@ class CreditBreachService {
         date: true,
         vchNo: true,
         totalAmt: true,
+        settledAmt: true,
         accountCode: true,
-        accountCode2: true
+        accountCode2: true,
+        posSettlement: true
       },
       orderBy: { date: 'asc' }
     });
@@ -114,13 +118,31 @@ class CreditBreachService {
       const amt = Number(v.totalAmt || 0);
       const isDebit = (v.accountCode === accountCode);
 
+      // Extract settled amount (cash / counter settlement)
+      let settled = Number(v.settledAmt || 0);
+      if (v.posSettlement) {
+        const pos = v.posSettlement;
+        const settlementTotal = (Number(pos.cashAmt) || 0) + (Number(pos.chequeAmt) || 0) + (Number(pos.ccAmt1) || 0) + (Number(pos.ccAmt2) || 0) + (Number(pos.ccAmt3) || 0);
+        settled = Math.max(settled, settlementTotal);
+      }
+
+      let effectiveAmt = amt;
+      const isSalesLike = v.type === 'SALES' || v.type === 'POS_SETTLEMENT';
+      const isPurchaseLike = v.type === 'PURCHASE';
+
+      if (isSalesLike && isDebit) {
+        effectiveAmt = Math.max(0, amt - settled);
+      } else if (isPurchaseLike && !isDebit) {
+        effectiveAmt = Math.max(0, amt - settled);
+      }
+
       if (isDebit) {
-        runningBal += amt;
-        if (v.type === 'SALES') {
-          unpaidSales.push({ date: v.date, amt, vchNo: v.vchNo });
+        runningBal += effectiveAmt;
+        if (effectiveAmt > 0 && isSalesLike) {
+          unpaidSales.push({ date: v.date, amt: effectiveAmt, vchNo: v.vchNo });
         }
       } else {
-        runningBal -= amt;
+        runningBal -= effectiveAmt;
       }
     }
 
@@ -310,7 +332,7 @@ class CreditBreachService {
     const sampleReplacements = {
       '{{shopName}}': settings.shopName,
       '{{shopPhone}}': settings.shopPhone,
-      '{{partyName}}': 'Pujesh Krushi Kendra',
+      '{{partyName}}': 'Sample Customer',
       '{{partyMobile}}': cleanMobile,
       '{{invoiceNo}}': '26-27/INV0138',
       '{{billAmount}}': '45,000',

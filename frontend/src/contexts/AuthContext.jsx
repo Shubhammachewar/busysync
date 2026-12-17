@@ -1,5 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps, react-refresh/only-export-components, no-unused-vars */
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { queryClient } from '../queryClient';
+import { resolveCompanyIndustry } from '../industries';
 
 const defaultAuthState = {
   user: null,
@@ -13,6 +15,7 @@ const defaultAuthState = {
   logout: () => {},
   changeCompany: () => {},
   refetchCompanies: async () => {},
+  updateCompanyIndustryState: () => {},
   updateUser: () => {}
 };
 
@@ -39,15 +42,23 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Fetch companies list with cold-start auto-retry
+  // Fetch companies list with resilient fast-path
   const fetchCompanies = async (retryCount = 0) => {
     // Fast-path bypass for customer self-service passbook views
-    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+    const searchStr = typeof window !== 'undefined' ? (window.location.search || '') : '';
+    const isPbQuery = searchStr.includes('c=') || searchStr.includes('token=') || searchStr.includes('acc=');
+    const isExplicitPassbook = typeof window !== 'undefined' && (
+      window.location.pathname.startsWith('/p/') || 
+      window.location.pathname === '/p' || 
+      window.location.pathname.startsWith('/passbook') ||
+      isPbQuery
+    );
+    if (isExplicitPassbook) {
       setLoading(false);
       return;
     }
     try {
-      const res = await fetchWithTimeout(`/api/auth/companies`, {}, 5000);
+      const res = await fetchWithTimeout(`/api/auth/companies`, {}, 3500);
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.companies)) {
@@ -56,8 +67,6 @@ export const AuthProvider = ({ children }) => {
           // Determine active company (tab-specific sessionStorage prioritized)
           const savedCompanyId = sessionStorage.getItem('selectedCompanyId') || localStorage.getItem('selectedCompanyId');
           let matched = data.companies.find(c => c.id === savedCompanyId || c.companyCode === savedCompanyId);
-          // If the cached matched company has few vouchers (< 50) while the primary synced company has > 1,000 vouchers,
-          // prefer the primary company unless this tab explicitly chose it in sessionStorage
           if (matched && !matched.companyCode?.startsWith('PFA_') && (matched.totalVouchers || 0) < 50 && (data.companies[0]?.totalVouchers || 0) > 1000 && !sessionStorage.getItem('selectedCompanyId') && !localStorage.getItem('selectedCompanyId')) {
             matched = data.companies[0];
           }
@@ -68,19 +77,27 @@ export const AuthProvider = ({ children }) => {
             setSelectedCompany(matched);
             sessionStorage.setItem('selectedCompanyId', matched.id);
             localStorage.setItem('selectedCompanyId', matched.id);
+            const compInd = resolveCompanyIndustry(matched);
+            if (compInd) {
+              localStorage.setItem('busysync_active_industry', compInd);
+              localStorage.setItem(`busysync_ind_${matched.id}`, compInd);
+              if (matched.companyCode) {
+                localStorage.setItem(`busysync_ind_${matched.companyCode}`, compInd);
+              }
+            }
           }
         }
       }
     } catch (err) {
       console.warn('Initial companies fetch attempt noticed (cold start):', err.message);
-      if (retryCount < 2) {
-        await new Promise(r => setTimeout(r, 1200));
+      if (retryCount < 1) {
+        await new Promise(r => setTimeout(r, 800));
         return fetchCompanies(retryCount + 1);
       }
     }
   };
 
-  // Verify auth session on mount with resilient cold-boot retry
+  // Verify auth session on mount with concurrent initialization
   useEffect(() => {
     const handleAuthExpired = () => {
       localStorage.removeItem('busysync_token');
@@ -95,52 +112,66 @@ export const AuthProvider = ({ children }) => {
 
     const initAuth = async () => {
       // Fast-path bypass for customer self-service passbook views
-      if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+      const searchStr = typeof window !== 'undefined' ? (window.location.search || '') : '';
+      const isPbQuery = searchStr.includes('c=') || searchStr.includes('token=') || searchStr.includes('acc=');
+      const isExplicitPassbook = typeof window !== 'undefined' && (
+        window.location.pathname.startsWith('/p/') || 
+        window.location.pathname === '/p' || 
+        window.location.pathname.startsWith('/passbook') ||
+        isPbQuery
+      );
+      if (isExplicitPassbook) {
         setLoading(false);
         return;
       }
       setLoading(true);
-      await fetchCompanies();
-      
+
       const savedToken = localStorage.getItem('busysync_token');
+      const tasks = [fetchCompanies()];
+
       if (savedToken) {
-        try {
-          let res = await fetchWithTimeout(`/api/auth/me`, {
-            headers: { Authorization: `Bearer ${savedToken}` }
-          }, 5000).catch(() => null);
-
-          // If cold-start network error or timeout, retry once after a short delay
-          if (!res) {
-            await new Promise(r => setTimeout(r, 1500));
-            res = await fetchWithTimeout(`/api/auth/me`, {
+        const verifyMeTask = (async () => {
+          try {
+            let res = await fetchWithTimeout(`/api/auth/me`, {
               headers: { Authorization: `Bearer ${savedToken}` }
-            }, 6000).catch(() => null);
-          }
+            }, 3500).catch(() => null);
 
-          if (res && res.ok) {
-            const data = await res.json();
-            if (data.authenticated) {
-              setUser(data.user);
-              setToken(savedToken);
-              if (data.company) {
-                setSelectedCompany(data.company);
-                localStorage.setItem('selectedCompanyId', data.company.id);
+            if (res && res.ok) {
+              const data = await res.json();
+              if (data.authenticated) {
+                setUser(data.user);
+                setToken(savedToken);
+                if (data.company) {
+                  const savedCompId = sessionStorage.getItem('selectedCompanyId') || localStorage.getItem('selectedCompanyId');
+                  if (!savedCompId || savedCompId === data.company.id || savedCompId === data.company.companyCode) {
+                    setSelectedCompany(data.company);
+                    sessionStorage.setItem('selectedCompanyId', data.company.id);
+                    localStorage.setItem('selectedCompanyId', data.company.id);
+                  }
+                }
+              } else {
+                localStorage.removeItem('busysync_token');
+                setToken(null);
+                setUser(null);
               }
-            } else {
-              // Token invalid
+            } else if (res && (res.status === 401 || res.status === 403)) {
               localStorage.removeItem('busysync_token');
               setToken(null);
               setUser(null);
             }
-          } else if (res && (res.status === 401 || res.status === 403)) {
-            localStorage.removeItem('busysync_token');
-            setToken(null);
-            setUser(null);
+          } catch (err) {
+            console.error('Auth verification error:', err);
           }
-        } catch (err) {
-          console.error('Auth verification error:', err);
-        }
+        })();
+        tasks.push(verifyMeTask);
       }
+
+      const safetyTimer = setTimeout(() => {
+        setLoading(false);
+      }, 2000);
+
+      await Promise.allSettled(tasks);
+      clearTimeout(safetyTimer);
       setLoading(false);
     };
 
@@ -220,14 +251,13 @@ export const AuthProvider = ({ children }) => {
       setSelectedCompany(targetComp);
       sessionStorage.setItem('selectedCompanyId', targetComp.id);
       localStorage.setItem('selectedCompanyId', targetComp.id);
-      const ind = targetComp.industryType || (
-        /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${targetComp.name || ''} ${targetComp.companyCode || ''}`) ||
-        targetComp.companyCode === 'COMP0002' || targetComp.companyCode === 'COMP0003'
-          ? 'LIQUOR'
-          : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${targetComp.name || ''} ${targetComp.companyCode || ''}`) ? 'AGRI' : null)
-      );
-      if (ind) {
-        localStorage.setItem('busysync_active_industry', ind);
+      const compInd = resolveCompanyIndustry(targetComp);
+      if (compInd) {
+        localStorage.setItem('busysync_active_industry', compInd);
+        localStorage.setItem(`busysync_ind_${targetComp.id}`, compInd);
+        if (targetComp.companyCode) {
+          localStorage.setItem(`busysync_ind_${targetComp.companyCode}`, compInd);
+        }
       }
     }
     setUser(authData.user);
@@ -271,20 +301,26 @@ export const AuthProvider = ({ children }) => {
 
   const changeCompany = async (company) => {
     if (!company) return;
+
+    // Immediately clear in-memory TanStack query cache to eliminate cross-company data leakage
+    try {
+      queryClient.clear();
+      queryClient.resetQueries();
+    } catch (_) {}
+
     setSelectedCompany(company);
     sessionStorage.setItem('selectedCompanyId', company.id);
     localStorage.setItem('selectedCompanyId', company.id);
     sessionStorage.removeItem('selectedFyId');
     localStorage.removeItem('selectedFyId');
 
-    const ind = company.industryType || (
-      /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${company.name || ''} ${company.companyCode || ''}`) ||
-      company.companyCode === 'COMP0002' || company.companyCode === 'COMP0003'
-        ? 'LIQUOR'
-        : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${company.name || ''} ${company.companyCode || ''}`) ? 'AGRI' : null)
-    );
-    if (ind) {
-      localStorage.setItem('busysync_active_industry', ind);
+    const compInd = resolveCompanyIndustry(company);
+    if (compInd) {
+      localStorage.setItem('busysync_active_industry', compInd);
+      localStorage.setItem(`busysync_ind_${company.id}`, compInd);
+      if (company.companyCode) {
+        localStorage.setItem(`busysync_ind_${company.companyCode}`, compInd);
+      }
     }
 
     // Maintain consistent document title
@@ -297,21 +333,59 @@ export const AuthProvider = ({ children }) => {
       window.dispatchEvent(new CustomEvent('busysync:company-changed', { detail: company }));
     }
 
-    // Notify backend session of company change if logged in
-    if (token) {
-      try {
-        await fetch(`/api/auth/select-company`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({ companyId: company.id })
-        });
-      } catch (e) {
-        console.error('Error notifying backend of company switch:', e);
+    // Notify backend session of company change and re-anchor BDS Watcher immediately
+    try {
+      const currentToken = token || localStorage.getItem('busysync_token');
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-Company-Id': company.id,
+        ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {})
+      };
+      const body = JSON.stringify({ companyId: company.id, companyCode: company.companyCode });
+
+      // 1. Update active company on backend session and acquire updated JWT token
+      const res = await fetch(`/api/auth/select-company`, {
+        method: 'POST',
+        headers,
+        body
+      }).catch(() => null);
+
+      if (res && res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.token) {
+          setToken(data.token);
+          localStorage.setItem('busysync_token', data.token);
+        }
+        if (data.company) {
+          setSelectedCompany(data.company);
+        }
       }
+
+      // 2. Instruct BDS Watcher to switch target company & file stream immediately
+      fetch(`/api/sync/switch-company`, {
+        method: 'POST',
+        headers,
+        body
+      }).catch(() => {});
+    } catch (e) {
+      console.error('Error notifying backend of company switch:', e);
     }
+  };
+
+  const updateCompanyIndustryState = (companyId, newIndustry) => {
+    if (!companyId || !newIndustry) return;
+    const norm = String(newIndustry).toUpperCase().trim();
+    setCompanies(prev => (prev || []).map(c => (c.id === companyId || c.companyCode === companyId) ? { ...c, industryType: norm } : c));
+    setSelectedCompany(prev => {
+      if (prev && (prev.id === companyId || prev.companyCode === companyId)) {
+        return { ...prev, industryType: norm };
+      }
+      return prev;
+    });
+    try {
+      localStorage.setItem('busysync_active_industry', norm);
+      localStorage.setItem(`busysync_ind_${companyId}`, norm);
+    } catch (_) {}
   };
 
   const updateUser = (updatedUser, newToken) => {
@@ -336,6 +410,7 @@ export const AuthProvider = ({ children }) => {
         logout,
         changeCompany,
         refetchCompanies: fetchCompanies,
+        updateCompanyIndustryState,
         updateUser
       }}
     >

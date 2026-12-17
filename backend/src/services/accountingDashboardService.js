@@ -1,13 +1,15 @@
 const fs = require('fs');
 const path = require('path');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { calculateCashAndBankBalances } = require('../utils/cashHelper');
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
-const { resolveParty } = require('../utils/dashboardHelper');
+const { resolveParty, getRawFyWhere } = require('../utils/dashboardHelper');
+const { getOrCompute } = require('../utils/dashboardCache');
 const whatsappService = require('./whatsappService');
 const pdfService = require('./pdfService');
+const cfoRoutes = require('../routes/cfoDashboardRoutes');
 const yieldEventLoop = () => new Promise(resolve => setImmediate(resolve));
 
 class AccountingDashboardService {
@@ -224,6 +226,13 @@ class AccountingDashboardService {
   }
 
   async getBalanceSheet(req) {
+    const companyId = req.resolved ? req.resolved.companyId : null;
+    const activeFyId = (req.query && (req.query.financialYearId || req.query.fyId)) || (req.resolved ? req.resolved.financialYearId : null);
+    const cacheKey = `${companyId || 'all'}::${activeFyId || 'all'}`;
+    return getOrCompute('balanceSheet', cacheKey, () => this._computeBalanceSheet(req), 120000);
+  }
+
+  async _computeBalanceSheet(req) {
     const companyId = req.resolved ? req.resolved.companyId : null;
     const activeFyId = (req.query && (req.query.financialYearId || req.query.fyId)) || (req.resolved ? req.resolved.financialYearId : null);
 
@@ -479,6 +488,11 @@ class AccountingDashboardService {
             `%91${cleanPhoneDigits.slice(-10)}%`
           ).catch(() => null);
         }
+      } catch (sendErr) {
+        if (String(sendErr?.message || '').toLowerCase().includes('not connected')) {
+          throw new Error('WhatsApp is disconnected. Please scan QR in WhatsApp Gateway.');
+        }
+        throw sendErr;
       } finally {
         if (fs.existsSync(pdfPath)) {
           try { fs.unlinkSync(pdfPath); } catch  {}
@@ -500,6 +514,12 @@ class AccountingDashboardService {
   }
 
   async getPnl(query) {
+    const { financialYearId, startDate, endDate, companyId } = query || {};
+    const cacheKey = `${companyId || 'all'}::${financialYearId || 'all'}::${startDate || ''}::${endDate || ''}`;
+    return getOrCompute('pnl', cacheKey, () => this._computePnl(query), 120000);
+  }
+
+  async _computePnl(query) {
     const { financialYearId, startDate, endDate } = query || {};
 
     // Determine FY IDs to query
@@ -518,8 +538,28 @@ class AccountingDashboardService {
     const fyEscaped = allowedFyIds.map(id => `'${id}'`).join(',');
 
     let dateFilter = '';
-    if (startDate) dateFilter += ` AND DATE(v.date / 1000, 'unixepoch') >= '${new Date(startDate).toISOString().slice(0, 10)}'`;
-    if (endDate) dateFilter += ` AND DATE(v.date / 1000, 'unixepoch') <= '${new Date(endDate).toISOString().slice(0, 10)}'`;
+    if (startDate) {
+      const s = String(startDate).trim().slice(0, 10);
+      const startEpoch = new Date(`${s}T00:00:00+05:30`).getTime();
+      if (!isNaN(startEpoch)) {
+        dateFilter += ` AND (
+          (typeof(v.date) = 'integer' AND v.date >= ${startEpoch})
+          OR (typeof(v.date) = 'text' AND (v.date >= '${s}' OR v.date >= '${s}T00:00:00.000Z'))
+          OR (DATE(v.date / 1000, 'unixepoch', '+5.5 hours') >= '${s}')
+        )`;
+      }
+    }
+    if (endDate) {
+      const e = String(endDate).trim().slice(0, 10);
+      const endEpoch = new Date(`${e}T23:59:59.999+05:30`).getTime();
+      if (!isNaN(endEpoch)) {
+        dateFilter += ` AND (
+          (typeof(v.date) = 'integer' AND v.date <= ${endEpoch})
+          OR (typeof(v.date) = 'text' AND (v.date <= '${e}T23:59:59.999Z' OR v.date <= '${e}'))
+          OR (DATE(v.date / 1000, 'unixepoch', '+5.5 hours') <= '${e}')
+        )`;
+      }
+    }
 
     // Aggregate by voucher type
     const aggs = await prisma.$queryRawUnsafe(`
@@ -548,13 +588,13 @@ class AccountingDashboardService {
     // Monthly Trend
     const monthlyRaw = await prisma.$queryRawUnsafe(`
       SELECT 
-        strftime('%Y-%m', v.date / 1000, 'unixepoch') as month,
+        strftime('%Y-%m', CASE WHEN typeof(v.date) = 'integer' THEN datetime(v.date / 1000, 'unixepoch', '+5.5 hours') ELSE v.date END) as month,
         v.type,
         CAST(SUM(v.totalAmt) AS REAL) as total
       FROM Voucher v
       WHERE v.financialYearId IN (${fyEscaped}) ${dateFilter}
         AND v.type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN')
-      GROUP BY strftime('%Y-%m', v.date / 1000, 'unixepoch'), v.type
+      GROUP BY strftime('%Y-%m', CASE WHEN typeof(v.date) = 'integer' THEN datetime(v.date / 1000, 'unixepoch', '+5.5 hours') ELSE v.date END), v.type
       ORDER BY month ASC
     `);
 
@@ -658,6 +698,13 @@ class AccountingDashboardService {
   async getCashFlow(query, resolved) {
     const rawCompanyId = (resolved && resolved.companyId) || (query && (query.companyId || query.companyCode)) || null;
     const { financialYearId, startDate, endDate } = query || {};
+    const cacheKey = `${rawCompanyId || 'all'}::${financialYearId || 'all'}::${startDate || ''}::${endDate || ''}`;
+    return getOrCompute('cashFlow', cacheKey, () => this._computeCashFlow(query, resolved), 120000);
+  }
+
+  async _computeCashFlow(query, resolved) {
+    const rawCompanyId = (resolved && resolved.companyId) || (query && (query.companyId || query.companyCode)) || null;
+    const { financialYearId, startDate, endDate } = query || {};
 
     const resolvedComp = resolved || await resolveCompanyAndFy(prisma, { companyId: rawCompanyId, financialYearId });
     const targetCompanyId = resolvedComp.companyId;
@@ -709,14 +756,25 @@ class AccountingDashboardService {
 
     if (startDate) {
       const sDateStr = new Date(startDate).toISOString().slice(0, 10);
-      sqlDateFilter += ` AND DATE(v.date) >= '${sDateStr}'`;
+      const startEpoch = new Date(`${sDateStr}T00:00:00+05:30`).getTime();
+      sqlDateFilter += ` AND (
+        (typeof(v.date) = 'integer' AND v.date >= ${startEpoch})
+        OR (typeof(v.date) = 'text' AND (v.date >= '${sDateStr}' OR v.date >= '${sDateStr}T00:00:00.000Z'))
+        OR (DATE(v.date / 1000, 'unixepoch', '+5.5 hours') >= '${sDateStr}')
+      )`;
     }
     if (endDate) {
       const eDateStr = new Date(endDate).toISOString().slice(0, 10);
-      sqlDateFilter += ` AND DATE(v.date) <= '${eDateStr}'`;
+      const endEpoch = new Date(`${eDateStr}T23:59:59.999+05:30`).getTime();
+      sqlDateFilter += ` AND (
+        (typeof(v.date) = 'integer' AND v.date <= ${endEpoch})
+        OR (typeof(v.date) = 'text' AND (v.date <= '${eDateStr}T23:59:59.999Z' OR v.date <= '${eDateStr}'))
+        OR (DATE(v.date / 1000, 'unixepoch', '+5.5 hours') <= '${eDateStr}')
+      )`;
     }
 
     const allAccounts = await prisma.account.findMany({
+      where: targetCompanyId ? { companyId: targetCompanyId } : {},
       select: { masterCode: true, name: true }
     });
     const accountMap = new Map();

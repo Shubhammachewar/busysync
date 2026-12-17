@@ -33,6 +33,13 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
   const [showRunSheetModal, setShowRunSheetModal] = useState(false);
   const [activeOrderForDelivered, setActiveOrderForDelivered] = useState(null);
 
+  // Multi-Selection & Deletion State for Local Delivery Logs
+  const [selectedOrderIds, setSelectedOrderIds] = useState(new Set());
+  const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteScope, setDeleteScope] = useState('ALL'); // 'ALL' | 'DELIVERED_ONLY'
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
   // Driver Edit Form
   const [driverForm, setDriverForm] = useState({
     id: null,
@@ -218,6 +225,143 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
       }
     } catch (err) {
       toast.error(err.message);
+    }
+  };
+
+  // ── Multi-Selection & Deletion Handlers for Local Deliveries ─────────────
+  const handleToggleSelectAll = () => {
+    if (selectedOrderIds.size === filteredOrders.length && filteredOrders.length > 0) {
+      setSelectedOrderIds(new Set());
+    } else {
+      setSelectedOrderIds(new Set(filteredOrders.map(o => o.id)));
+    }
+  };
+
+  const handleToggleSelectOne = (id) => {
+    setSelectedOrderIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleDeleteSingleOrder = async (order) => {
+    if (!window.confirm(`Delete local delivery log for Bill #${order.vchNo} (${order.partyName})?`)) {
+      return;
+    }
+    setDeleteLoading(true);
+    try {
+      const res = await fetch(`/api/delivery/local-orders/${order.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(res.ok ? 'Unexpected server response' : `Server responded with status ${res.status}`);
+      }
+
+      if (data.success) {
+        toast.success(`Delivery log #${order.vchNo} deleted successfully`);
+        setSelectedOrderIds(prev => {
+          const next = new Set(prev);
+          next.delete(order.id);
+          return next;
+        });
+        fetchOrders();
+        fetchDrivers();
+        if (onRefreshVouchers) onRefreshVouchers();
+      } else {
+        toast.error(data.error || 'Failed to delete order log');
+      }
+    } catch (err) {
+      toast.error('Error deleting order log: ' + err.message);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const handleDeleteSelectedOrders = async () => {
+    const ids = Array.from(selectedOrderIds);
+    if (ids.length === 0) return;
+    if (!window.confirm(`Are you sure you want to delete ${ids.length} selected delivery logs?`)) {
+      return;
+    }
+    setDeleteLoading(true);
+    try {
+      const res = await fetch('/api/delivery/local-orders/delete-selected', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ ids })
+      });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(res.ok ? 'Unexpected server response' : `Server responded with status ${res.status}`);
+      }
+
+      if (data.success) {
+        toast.success(`Deleted ${data.count || ids.length} delivery logs`);
+        setSelectedOrderIds(new Set());
+        fetchOrders();
+        fetchDrivers();
+        if (onRefreshVouchers) onRefreshVouchers();
+      } else {
+        toast.error(data.error || 'Failed to delete selected logs');
+      }
+    } catch (err) {
+      toast.error('Error deleting delivery logs: ' + err.message);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const handleDeleteAllOrders = async () => {
+    setDeleteLoading(true);
+    try {
+      const payload = deleteScope === 'DELIVERED_ONLY' ? { stage: 'DELIVERED' } : { stage: 'ALL' };
+      const res = await fetch('/api/delivery/local-orders/delete-all', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(res.ok ? 'Unexpected server response' : `Server responded with status ${res.status}`);
+      }
+
+      if (data.success) {
+        toast.success(data.message || 'Delivery logs deleted successfully');
+        setSelectedOrderIds(new Set());
+        setShowDeleteAllModal(false);
+        setDeleteConfirmText('');
+        fetchOrders();
+        fetchDrivers();
+        if (onRefreshVouchers) onRefreshVouchers();
+      } else {
+        toast.error(data.error || 'Failed to delete logs');
+      }
+    } catch (err) {
+      toast.error('Error deleting delivery logs: ' + err.message);
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -444,52 +588,60 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       
-      {/* ── 1. TOP METRICS CARDS ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+            {/* ── 1. TOP METRICS CARDS ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
         
-        <div className="content-card" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '1rem' }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(249, 115, 22, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bike size={22} color="#f97316" />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Out on Road</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#f97316' }}>{metrics.outOnRoad}</div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Active Rider Deliveries</div>
-          </div>
-        </div>
-
-        <div className="content-card" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '1rem' }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(56, 189, 248, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Truck size={22} color="#38bdf8" />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Packed &amp; Waiting</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#38bdf8' }}>{metrics.packedWaiting}</div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Ready for Rider Pickup</div>
-          </div>
-        </div>
-
-        <div className="content-card" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '1rem' }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <CheckCircle2 size={22} color="#10b981" />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Delivered Today</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#10b981' }}>{metrics.deliveredToday}</div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Orders Successfully Reached</div>
-          </div>
-        </div>
-
-        <div className="content-card" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '1rem' }}>
-          <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(239, 68, 68, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <IndianRupee size={22} color="#ef4444" />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Cash in Transit</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#ef4444' }}>
-              ₹{metrics.pendingCodCash.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+        <div className="stat-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <div className="stat-label">Out on Road</div>
+              <div className="stat-value" style={{ color: 'var(--accent-warning)' }}>{metrics.outOnRoad}</div>
+              <div className="stat-delta">Active Rider Deliveries</div>
             </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>COD Amount to be Handed Over</div>
+            <div className="stat-icon amber">
+              <Bike size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <div className="stat-label">Packed &amp; Waiting</div>
+              <div className="stat-value" style={{ color: 'var(--accent-info)' }}>{metrics.packedWaiting}</div>
+              <div className="stat-delta">Ready for Rider Pickup</div>
+            </div>
+            <div className="stat-icon blue">
+              <Truck size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <div className="stat-label">Delivered Today</div>
+              <div className="stat-value" style={{ color: 'var(--accent-success)' }}>{metrics.deliveredToday}</div>
+              <div className="stat-delta">Orders Successfully Reached</div>
+            </div>
+            <div className="stat-icon green">
+              <CheckCircle2 size={20} />
+            </div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <div className="stat-label">Cash in Transit</div>
+              <div className="stat-value" style={{ color: 'var(--accent-danger)' }}>
+                ₹{metrics.pendingCodCash.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              </div>
+              <div className="stat-delta">COD Amount to be Handed Over</div>
+            </div>
+            <div className="stat-icon red">
+              <IndianRupee size={20} />
+            </div>
           </div>
         </div>
 
@@ -630,14 +782,66 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
                   style={{ paddingLeft: '1.75rem', width: 220, fontSize: '0.75rem' }}
                 />
               </div>
+
+              {orders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAllModal(true)}
+                  className="btn btn-sm btn-ghost"
+                  style={{ color: 'var(--accent-danger)', borderColor: 'rgba(239, 68, 68, 0.3)', display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem' }}
+                  title="Clear or delete delivery logs"
+                >
+                  <Trash2 size={13} /> Clear Logs
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Floating Selection Banner for Batch Deletion */}
+          {selectedOrderIds.size > 0 && (
+            <div className="delivery-selection-banner" style={{ padding: '0.65rem 1rem', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <CheckCircle2 size={18} color="var(--accent-primary)" />
+                <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                  <strong>{selectedOrderIds.size}</strong> of {filteredOrders.length} Delivery Logs Selected
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={handleDeleteSelectedOrders}
+                  disabled={deleteLoading}
+                  className="btn btn-sm btn-danger"
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem' }}
+                >
+                  <Trash2 size={13} /> {deleteLoading ? 'Deleting…' : `Delete Selected (${selectedOrderIds.size})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderIds(new Set())}
+                  className="btn btn-sm btn-secondary"
+                  style={{ fontSize: '0.78rem' }}
+                >
+                  Clear Selection
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Deliveries Table */}
           <div className="content-card" style={{ padding: 0, overflow: 'hidden' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
               <thead>
                 <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)', textAlign: 'left' }}>
+                  <th style={{ padding: '0.65rem 0.85rem', width: 38, textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={filteredOrders.length > 0 && selectedOrderIds.size === filteredOrders.length}
+                      onChange={handleToggleSelectAll}
+                      style={{ accentColor: 'var(--accent-primary)', width: 16, height: 16, cursor: 'pointer' }}
+                      title="Select All"
+                    />
+                  </th>
                   <th style={{ padding: '0.65rem 0.85rem' }}>Order # / Bill</th>
                   <th style={{ padding: '0.65rem 0.85rem' }}>Customer &amp; Phone</th>
                   <th style={{ padding: '0.65rem 0.85rem' }}>Delivery Address</th>
@@ -650,13 +854,13 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                    <td colSpan={8} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
                       Loading local dispatch records...
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                    <td colSpan={8} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
                         <Truck size={36} color="var(--border-subtle)" />
                         <div>No deliveries found in this category.</div>
@@ -683,7 +887,15 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
                                        isPacked ? '#38bdf8' : '#ef4444';
 
                     return (
-                      <tr key={o.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                      <tr key={o.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: selectedOrderIds.has(o.id) ? 'var(--badge-blue-bg)' : 'transparent' }}>
+                        <td style={{ padding: '0.65rem 0.85rem', textAlign: 'center' }}>
+                          <input
+                            type="checkbox"
+                            checked={selectedOrderIds.has(o.id)}
+                            onChange={() => handleToggleSelectOne(o.id)}
+                            style={{ accentColor: 'var(--accent-primary)', width: 16, height: 16, cursor: 'pointer' }}
+                          />
+                        </td>
                         <td style={{ padding: '0.65rem 0.85rem' }}>
                           <strong style={{ color: 'var(--text-primary)' }}>#{o.vchNo}</strong>
                           <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
@@ -795,6 +1007,17 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
                             >
                               <Send size={13} />
                             </button>
+
+                            {/* Delete Log Button */}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSingleOrder(o)}
+                              className="btn btn-ghost btn-sm btn-icon"
+                              style={{ padding: '0.25rem', color: 'var(--accent-danger)' }}
+                              title="Delete this delivery log"
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -854,7 +1077,7 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
                   <option value="Market">Main Market &amp; Center</option>
                   <option value="Station">Station Road</option>
                   <option value="MIDC">MIDC &amp; Industrial</option>
-                  <option value="Soundad">Soundad Town</option>
+                  <option value="Outskirts">Outskirts &amp; Nearby Towns</option>
                 </select>
               </div>
             </div>
@@ -1533,6 +1756,105 @@ export default function LocalDeliveryManager({ readyVouchers = [], onRefreshVouc
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ── MODAL 5: DELETE ALL DELIVERY LOGS CONFIRMATION MODAL ── */}
+      {showDeleteAllModal && (
+        <div className="delivery-modal-overlay">
+          <div className="delivery-modal-card" style={{ width: 480 }}>
+            <div style={{ background: 'var(--badge-red-bg)', padding: '1.25rem 1.5rem', borderBottom: '1px solid rgba(239,68,68,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <AlertTriangle size={20} color="var(--accent-danger)" />
+                <span style={{ fontWeight: 800, color: 'var(--accent-danger)', fontSize: '1.05rem' }}>
+                  Delete Delivery Logs
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllModal(false)}
+                className="btn btn-ghost btn-icon btn-sm"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <div style={{ background: 'var(--badge-red-bg)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 'var(--radius-md)', padding: '1rem', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                <strong style={{ color: 'var(--accent-danger)', display: 'block', marginBottom: '0.35rem' }}>
+                  ⚠ Warning: Permanent Log Deletion
+                </strong>
+                This action will permanently delete local dispatch records and rider delivery history.
+              </div>
+
+              {/* Scope Selector */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: '0.45rem' }}>
+                  Choose Deletion Scope:
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                  <div
+                    onClick={() => setDeleteScope('ALL')}
+                    style={{
+                      padding: '0.75rem 0.85rem', borderRadius: 'var(--radius-md)',
+                      border: deleteScope === 'ALL' ? '2px solid var(--accent-danger)' : '1px solid var(--border-subtle)',
+                      background: deleteScope === 'ALL' ? 'var(--badge-red-bg)' : 'var(--bg-primary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>All Logs ({orders.length})</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Purge every local delivery record</div>
+                  </div>
+
+                  <div
+                    onClick={() => setDeleteScope('DELIVERED_ONLY')}
+                    style={{
+                      padding: '0.75rem 0.85rem', borderRadius: 'var(--radius-md)',
+                      border: deleteScope === 'DELIVERED_ONLY' ? '2px solid var(--accent-danger)' : '1px solid var(--border-subtle)',
+                      background: deleteScope === 'DELIVERED_ONLY' ? 'var(--badge-red-bg)' : 'var(--bg-primary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>Delivered Only</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Keep active / on-road deliveries</div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Type <strong style={{ color: 'var(--accent-danger)', fontFamily: 'monospace' }}>DELETE</strong> to confirm:
+                </label>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={e => setDeleteConfirmText(e.target.value)}
+                  placeholder="Type DELETE here…"
+                  autoFocus
+                  className="form-input"
+                  style={{ fontFamily: 'monospace', fontSize: '0.95rem' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAllModal(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteAllOrders}
+                  disabled={deleteConfirmText !== 'DELETE' || deleteLoading}
+                  className="btn btn-danger"
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}
+                >
+                  <Trash2 size={14} /> {deleteLoading ? 'Deleting…' : 'Delete Delivery Logs'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

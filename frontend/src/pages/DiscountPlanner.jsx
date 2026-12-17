@@ -9,6 +9,7 @@ import {
   TrendingUp, Layers, Calendar, Award, Gift, FileText, Check, Bookmark,
   Bell, Copy, Send
 } from 'lucide-react';
+import { getCurrentIndianFy } from '../utils/fyHelper';
 
 /* ─── Constants ────────────────────────────────────────────────────────────── */
 const STORAGE_KEY = 'discountPlannerRules_v3';
@@ -23,24 +24,25 @@ const fmtQty = v =>
 
 /* ─── Theme tokens (BusySync System Unified) ────────────────────────────────── */
 const C = {
-  accent:       'var(--accent-primary, #3b82f6)',
-  accentHover:  'var(--accent-primary-hover, #2563eb)',
-  success:      'var(--accent-success, #10b981)',
-  warning:      'var(--accent-warning, #f59e0b)',
-  danger:       'var(--accent-danger, #ef4444)',
-  teal:         'var(--accent-info, #38bdf8)',
+  accent:       'var(--accent-primary)',
+  accentHover:  'var(--accent-primary-hover)',
+  success:      'var(--accent-success)',
+  warning:      'var(--accent-warning)',
+  danger:       'var(--accent-danger)',
+  teal:         'var(--accent-info)',
   purple:       '#a855f7',
-  border:       'var(--border-subtle, rgba(255,255,255,0.07))',
-  borderStrong: 'var(--border-strong, rgba(255,255,255,0.13))',
-  bgPrimary:    'var(--bg-primary, #09090b)',
-  bgSecondary:  'var(--bg-secondary, #18181b)',
-  bgTertiary:   'var(--bg-tertiary, #27272a)',
-  text:         'var(--text-primary, #f4f4f5)',
-  sub:          'var(--text-secondary, #a1a1aa)',
-  tert:         'var(--text-tertiary, #71717a)',
-  glassBg:      'var(--bg-secondary, #18181b)',
-  glassBgSubtle:'var(--glass-bg-subtle, rgba(255,255,255,0.02))',
-  glassBgHover: 'var(--glass-bg-hover, rgba(255,255,255,0.04))',
+  border:       'var(--border-subtle)',
+  borderStrong: 'var(--border-strong)',
+  bgPrimary:    'var(--bg-primary)',
+  bgSecondary:  'var(--bg-secondary)',
+  bgTertiary:   'var(--bg-tertiary)',
+  bgElevated:   'var(--bg-elevated)',
+  text:         'var(--text-primary)',
+  sub:          'var(--text-secondary)',
+  tert:         'var(--text-tertiary)',
+  glassBg:      'var(--bg-secondary)',
+  glassBgSubtle:'var(--glass-bg-subtle)',
+  glassBgHover: 'var(--glass-bg-hover)',
 };
 
 /* ─── Shared Styles (Unified with design-system.css) ───────────────────────── */
@@ -48,10 +50,10 @@ const S = {
   input: {
     width: '100%',
     padding: '0.5rem 0.75rem',
-    background: 'var(--bg-primary, #09090b)',
-    border: 'var(--border-subtle, 1px solid rgba(255,255,255,0.08))',
-    borderRadius: 'var(--radius-md, 8px)',
-    color: 'var(--text-primary, #f4f4f5)',
+    background: 'var(--bg-primary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: 'var(--radius-md)',
+    color: 'var(--text-primary)',
     fontSize: '0.84rem',
     outline: 'none',
     fontFamily: 'var(--font-body, inherit)',
@@ -62,17 +64,17 @@ const S = {
     display: 'block',
     fontSize: '0.7rem',
     fontWeight: 600,
-    color: 'var(--text-secondary, #a1a1aa)',
+    color: 'var(--text-secondary)',
     marginBottom: '0.35rem',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
   },
   card: {
-    background: 'var(--bg-secondary, #18181b)',
-    border: 'var(--border-subtle, 1px solid rgba(255,255,255,0.07))',
-    borderRadius: 'var(--radius-lg, 12px)',
+    background: 'var(--bg-secondary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: 'var(--radius-lg)',
     padding: '1.25rem',
-    boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.4))',
+    boxShadow: 'var(--shadow-sm)',
   },
   chip: (color, bg) => ({
     display: 'inline-flex',
@@ -87,12 +89,12 @@ const S = {
     border: `1px solid ${color}30`,
   }),
   iconBtn: {
-    background: 'var(--bg-tertiary, #27272a)',
-    border: 'var(--border-subtle, 1px solid rgba(255,255,255,0.08))',
-    borderRadius: 'var(--radius-md, 8px)',
+    background: 'var(--bg-tertiary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: 'var(--radius-md)',
     padding: '0.45rem',
     cursor: 'pointer',
-    color: 'var(--text-secondary, #a1a1aa)',
+    color: 'var(--text-secondary)',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -534,15 +536,15 @@ const MultiPicker = ({
       {open && (
         <div style={{
           position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 200,
-          background: 'var(--bg-secondary, #0f172a)', border: `1px solid ${C.border}`,
+          background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
           borderRadius: '0.6rem', marginTop: 4, maxHeight: 320, overflowY: 'auto',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+          boxShadow: 'var(--shadow-lg)',
         }}>
           {/* Quick Filter Tabs if options have suppliers/creditors */}
           {suppliersCount > 0 && (
             <div style={{
               display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.65rem',
-              borderBottom: `1px solid ${C.border}`, background: 'rgba(255,255,255,0.04)',
+              borderBottom: '1px solid var(--border-subtle)', background: 'var(--glass-bg-subtle)',
               fontSize: '0.72rem', flexWrap: 'wrap', position: 'sticky', top: 0, zIndex: 10,
               backdropFilter: 'blur(8px)',
             }}>
@@ -604,15 +606,15 @@ const MultiPicker = ({
                     width: '100%', textAlign: 'left', padding: '0.55rem 0.85rem',
                     background: sel ? 'rgba(129,140,248,0.1)' : isAll ? 'rgba(99,102,241,0.06)' : 'none',
                     border: 'none',
-                    borderBottom: `1px solid ${C.border}40`, cursor: 'pointer',
+                    borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer',
                     color: C.text, fontSize: '0.82rem',
                   }}
-                  onMouseOver={e => { if (!sel) e.currentTarget.style.background = isAll ? 'rgba(99,102,241,0.12)' : 'rgba(255,255,255,0.04)'; }}
+                  onMouseOver={e => { if (!sel) e.currentTarget.style.background = isAll ? 'rgba(99,102,241,0.12)' : 'var(--glass-bg-hover)'; }}
                   onMouseOut={e => { if (!sel) e.currentTarget.style.background = isAll ? 'rgba(99,102,241,0.06)' : 'none'; }}
                 >
                   <div style={{
                     width: 16, height: 16, borderRadius: '0.3rem', flexShrink: 0,
-                    border: `2px solid ${sel ? '#818cf8' : C.border}`,
+                    border: `2px solid ${sel ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
                     background: sel ? '#818cf8' : 'transparent',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
@@ -1384,7 +1386,7 @@ const DiscountPlanner = () => {
 
     // Rate for Cash Discount on Opening Balance:
     // Default to rate for period start date (e.g. earliest slab rate), or user override
-    const obDateStr = summary.periodStartDate || selectedRule.startDate || '2026-04-01';
+    const obDateStr = summary.periodStartDate || selectedRule.startDate || getCurrentIndianFy().startDateStr;
     const obDateRateInfo = getCashDiscountRateForDate(selectedRule, obDateStr);
     const openingBalCdPct = openingBalUsage.customCdPct !== '' && !isNaN(parseFloat(openingBalUsage.customCdPct))
       ? Math.max(0, parseFloat(openingBalUsage.customCdPct))
@@ -1874,7 +1876,7 @@ const DiscountPlanner = () => {
               <div style={{ fontSize: '0.72rem', fontWeight: 700, color: C.success, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 💚 Cash Discount Rule
               </div>
-              <div style={{ display: 'flex', gap: '0.3rem', background: 'rgba(255,255,255,0.05)', padding: '0.2rem', borderRadius: '0.5rem' }}>
+              <div style={{ display: 'flex', gap: '0.3rem', background: 'var(--bg-secondary)', padding: '0.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
                 <button
                   type="button"
                   onClick={() => setRuleForm(f => ({ ...f, cashDiscountMode: 'flat' }))}
@@ -1893,10 +1895,13 @@ const DiscountPlanner = () => {
                     cashDiscountMode: 'date_wise',
                     dateWiseCashDiscounts: (f.dateWiseCashDiscounts && f.dateWiseCashDiscounts.length > 0)
                       ? f.dateWiseCashDiscounts
-                      : [
-                          { id: '1', startDate: '2026-04-01', endDate: '2026-07-15', discountPct: 7, label: 'Early Settlement (7%)' },
-                          { id: '2', startDate: '2026-07-16', endDate: '2026-08-31', discountPct: 5, label: 'Mid-Season (5%)' },
-                        ]
+                      : (() => {
+                          const fy = getCurrentIndianFy();
+                          return [
+                            { id: '1', startDate: `${fy.startYear}-04-01`, endDate: `${fy.startYear}-07-15`, discountPct: 7, label: 'Early Settlement (7%)' },
+                            { id: '2', startDate: `${fy.startYear}-07-16`, endDate: `${fy.startYear}-08-31`, discountPct: 5, label: 'Mid-Season (5%)' },
+                          ];
+                        })()
                   }))}
                   style={{
                     padding: '0.25rem 0.65rem', borderRadius: '0.35rem', border: 'none', cursor: 'pointer',
@@ -1946,7 +1951,7 @@ const DiscountPlanner = () => {
                   {(ruleForm.dateWiseCashDiscounts || []).map((slab, sIdx) => (
                     <div key={slab.id || sIdx} style={{
                       display: 'grid', gridTemplateColumns: '1.1fr 1.1fr 0.9fr 1.5fr auto', gap: '0.45rem', alignItems: 'center',
-                      background: 'rgba(255,255,255,0.03)', padding: '0.5rem', borderRadius: '0.5rem', border: `1px solid ${C.border}`
+                      background: 'var(--glass-bg-subtle)', padding: '0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)'
                     }}>
                       <div>
                         <label style={{ ...S.label, marginBottom: 2 }}>From Date</label>
@@ -2023,7 +2028,7 @@ const DiscountPlanner = () => {
                     }))}
                     style={{
                       display: 'flex', alignItems: 'center', gap: '0.35rem',
-                      background: 'none', border: `1px dashed ${C.border}`, borderRadius: '0.4rem',
+                      background: 'transparent', border: '1px dashed var(--border-strong)', borderRadius: 'var(--radius-sm)',
                       color: C.accent, padding: '0.3rem 0.75rem', fontSize: '0.74rem', cursor: 'pointer'
                     }}>
                     <Plus size={12} /> Add Date Slab
@@ -2207,7 +2212,7 @@ const DiscountPlanner = () => {
             </div>
 
             {(!ruleForm.volumeDiscountMode || ruleForm.volumeDiscountMode === 'none') ? (
-              <div style={{ padding: '0.65rem 0.85rem', borderRadius: '0.45rem', background: 'rgba(255,255,255,0.02)', border: `1px dashed ${C.border}`, fontSize: '0.74rem', color: C.sub, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'var(--glass-bg-subtle)', border: '1px dashed var(--border-strong)', fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span>🚫</span>
                 <span>No volume discount applied. Click <strong>Single Target</strong> or <strong>Tiered Slabs</strong> above only if this supplier offers volume rebates.</span>
               </div>
@@ -2244,7 +2249,7 @@ const DiscountPlanner = () => {
             ) : (
               <div>
                 {(!ruleForm.quantitySlabs || ruleForm.quantitySlabs.length === 0) ? (
-                  <div style={{ padding: '0.65rem 0.85rem', borderRadius: '0.45rem', background: 'rgba(255,255,255,0.02)', border: `1px dashed ${C.border}`, fontSize: '0.74rem', color: C.sub, marginBottom: '0.6rem' }}>
+                  <div style={{ padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'var(--glass-bg-subtle)', border: '1px dashed var(--border-strong)', fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
                     No slab tiers added yet. Click <strong>+ Add Slab Tier</strong> below to configure tier brackets.
                   </div>
                 ) : (
@@ -2252,7 +2257,7 @@ const DiscountPlanner = () => {
                     {(ruleForm.quantitySlabs || []).map((slab, sIdx) => (
                       <div key={slab.id || sIdx} style={{
                         display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1.2fr auto', gap: '0.5rem', alignItems: 'center',
-                        background: 'rgba(255,255,255,0.03)', padding: '0.5rem', borderRadius: '0.5rem', border: `1px solid ${C.border}`
+                        background: 'var(--glass-bg-subtle)', padding: '0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)'
                       }}>
                         <div>
                           <label style={{ ...S.label, marginBottom: 2 }}>Min Qty</label>
@@ -2373,7 +2378,7 @@ const DiscountPlanner = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 {ruleForm.otherDiscounts.map((disc, dIdx) => (
                   <div key={disc.id || dIdx} style={{
-                    padding: '0.75rem', borderRadius: '0.5rem', background: 'rgba(255,255,255,0.03)', border: `1px solid ${C.border}`,
+                    padding: '0.75rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)',
                     display: 'flex', flexDirection: 'column', gap: '0.5rem'
                   }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1.5fr auto', gap: '0.5rem', alignItems: 'center' }}>
@@ -2747,7 +2752,7 @@ const DiscountPlanner = () => {
                 </div>
                 <div>
                   <label style={S.label}>Party / Supplier</label>
-                  <div style={{ ...S.input, background: 'rgba(255,255,255,0.02)', color: C.sub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={partyNamesStr}>
+                  <div style={{ ...S.input, background: 'var(--glass-bg-subtle)', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={partyNamesStr}>
                     {partyNamesStr || 'No party'}
                   </div>
                 </div>
@@ -2767,7 +2772,7 @@ const DiscountPlanner = () => {
               {/* Snapshot Summary Preview Box */}
               <div style={{
                 padding: '0.85rem', borderRadius: '0.6rem',
-                background: 'rgba(255,255,255,0.03)', border: `1px solid ${C.border}`,
+                background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)',
                 display: 'flex', flexDirection: 'column', gap: '0.45rem'
               }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: 700, color: C.text, textTransform: 'uppercase', marginBottom: 2 }}>
@@ -2813,7 +2818,7 @@ const DiscountPlanner = () => {
                 </div>
 
                 <div style={{
-                  marginTop: '0.4rem', paddingTop: '0.45rem', borderTop: `1px solid ${C.border}`,
+                  marginTop: '0.4rem', paddingTop: '0.45rem', borderTop: '1px solid var(--border-subtle)',
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between'
                 }}>
                   <span style={{ fontSize: '0.78rem', fontWeight: 700, color: C.text }}>Total Discounts Earned:</span>
@@ -2883,7 +2888,7 @@ const DiscountPlanner = () => {
 
           <div style={{ padding: '1.25rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             {c.notes && (
-              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', fontSize: '0.8rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)', fontSize: '0.8rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
                 💬 {c.notes}
               </div>
             )}
@@ -2892,7 +2897,7 @@ const DiscountPlanner = () => {
             <div style={{
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem'
             }}>
-              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)' }}>
+              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Net Purchases</div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>{fmtINR(c.netPurchaseValue)}</div>
               </div>
@@ -2902,7 +2907,7 @@ const DiscountPlanner = () => {
                   <div style={{ fontSize: '1.15rem', fontWeight: 700, color: '#fb923c' }}>+{fmtINR(c.openingBalanceAmt)}</div>
                 </div>
               )}
-              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)' }}>
+              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Payments Made</div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--accent-warning)' }}>{fmtINR(c.totalPaymentsMade)}</div>
               </div>
@@ -2910,7 +2915,7 @@ const DiscountPlanner = () => {
                 <div style={{ fontSize: '0.7rem', color: 'var(--accent-success)', textTransform: 'uppercase', fontWeight: 600 }}>Total Discount</div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--accent-success)' }}>{fmtINR(c.totalDiscountEarned)}</div>
               </div>
-              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)' }}>
+              <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>Remaining Due</div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 700, color: c.remainingBalance > 0 ? 'var(--accent-danger)' : 'var(--accent-success)' }}>{fmtINR(c.remainingBalance)}</div>
               </div>
@@ -2926,7 +2931,7 @@ const DiscountPlanner = () => {
                   No payment vouchers evaluated in this calculation.
                 </div>
               ) : (
-                <div style={{ maxHeight: 220, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)' }}>
+                <div style={{ maxHeight: 220, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
                   <table className="page-table" style={{ fontSize: '0.78rem' }}>
                     <thead>
                       <tr>
@@ -2977,7 +2982,7 @@ const DiscountPlanner = () => {
                   No item-level details in this calculation.
                 </div>
               ) : (
-                <div style={{ maxHeight: 200, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)' }}>
+                <div style={{ maxHeight: 200, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
                   <table className="page-table" style={{ fontSize: '0.76rem' }}>
                     <thead>
                       <tr>
@@ -3006,7 +3011,7 @@ const DiscountPlanner = () => {
           </div>
 
           {/* Footer Actions */}
-          <div style={{ padding: '0.85rem 1.25rem', borderTop: 'var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', background: 'var(--glass-bg-subtle)' }}>
+          <div style={{ padding: '0.85rem 1.25rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', background: 'var(--glass-bg-subtle)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Change Status:</span>
               <button
@@ -3230,7 +3235,7 @@ const DiscountPlanner = () => {
                     </div>
 
                     {c.notes && (
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontStyle: 'italic', background: 'var(--glass-bg-subtle)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: 'var(--border-subtle)' }}>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontStyle: 'italic', background: 'var(--glass-bg-subtle)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
                         💬 {c.notes}
                       </div>
                     )}
@@ -3238,7 +3243,7 @@ const DiscountPlanner = () => {
                     {/* Financial KPI Numbers Strip */}
                     <div style={{
                       display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem',
-                      paddingTop: '0.75rem', borderTop: 'var(--border-subtle)'
+                      paddingTop: '0.75rem', borderTop: '1px solid var(--border-subtle)'
                     }}>
                       <div>
                         <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Net Purchases</div>
@@ -3338,24 +3343,24 @@ const DiscountPlanner = () => {
     const isExpired = alert.isExpired;
 
     const accentColor = isSettled
-      ? 'var(--accent-success, #10b981)'
+      ? 'var(--accent-success)'
       : isExpired
-      ? '#71717a'
+      ? 'var(--text-tertiary)'
       : isCritical
-      ? 'var(--accent-danger, #ef4444)'
+      ? 'var(--accent-danger)'
       : isWarning
-      ? 'var(--accent-warning, #f59e0b)'
-      : 'var(--accent-success, #10b981)';
+      ? 'var(--accent-warning)'
+      : 'var(--accent-success)';
 
     const gradientBg = isSettled
-      ? 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(24,24,27,0.95) 100%)'
+      ? 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, var(--bg-secondary) 100%)'
       : isExpired
-      ? 'linear-gradient(135deg, rgba(113,113,122,0.08) 0%, rgba(24,24,27,0.95) 100%)'
+      ? 'linear-gradient(135deg, rgba(113,113,122,0.08) 0%, var(--bg-secondary) 100%)'
       : isCritical
-      ? 'linear-gradient(135deg, rgba(239,68,68,0.12) 0%, rgba(24,24,27,0.95) 100%)'
+      ? 'linear-gradient(135deg, rgba(239,68,68,0.12) 0%, var(--bg-secondary) 100%)'
       : isWarning
-      ? 'linear-gradient(135deg, rgba(245,158,11,0.12) 0%, rgba(24,24,27,0.95) 100%)'
-      : 'linear-gradient(135deg, rgba(16,185,129,0.1) 0%, rgba(24,24,27,0.95) 100%)';
+      ? 'linear-gradient(135deg, rgba(245,158,11,0.12) 0%, var(--bg-secondary) 100%)'
+      : 'linear-gradient(135deg, rgba(16,185,129,0.1) 0%, var(--bg-secondary) 100%)';
 
     const deadlineFormatted = alert.deadlineStr
       ? new Date(alert.deadlineStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -3363,12 +3368,14 @@ const DiscountPlanner = () => {
 
     const partyName = getRulePartyNames(rule).join(' + ') || 'Supplier';
 
+    const statIconClass = isSettled ? 'green' : isCritical ? 'red' : isWarning ? 'amber' : isExpired ? 'sky' : 'green';
+
     return (
       <div className="content-card" style={{
         background: gradientBg,
-        border: `1px solid ${accentColor}40`,
+        border: '1px solid var(--border-subtle)',
         borderLeft: `5px solid ${accentColor}`,
-        borderRadius: 'var(--radius-lg, 12px)',
+        borderRadius: 'var(--radius-lg)',
         padding: '1.15rem 1.25rem',
         marginBottom: '1.25rem',
         boxShadow: isCritical ? '0 4px 20px rgba(239,68,68,0.18)' : 'var(--shadow-sm)',
@@ -3379,13 +3386,8 @@ const DiscountPlanner = () => {
         {/* Top Alert Header Row */}
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem', flex: 1, minWidth: 280 }}>
-            <div style={{
-              width: 42, height: 42, borderRadius: '10px',
-              background: `${accentColor}20`,
-              border: `1px solid ${accentColor}50`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              flexShrink: 0,
-              color: accentColor,
+            <div className={`stat-icon ${statIconClass}`} style={{
+              width: 42, height: 42, minWidth: 42, borderRadius: 'var(--radius-md)', flexShrink: 0
             }}>
               {isSettled ? (
                 <CheckCircle2 size={22} />
@@ -3474,9 +3476,9 @@ const DiscountPlanner = () => {
         {/* Middle: Visual Slabs Timeline Bar */}
         {!isSettled && alert.allSlabs && alert.allSlabs.length > 0 && (
           <div style={{
-            background: 'var(--glass-bg-subtle, rgba(255,255,255,0.03))',
+            background: 'var(--glass-bg-subtle)',
             borderRadius: 'var(--radius-md, 8px)',
-            border: 'var(--border-subtle, 1px solid rgba(255,255,255,0.06))',
+            border: '1px solid var(--border-subtle)',
             padding: '0.75rem',
           }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.06em', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -3501,8 +3503,8 @@ const DiscountPlanner = () => {
                     style={{
                       padding: '0.5rem 0.65rem',
                       borderRadius: 'var(--radius-md, 6px)',
-                      border: isCurrent ? '2px solid var(--accent-success)' : isPassed ? '1px solid rgba(255,255,255,0.07)' : '1px dashed rgba(255,255,255,0.18)',
-                      background: isCurrent ? 'rgba(16,185,129,0.12)' : isPassed ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.04)',
+                      border: isCurrent ? '2px solid var(--accent-success)' : isPassed ? '1px solid var(--border-subtle)' : '1px dashed var(--border-strong)',
+                      background: isCurrent ? 'var(--badge-green-bg)' : isPassed ? 'var(--glass-bg-subtle)' : 'var(--glass-bg-hover)',
                       textAlign: 'left',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
@@ -3542,7 +3544,7 @@ const DiscountPlanner = () => {
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             flexWrap: 'wrap', gap: '0.75rem',
-            paddingTop: '0.5rem', borderTop: 'var(--border-subtle, 1px solid rgba(255,255,255,0.06))'
+            paddingTop: '0.5rem', borderTop: '1px solid var(--border-subtle)'
           }}>
             {/* Left: What-if payment date picker */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -3800,7 +3802,7 @@ const DiscountPlanner = () => {
                        selectedRule.eligibilityType === 'item'         ? `🔖 ${(selectedRule.selectedItems || []).length} items` :
                        '🌐 All Supplier Items'}
                     </span>
-                    <span className="badge badge-neutral">{totals.eligibleItemCount} eligible items</span>
+                    <span className="badge badge-sky">{totals.eligibleItemCount} eligible items</span>
                     {selectedRule.includeOpeningBalance && (
                       <span className="badge badge-amber">📙 Inc. Opening Bal</span>
                     )}
@@ -3975,7 +3977,7 @@ const DiscountPlanner = () => {
                   {/* 1. Advance Booking Control */}
                   <div style={{
                     padding: '1rem', borderRadius: 'var(--radius-md)',
-                    background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)'
+                    background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                       <label style={{ ...S.label, marginBottom: 0, color: 'var(--accent-info)' }}>🔷 Advance Booking Paid (₹)</label>
@@ -4035,7 +4037,7 @@ const DiscountPlanner = () => {
                     </div>
 
                     {/* Booking Incentive Live Editor & Summary */}
-                    <div style={{ paddingTop: '0.65rem', borderTop: 'var(--border-subtle)' }}>
+                    <div style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
                         <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Booking Incentive Rate:</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
@@ -4094,7 +4096,7 @@ const DiscountPlanner = () => {
                   {/* 2. Opening Balance Control */}
                   <div style={{
                     padding: '1rem', borderRadius: 'var(--radius-md)',
-                    background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)'
+                    background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                       <label style={{ ...S.label, marginBottom: 0, color: 'var(--accent-warning)' }}>
@@ -4141,7 +4143,7 @@ const DiscountPlanner = () => {
                     </div>
 
                     {/* Toggle Checkbox & Status */}
-                    <div style={{ paddingTop: '0.65rem', borderTop: 'var(--border-subtle)' }}>
+                    <div style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)' }}>
                       <label style={{
                         display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer',
                         fontSize: '0.74rem', color: includeOpeningBal ? '#fbbf24' : 'var(--text-secondary)', userSelect: 'none', fontWeight: 600
@@ -4163,7 +4165,7 @@ const DiscountPlanner = () => {
 
                     {/* Allocation Quick-Selector in Box 2 */}
                     {dr.effectiveOpeningBal > 0 && (
-                      <div style={{ paddingTop: '0.65rem', borderTop: 'var(--border-subtle)', marginTop: '0.65rem' }}>
+                      <div style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)', marginTop: '0.65rem' }}>
                         <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
                           Discount Scheme Allocation:
                         </div>
@@ -4215,9 +4217,9 @@ const DiscountPlanner = () => {
                             style={{
                               padding: '0.22rem 0.55rem', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
                               fontSize: '0.72rem', fontWeight: 700,
-                              background: openingBalUsage.mode === 'none' ? 'rgba(255,255,255,0.1)' : 'var(--bg-primary)',
+                              background: openingBalUsage.mode === 'none' ? 'var(--bg-tertiary)' : 'var(--bg-primary)',
                               color: openingBalUsage.mode === 'none' ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                              border: openingBalUsage.mode === 'none' ? '1px solid rgba(255,255,255,0.2)' : '1px solid var(--border-subtle)'
+                              border: openingBalUsage.mode === 'none' ? '1px solid var(--border-strong)' : '1px solid var(--border-subtle)'
                             }}>
                             🚫 Standard
                           </button>
@@ -4251,7 +4253,7 @@ const DiscountPlanner = () => {
                   {/* 3. Simulate Payment Amount Control */}
                   <div style={{
                     padding: '1rem', borderRadius: 'var(--radius-md)',
-                    background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)'
+                    background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                       <label style={{ ...S.label, marginBottom: 0, color: 'var(--accent-success)' }}>💚 Simulate Payment to Make (₹)</label>
@@ -4287,14 +4289,14 @@ const DiscountPlanner = () => {
                         <button key={frac} onClick={() => setPlannedPayment(Math.round(dr.closingBal * frac).toString())}
                           style={{
                             padding: '0.22rem 0.55rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600,
-                            background: 'var(--glass-bg-subtle)', border: 'var(--border-subtle)', color: 'var(--text-secondary)', cursor: 'pointer'
+                            background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', cursor: 'pointer'
                           }}>
                           {frac * 100}% ({fmtINR(Math.round(dr.closingBal * frac))})
                         </button>
                       ))}
                     </div>
 
-                    <div style={{ paddingTop: '0.65rem', borderTop: 'var(--border-subtle)', marginTop: '0.75rem', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                    <div style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)', marginTop: '0.75rem', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
                       {dr.simulatedPaymentAmt !== null
                         ? `Simulating ${fmtINR(dr.simulatedPaymentAmt)} payment: earns +${fmtINR(dr.cashDiscountEarnedOnPayment)} CD at ${dr.cashDiscountPct}%.`
                         : `Defaulting to full closing balance of ${fmtINR(dr.closingBal)}.`}
@@ -4305,7 +4307,7 @@ const DiscountPlanner = () => {
                 {/* Simulation Outcome Strip */}
                 <div style={{
                   padding: '0.85rem 1.1rem', borderRadius: 'var(--radius-md)',
-                  background: 'var(--bg-primary)', border: 'var(--border-subtle)',
+                  background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)',
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
@@ -4758,7 +4760,7 @@ const DiscountPlanner = () => {
                         ))}
                       </tbody>
                       <tfoot>
-                        <tr style={{ background: 'var(--bg-tertiary)', borderTop: 'var(--border-strong)' }}>
+                        <tr style={{ background: 'var(--bg-tertiary)', borderTop: '2px solid var(--border-strong)' }}>
                           <td colSpan={2} style={{ fontWeight: 800 }}>
                             Totals ({items.length} items)
                           </td>
@@ -4909,7 +4911,7 @@ const DiscountPlanner = () => {
                               padding: '1rem', borderRadius: 'var(--radius-md)',
                               background: obUsage.mode === 'none'
                                 ? 'var(--glass-bg-subtle)'
-                                : 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, rgba(24,24,27,0.95) 100%)',
+                                : 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, var(--bg-secondary) 100%)',
                               border: `1.5px solid ${obUsage.mode === 'none' ? 'var(--glass-border)' : 'rgba(245,158,11,0.45)'}`,
                               borderLeft: '5px solid var(--accent-warning, #f59e0b)',
                               display: 'flex', flexDirection: 'column', gap: '0.85rem',
@@ -4935,7 +4937,7 @@ const DiscountPlanner = () => {
                                     <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--accent-warning)' }}>{fmtINR(p.originalAmt)}</div>
                                   </div>
                                   {obUsage.mode !== 'none' && (
-                                    <div style={{ textAlign: 'right', paddingLeft: '0.85rem', borderLeft: 'var(--border-subtle)' }}>
+                                    <div style={{ textAlign: 'right', paddingLeft: '0.85rem', borderLeft: '1px solid var(--border-subtle)' }}>
                                       <div style={{ fontSize: '0.7rem', color: 'var(--accent-success)', textTransform: 'uppercase', fontWeight: 700 }}>
                                         {obUsage.mode === 'abs' ? 'ABS Incentive' : obUsage.mode === 'cd' ? 'Cash Discount' : 'Combined Savings'}
                                       </div>
@@ -4950,11 +4952,11 @@ const DiscountPlanner = () => {
                               {/* Row 2: Usage Selection (ABS / Cash Discount / Split / Standard) */}
                               <div style={{
                                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem',
-                                paddingTop: '0.65rem', borderTop: 'var(--border-subtle)'
+                                paddingTop: '0.65rem', borderTop: '1px solid var(--border-subtle)'
                               }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 700 }}>Utilize Opening Balance for:</span>
-                                  <div style={{ display: 'flex', gap: '0.25rem', background: 'var(--bg-primary)', padding: '0.2rem', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)', flexWrap: 'wrap' }}>
+                                  <div style={{ display: 'flex', gap: '0.25rem', background: 'var(--bg-primary)', padding: '0.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
                                     <button
                                       type="button"
                                       onClick={() => setOpeningBalUsage(u => ({ ...u, mode: 'abs', absAmount: p.originalAmt }))}
@@ -4999,7 +5001,7 @@ const DiscountPlanner = () => {
                                       style={{
                                         padding: '0.24rem 0.65rem', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer',
                                         fontSize: '0.73rem', fontWeight: 700,
-                                        background: obUsage.mode === 'none' ? 'rgba(255,255,255,0.1)' : 'transparent',
+                                        background: obUsage.mode === 'none' ? 'var(--bg-tertiary)' : 'transparent',
                                         color: obUsage.mode === 'none' ? 'var(--text-primary)' : 'var(--text-tertiary)'
                                       }}>
                                       🚫 Standard Ledger Due (No Disc)
@@ -5044,7 +5046,7 @@ const DiscountPlanner = () => {
                                 <div style={{
                                   display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap',
                                   padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-sm)',
-                                  background: 'var(--bg-primary)', border: 'var(--border-subtle)'
+                                  background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)'
                                 }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                     <span style={{ fontSize: '0.73rem', color: 'var(--accent-info)', fontWeight: 700 }}>₹ for ABS:</span>
@@ -5148,7 +5150,7 @@ const DiscountPlanner = () => {
                                   <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Busy Voucher Amount</div>
                                   <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>{fmtINR(p.originalAmt)}</div>
                                 </div>
-                                <div style={{ textAlign: 'right', paddingLeft: '0.85rem', borderLeft: 'var(--border-subtle)' }}>
+                                <div style={{ textAlign: 'right', paddingLeft: '0.85rem', borderLeft: '1px solid var(--border-subtle)' }}>
                                   <div style={{ fontSize: '0.7rem', color: isExcluded ? 'var(--text-tertiary)' : 'var(--accent-success)', textTransform: 'uppercase', fontWeight: 700 }}>
                                     Cash Discount
                                   </div>
@@ -5162,12 +5164,12 @@ const DiscountPlanner = () => {
                             {/* Row 2: Interactive Controls (Mode Selector, Considered Amount, Rate) */}
                             <div style={{
                               display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem',
-                              paddingTop: '0.6rem', borderTop: 'var(--border-subtle)'
+                              paddingTop: '0.6rem', borderTop: '1px solid var(--border-subtle)'
                             }}>
                               {/* Left: Mode Selection (Full / Partial / Exclude) */}
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Consider:</span>
-                                <div style={{ display: 'flex', gap: '0.2rem', background: 'var(--bg-primary)', padding: '0.2rem', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)' }}>
+                                <div style={{ display: 'flex', gap: '0.2rem', background: 'var(--bg-primary)', padding: '0.2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
                                   <button
                                     type="button"
                                     onClick={() => setPaymentSettings(s => ({
@@ -5243,7 +5245,7 @@ const DiscountPlanner = () => {
                                             [p.pKey]: { ...(s[p.pKey] || {}), mode: 'partial', customAmount: Math.round(p.originalAmt * frac) }
                                           }))}
                                           style={{
-                                            padding: '0.18rem 0.4rem', borderRadius: 'var(--radius-sm)', border: 'var(--border-subtle)',
+                                            padding: '0.18rem 0.4rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)',
                                             background: 'var(--glass-bg-subtle)', color: 'var(--text-secondary)', fontSize: '0.66rem', cursor: 'pointer'
                                           }}>
                                           {frac * 100}%
@@ -5454,23 +5456,20 @@ const DiscountPlanner = () => {
       )}
 
       {/* Tabs */}
-      <div style={{
-        display: 'flex', gap: '0.35rem', marginBottom: '1.5rem',
-        background: 'var(--bg-secondary)', borderRadius: 'var(--radius-lg)', padding: '0.3rem',
-        border: 'var(--border-subtle)', width: 'fit-content', boxShadow: 'var(--shadow-sm)'
-      }}>
+      <div className="delivery-nav-bar" style={{ width: 'fit-content', marginBottom: '1.5rem' }}>
         {[
           { id: 'calculator', label: '💰 Calculator' },
           { id: 'rules',      label: '📋 Rules' },
           { id: 'saved',      label: `📜 Saved Plans (${savedCalculations.length})` },
         ].map(tab => (
-          <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
-            padding: '0.45rem 1.1rem', borderRadius: 'var(--radius-md)', border: 'none',
-            background: activeTab === tab.id ? 'var(--accent-primary)' : 'transparent',
-            color: activeTab === tab.id ? '#fff' : 'var(--text-secondary)',
-            fontWeight: activeTab === tab.id ? 700 : 500,
-            fontSize: '0.82rem', cursor: 'pointer', transition: 'all var(--transition-fast)',
-          }}>{tab.label}</button>
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`delivery-nav-pill ${activeTab === tab.id ? 'active' : ''}`}
+          >
+            {tab.label}
+          </button>
         ))}
       </div>
 

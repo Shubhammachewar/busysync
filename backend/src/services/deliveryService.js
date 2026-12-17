@@ -2,6 +2,7 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const path = require('path');
 const fs = require('fs');
+const unifiedPersistence = require('./unifiedPersistenceService');
 
 const DATA_DIR = path.join(__dirname, '../../data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'delivery_settings.json');
@@ -13,10 +14,10 @@ function ensureDataFiles() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(SETTINGS_FILE)) {
     const defaultSettings = {
-      defaultOriginPincode: '444001',
-      warehouseName: 'Main Central Warehouse',
-      warehousePhone: '9876543210',
-      warehouseAddress: 'Plot No. 12, MIDC Industrial Area, Akola, Maharashtra',
+      defaultOriginPincode: '',
+      warehouseName: 'Main Warehouse',
+      warehousePhone: '',
+      warehouseAddress: '',
       activePartners: {
         DELHIVERY: { enabled: true, mode: 'auto', apiKey: '', clientCode: '' },
         INDIAPOST: { enabled: true, mode: 'auto', customerId: '', contractNo: '' },
@@ -34,27 +35,7 @@ function ensureDataFiles() {
     fs.writeFileSync(SHIPMENTS_FILE, JSON.stringify([]), 'utf8');
   }
   if (!fs.existsSync(DRIVERS_FILE)) {
-    const defaultDrivers = [
-      {
-        id: 'DRV_1',
-        name: 'Sachin Sharma',
-        phone: '9876543210',
-        vehicleNo: 'MH-36-AB-1234',
-        status: 'ACTIVE',
-        zone: 'City Center & Market',
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'DRV_2',
-        name: 'Ganesh Raut',
-        phone: '9823012345',
-        vehicleNo: 'MH-36-XY-5678',
-        status: 'ACTIVE',
-        zone: 'Station Road & MIDC',
-        createdAt: new Date().toISOString()
-      }
-    ];
-    fs.writeFileSync(DRIVERS_FILE, JSON.stringify(defaultDrivers, null, 2), 'utf8');
+    fs.writeFileSync(DRIVERS_FILE, JSON.stringify([], null, 2), 'utf8');
   }
   if (!fs.existsSync(LOCAL_DELIVERIES_FILE)) {
     fs.writeFileSync(LOCAL_DELIVERIES_FILE, JSON.stringify([]), 'utf8');
@@ -612,8 +593,7 @@ async function syncAwbToBusyVoucher(shipment) {
     await prisma.voucher.update({
       where: { id: voucher.id },
       data: {
-        longNarration: newNarration,
-        of1: shipment.awbNumber // Stores AWB in Optional Field 1
+        longNarration: newNarration
       }
     });
 
@@ -680,7 +660,6 @@ async function getVouchersReadyForShipment({ companyId, companyFyIds = [], limit
         mobileNo: true,
         address: true,
         totalAmt: true,
-        of1: true,
         longNarration: true,
         financialYearId: true,
         items: {
@@ -714,7 +693,6 @@ async function getVouchersReadyForShipment({ companyId, companyFyIds = [], limit
           mobileNo: true,
           address: true,
           totalAmt: true,
-          of1: true,
           longNarration: true,
           financialYearId: true,
           items: {
@@ -918,6 +896,13 @@ function readLocalDeliveriesFromJson() {
 function saveLocalDeliveriesToJson(deliveries) {
   ensureDataFiles();
   fs.writeFileSync(LOCAL_DELIVERIES_FILE, JSON.stringify(deliveries, null, 2), 'utf8');
+
+  // ACID Unified Persistence in SQLite
+  if (Array.isArray(deliveries)) {
+    deliveries.forEach(del => {
+      unifiedPersistence.saveLocalDeliveryToDb(del).catch(() => {});
+    });
+  }
   return deliveries;
 }
 
@@ -980,6 +965,50 @@ function deleteDriver(id) {
   const filtered = drivers.filter(d => d.id !== id);
   saveDriversToJson(filtered);
   return { success: true, message: 'Driver deleted successfully' };
+}
+
+/**
+ * Delete a Single Local Delivery Record / Log
+ */
+function deleteLocalDelivery(id) {
+  ensureDataFiles();
+  const deliveries = readLocalDeliveriesFromJson();
+  const filtered = deliveries.filter(d => d.id !== id);
+  saveLocalDeliveriesToJson(filtered);
+  return { success: true, message: `Local delivery ${id} deleted successfully`, id };
+}
+
+/**
+ * Delete Multiple Selected Local Delivery Records / Logs
+ */
+function deleteMultipleLocalDeliveries(ids = []) {
+  if (!Array.isArray(ids) || ids.length === 0) return { success: true, count: 0 };
+  ensureDataFiles();
+  const idSet = new Set(ids);
+  const deliveries = readLocalDeliveriesFromJson();
+  const filtered = deliveries.filter(d => !idSet.has(d.id));
+  const count = deliveries.length - filtered.length;
+  saveLocalDeliveriesToJson(filtered);
+  return { success: true, message: `Deleted ${count} local delivery logs`, count };
+}
+
+/**
+ * Delete All Local Delivery Records / Logs (optionally scoped to stage or driver)
+ */
+function deleteAllLocalDeliveries({ stage = 'ALL', driverId = 'ALL' } = {}) {
+  ensureDataFiles();
+  const deliveries = readLocalDeliveriesFromJson();
+  let remaining = [];
+  if (stage !== 'ALL' || driverId !== 'ALL') {
+    remaining = deliveries.filter(d => {
+      const matchStage = stage === 'ALL' || d.stage === stage;
+      const matchDriver = driverId === 'ALL' || d.driverId === driverId;
+      return !(matchStage && matchDriver);
+    });
+  }
+  const count = deliveries.length - remaining.length;
+  saveLocalDeliveriesToJson(remaining);
+  return { success: true, message: `Deleted ${count} local delivery logs`, count };
 }
 
 /**
@@ -1246,6 +1275,9 @@ module.exports = {
   getDrivers,
   saveDriver,
   deleteDriver,
+  deleteLocalDelivery,
+  deleteMultipleLocalDeliveries,
+  deleteAllLocalDeliveries,
   getLocalDeliveries,
   assignLocalDelivery,
   updateLocalDeliveryStage,

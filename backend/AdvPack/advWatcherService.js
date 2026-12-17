@@ -3,11 +3,14 @@
 const fs = require('fs');
 const path = require('path');
 const AdvSyncEngine = require('./advSyncEngine');
+const { getDefaultPfaFolder } = require('../src/config/appConfig');
 
 class AdvWatcherService {
   constructor(folderPath = null) {
     this.folderPath = folderPath || this._resolveFolderPath();
     this.watcher = null;
+    this.pollTimer = null;
+    this.fileMtimes = new Map();
     this.debounceTimer = null;
     this.debounceMs = 1200;
     this.isWatching = false;
@@ -36,7 +39,8 @@ class AdvWatcherService {
       }
     } catch (_) {}
 
-    return fs.existsSync('C:\\pfa91') ? 'C:\\pfa91' : null;
+    const detected = getDefaultPfaFolder();
+    return detected || null;
   }
 
   /**
@@ -88,19 +92,20 @@ class AdvWatcherService {
     }
 
     if (!this.folderPath || !fs.existsSync(this.folderPath)) {
-      console.warn('[AdvWatcher] ADV data folder not found, watcher not started:', this.folderPath || 'C:\\pfa91');
+      console.warn('[AdvWatcher] ADV data folder not found, watcher not started:', this.folderPath || '(not configured)');
       return;
     }
 
     try {
       console.log(`[AdvWatcher] 👁️ Starting real-time watcher on: ${this.folderPath}`);
-      this.watcher = fs.watch(this.folderPath, { persistent: true }, (eventType, filename) => {
+      this.watcher = fs.watch(this.folderPath, { persistent: true, recursive: true }, (eventType, filename) => {
         this._handleFileEvent(eventType, filename);
       });
 
       this.isWatching = true;
       this.lastError = null;
-      console.log(`[AdvWatcher] 🟢 Real-time ADV / PFA 9.1 Watcher is ACTIVE on: ${this.folderPath}`);
+      this._startFallbackPoller();
+      console.log(`[AdvWatcher] 🟢 Real-time ADV / PFA 9.1 Watcher is ACTIVE on: ${this.folderPath} (Recursive + 4s Poller)`);
 
       this.watcher.on('error', err => {
         console.error('[AdvWatcher] Watcher error:', err.message);
@@ -120,7 +125,7 @@ class AdvWatcherService {
   _handleFileEvent(eventType, filename) {
     if (!this.isEnabled || !filename) return;
 
-    const lower = filename.toLowerCase();
+    const lower = path.basename(filename).toLowerCase();
 
     // Ignore temporary FoxPro files, locks, backups, logs, text exports
     if (
@@ -136,10 +141,13 @@ class AdvWatcherService {
 
     // Check if file is a PFA database or index file
     const isPfaFile = (
-      lower.startsWith('$s_') && (
+      /^\$[a-z]_/i.test(lower) && (
         lower.endsWith('.dat') ||
-        lower.endsWith('.bk4') ||
+        lower.endsWith('.bk1') ||
         lower.endsWith('.bk2') ||
+        lower.endsWith('.bk3') ||
+        lower.endsWith('.bk4') ||
+        lower.endsWith('.bk5') ||
         lower.endsWith('.cdx') ||
         lower.endsWith('.k01')
       )
@@ -150,8 +158,8 @@ class AdvWatcherService {
     this.lastFileChanged = filename;
     this.lastChangeDetectedAt = new Date().toISOString();
 
-    // Extract company raw code e.g. $s_26001.dat -> 001
-    const match = lower.match(/\$s_(\d{2})?(\d{3})\./i);
+    // Extract company raw code e.g. $s_26001.dat or $h_26001.dat -> 001
+    const match = lower.match(/^\$[a-z]_(\d{2})?(\d{3})\./i);
     const rawCompCode = match ? match[2] : null;
 
     if (rawCompCode) {
@@ -164,7 +172,7 @@ class AdvWatcherService {
     this._scheduleSync();
   }
 
-  _scheduleSync() {
+  _scheduleSync(delayMs = null) {
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
     }
@@ -179,6 +187,7 @@ class AdvWatcherService {
       if (this.isSyncRunning || AdvSyncEngine.isSyncing) {
         console.log(`[AdvWatcher] Sync already in progress. Re-queuing trigger for ${companiesToSync.join(', ')}...`);
         for (const c of companiesToSync) this.pendingCompanies.add(c);
+        this._scheduleSync(2000);
         return;
       }
 
@@ -219,18 +228,27 @@ class AdvWatcherService {
             software: 'ADV',
             companies: companiesToSync
           });
+          global.io.emit('sync_complete', {
+            software: 'ADV',
+            companies: companiesToSync,
+            durationMs: this.lastDurationMs
+          });
         }
       } catch (err) {
         this.lastError = err.message;
         console.warn('[AdvWatcher] Auto-sync error:', err.message);
       } finally {
         this.isSyncRunning = false;
+        // Ensure fallback poller stays active
+        if (this.isEnabled && !this.pollTimer) {
+          this._startFallbackPoller();
+        }
         // If new events arrived during sync, trigger again
         if (this.pendingCompanies.size > 0) {
-          this._scheduleSync();
+          this._scheduleSync(1000);
         }
       }
-    }, this.debounceMs);
+    }, delayMs !== null ? delayMs : this.debounceMs);
   }
 
   /**
@@ -243,12 +261,43 @@ class AdvWatcherService {
       } catch (_) {}
       this.watcher = null;
     }
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
     this.isWatching = false;
     console.log('[AdvWatcher] Watcher stopped.');
+  }
+
+  _startFallbackPoller() {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    const scanFiles = () => {
+      if (!this.isEnabled || !this.folderPath || !fs.existsSync(this.folderPath)) return;
+      try {
+        const entries = fs.readdirSync(this.folderPath);
+        for (const f of entries) {
+          const lower = f.toLowerCase();
+          if (!(/^\$[a-z]_/i.test(lower) && (lower.endsWith('.dat') || lower.endsWith('.bk1') || lower.endsWith('.bk2') || lower.endsWith('.bk3') || lower.endsWith('.bk4') || lower.endsWith('.bk5')))) continue;
+          const full = path.join(this.folderPath, f);
+          const stat = fs.statSync(full);
+          const stamp = `${stat.mtimeMs}:${stat.size}`;
+          const prev = this.fileMtimes.get(full);
+          if (prev !== undefined && prev !== stamp) {
+            this.fileMtimes.set(full, stamp);
+            this._handleFileEvent('change', f);
+          } else if (prev === undefined) {
+            this.fileMtimes.set(full, stamp);
+          }
+        }
+      } catch { /* ignore transient file lock */ }
+    };
+    scanFiles();
+    this.pollTimer = setInterval(scanFiles, 4000);
+    if (this.pollTimer.unref) this.pollTimer.unref();
   }
 
   /**

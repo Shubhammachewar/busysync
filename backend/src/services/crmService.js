@@ -2,10 +2,13 @@ const { PrismaClient } = require('@prisma/client');
 const xlsx = require('xlsx');
 const prisma = new PrismaClient();
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
+const { isShopAddress, extractVillageFromName } = require('../utils/addressHelper');
 const yieldEventLoop = () => new Promise(resolve => setImmediate(resolve));
 
-const getStats = async () => {
-  const totalParties = await prisma.account.count();
+const getStats = async (companyId = null) => {
+  const totalParties = await prisma.account.count({
+    where: companyId ? { companyId } : {}
+  });
   return {
     totalParties,
     status: 'Migrated to Service Layer'
@@ -15,13 +18,14 @@ const getStats = async () => {
 const getSegmentation = async (companyId, allowedFyIds) => {
   const allPartiesMap = await calculateOutstandingBalances(prisma, companyId, allowedFyIds);
   
-  // Note: Since Voucher doesn't have companyId directly, we join via financialYear if needed.
-  // We'll just fetch all sales and filter later, or just group by accountCode.
+  const cleanCompId = companyId ? String(companyId).replace(/[^a-zA-Z0-9_-]/g, '') : null;
+  const compJoin = cleanCompId ? `JOIN FinancialYear fy ON v.financialYearId = fy.id AND fy.companyId = '${cleanCompId}'` : '';
   const salesHistory = await prisma.$queryRawUnsafe(`
-    SELECT accountCode, SUM(totalAmt) as totalSales, MAX(date) as lastSaleDate, COUNT(*) as invoiceCount
-    FROM Voucher
-    WHERE type = 'Sales'
-    GROUP BY accountCode
+    SELECT v.accountCode, SUM(v.totalAmt) as totalSales, MAX(v.date) as lastSaleDate, COUNT(*) as invoiceCount
+    FROM Voucher v
+    ${compJoin}
+    WHERE UPPER(v.type) = 'SALES'
+    GROUP BY v.accountCode
   `);
 
   const salesMap = {};
@@ -29,9 +33,11 @@ const getSegmentation = async (companyId, allowedFyIds) => {
     let _sCount = 0;
     for (const s of salesHistory) {
        if (++_sCount % 1000 === 0) await yieldEventLoop();
+       const rawDate = s.lastSaleDate;
+       const normalizedDate = rawDate != null ? (typeof rawDate === 'bigint' ? Number(rawDate) : (rawDate instanceof Date ? rawDate.getTime() : (!isNaN(Number(rawDate)) ? Number(rawDate) : rawDate))) : null;
        salesMap[s.accountCode] = {
          totalSales: Number(s.totalSales) || 0,
-         lastSaleDate: s.lastSaleDate,
+         lastSaleDate: normalizedDate,
          invoiceCount: Number(s.invoiceCount) || 0
        };
     }
@@ -139,14 +145,18 @@ const getCanonicalTown = (rawTown) => {
   return t;
 };
 
-const getContactManager = async () => {
+const getContactManager = async (companyId = null) => {
   canonicalTowns.length = 0; // Reset state per request
   const accounts = await prisma.account.findMany({
+    where: companyId ? { companyId } : {},
     select: { masterCode: true, name: true, parentGrp: true, address: true, mobileNo: true }
   });
 
   const sales = await prisma.voucher.findMany({
-    where: { type: 'SALES' },
+    where: { 
+      type: 'SALES',
+      ...(companyId ? { financialYear: { companyId } } : {})
+    },
     select: { accountCode: true, partyName: true, address: true, mobileNo: true, date: true, totalAmt: true },
     orderBy: { date: 'desc' }
   });
@@ -159,13 +169,17 @@ const getContactManager = async () => {
     if (!acc.name || isGenericOrTaxAccount(acc.name)) continue;
     const cleanMob = getCleanMobile(acc.mobileNo);
     const key = cleanMob ? `MOB_${cleanMob}` : (acc.masterCode ? `ACC_${acc.masterCode}` : `NAME_${acc.name.trim().toLowerCase()}`);
-    const town = getCanonicalTown(acc.address);
+    const cleanAddr = isShopAddress(acc.address) ? '' : (acc.address || '');
+    let town = cleanAddr ? getCanonicalTown(cleanAddr) : '';
+    if (!town && acc.name) {
+      town = extractVillageFromName(acc.name) || '';
+    }
     contactsMap.set(key, {
       id: key,
       accountCode: acc.masterCode || '',
       partyName: acc.name,
       name: acc.name,
-      address: acc.address || '',
+      address: cleanAddr,
       town: town,
       mobileNo: acc.mobileNo || '',
       lastPurchaseDate: null,
@@ -197,13 +211,17 @@ const getContactManager = async () => {
     }
 
     if (!contactsMap.has(key)) {
-      const town = getCanonicalTown(sale.address);
+      const cleanSaleAddr = isShopAddress(sale.address) ? '' : (sale.address || '');
+      let town = cleanSaleAddr ? getCanonicalTown(cleanSaleAddr) : '';
+      if (!town && sale.partyName) {
+        town = extractVillageFromName(sale.partyName) || '';
+      }
       contactsMap.set(key, {
         id: key,
         accountCode: sale.accountCode || '',
         partyName: sale.partyName || 'Customer',
         name: sale.partyName || 'Customer',
-        address: sale.address || '',
+        address: cleanSaleAddr,
         town: town,
         mobileNo: sale.mobileNo || '',
         lastPurchaseDate: sale.date,
@@ -237,9 +255,12 @@ const getContactManager = async () => {
     if (!contact.mobileNo && sale.mobileNo) {
       contact.mobileNo = sale.mobileNo;
     }
-    if (!contact.address && sale.address) {
+    if (!contact.address && sale.address && !isShopAddress(sale.address)) {
       contact.address = sale.address;
       contact.town = getCanonicalTown(sale.address);
+    }
+    if (!contact.town && contact.partyName) {
+      contact.town = extractVillageFromName(contact.partyName) || '';
     }
   }
 
@@ -293,13 +314,17 @@ const getContactManager = async () => {
   return mergedContacts;
 };
 
-const exportContactManager = async () => {
+const exportContactManager = async (companyId = null) => {
   const accounts = await prisma.account.findMany({
+    where: companyId ? { companyId } : {},
     select: { masterCode: true, name: true, parentGrp: true, address: true, mobileNo: true }
   });
 
   const sales = await prisma.voucher.findMany({
-    where: { type: 'SALES' },
+    where: { 
+      type: 'SALES',
+      ...(companyId ? { financialYear: { companyId } } : {})
+    },
     select: { accountCode: true, partyName: true, address: true, mobileNo: true, date: true, totalAmt: true },
     orderBy: { date: 'desc' }
   });

@@ -5,12 +5,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/pwa-192x192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8fafc" />
+    <meta name="theme-color" content="#142B4A" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="BusySync" />
     <meta name="description" content="Busy Accounting Synchronization and Dashboard" />
-    <title>BusySync</title>
+    <title>BusySync — Connect. Sync. Automate.</title>
     <style>
       html {
         margin: 0;
@@ -140,8 +140,11 @@
       (function() {
         // Instant passbook unblocker: If visitor is viewing a customer passbook magic link,
         // unregister any stale service workers and purge cached HTML so scrolling is 100% unlocked
-        var p = window.location.pathname;
-        if (p.startsWith('/p/') || p === '/p' || p.startsWith('/passbook')) {
+        var p = window.location.pathname || '';
+        var s = window.location.search || '';
+        var h = window.location.hostname || '';
+        var isPassbookHost = h.indexOf('passbook.') === 0 && (s.indexOf('c=') !== -1 || s.indexOf('token=') !== -1 || s.indexOf('acc=') !== -1);
+        if (p.startsWith('/p/') || p === '/p' || p.startsWith('/passbook') || isPassbookHost) {
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.getRegistrations().then(function(regs) {
               for (var i = 0; i < regs.length; i++) regs[i].unregister();
@@ -156,29 +159,29 @@
       })();
       (function() {
         var bootStartTime = Date.now();
-        var reloaded = false;
 
-        // Auto-heal on unhandled script loading errors (chunk fail or cold boot)
+        // Passive logger for script loading anomalies (NO AUTO-RELOAD to prevent loop)
         window.addEventListener('error', function(e) {
-          var msg = (e && e.message) ? e.message.toLowerCase() : '';
-          var isModuleError = msg.includes('failed to fetch') || 
-                              msg.includes('dynamically imported') || 
-                              msg.includes('unexpected token') || 
-                              msg.includes('loading chunk');
-          if (isModuleError && !reloaded) {
-            reloaded = true;
-            console.warn('[BusySync Watchdog] Cold-start script error detected. Auto-reloading in 1.2s...');
-            setTimeout(function() { window.location.reload(); }, 1200);
+          var msg = (e && e.message) ? e.message : 'Application initialization error';
+          console.warn('[BusySync] Script loading notice:', msg);
+          var statusEl = document.getElementById('boot-status-msg');
+          var retryBtn = document.getElementById('boot-retry-btn');
+          if (statusEl) {
+            statusEl.textContent = 'Notice: ' + msg;
+            statusEl.style.color = '#f87171';
           }
+          if (retryBtn) retryBtn.style.display = 'inline-block';
         }, true);
 
-        // Cold-boot heartbeat watchdog
+        // Safe boot-screen monitor with 4.5s ceiling timeout
         var checkInterval = setInterval(function() {
-          var rootEl = document.getElementById('root');
           var bootScreen = document.getElementById('busysync-boot-screen');
           
-          if (!rootEl || !bootScreen) {
+          if (!bootScreen || window.__BUSYSYNC_APP_LOADED__) {
             clearInterval(checkInterval);
+            if (bootScreen && bootScreen.parentNode) {
+              bootScreen.parentNode.removeChild(bootScreen);
+            }
             return;
           }
 
@@ -186,36 +189,22 @@
           var statusEl = document.getElementById('boot-status-msg');
           var retryBtn = document.getElementById('boot-retry-btn');
 
-          if (elapsed > 2.5 && statusEl) {
+          if (elapsed > 2.0 && statusEl) {
             statusEl.textContent = 'Connecting to local BusySync engine...';
           }
-          if (elapsed > 4.5) {
-            if (statusEl) statusEl.textContent = 'Starting services, auto-reconnecting...';
-            if (retryBtn) retryBtn.style.display = 'inline-block';
-            
-            // Ping server and auto-reload once alive
-            if (!reloaded && elapsed > 5) {
-              fetch('/health', { cache: 'no-store' })
-                .then(function(r) {
-                  if (r.ok && !reloaded) {
-                    reloaded = true;
-                    clearInterval(checkInterval);
-                    window.location.reload();
-                  }
-                })
-                .catch(function() {
-                  fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
-                    .then(function(r) {
-                      if (r.ok && !reloaded) {
-                        reloaded = true;
-                        clearInterval(checkInterval);
-                        window.location.reload();
-                      }
-                    }).catch(function() {});
-                });
+          if (elapsed >= 4.5) {
+            clearInterval(checkInterval);
+            if (bootScreen && bootScreen.parentNode) {
+              bootScreen.style.opacity = '0';
+              bootScreen.style.transition = 'opacity 0.3s ease';
+              setTimeout(function() {
+                if (bootScreen && bootScreen.parentNode) {
+                  bootScreen.parentNode.removeChild(bootScreen);
+                }
+              }, 300);
             }
           }
-        }, 1000);
+        }, 500);
       })();
     </script>
   </head>

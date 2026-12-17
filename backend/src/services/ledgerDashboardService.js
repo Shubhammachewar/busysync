@@ -1,14 +1,30 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const pdfService = require('../services/pdfService');
 const whatsappService = require('../services/whatsappService');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { resolveParty } = require('../utils/dashboardHelper');
+const { isShopAddress, resolveCleanAddress } = require('../utils/addressHelper');
+const { getOrCompute, invalidateAllCaches } = require('../utils/dashboardCache');
 
-async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, mobileNo, address }) {
+async function fetchPartyLedgerData({ accountCode, partyName, companyId, financialYearId, mobileNo, address }) {
+  const cacheKey = `${companyId || ''}::${financialYearId || ''}::${accountCode || ''}::${partyName || ''}::${mobileNo || ''}::${address || ''}`;
+  return getOrCompute('partyLedger', cacheKey, () => _computePartyLedgerData({ accountCode, partyName, companyId, financialYearId, mobileNo, address }), 30000);
+}
+
+async function _computePartyLedgerData({ accountCode, partyName, companyId, financialYearId, mobileNo, address }) {
   let filter = {};
+  let resolvedCompanyId = companyId || null;
+  if (!resolvedCompanyId && financialYearId && financialYearId !== 'ALL' && financialYearId !== 'CURRENT') {
+    const fyRow = await prisma.financialYear.findUnique({
+      where: { id: financialYearId },
+      select: { companyId: true }
+    });
+    if (fyRow?.companyId) resolvedCompanyId = fyRow.companyId;
+  }
+  const companyScope = resolvedCompanyId ? { companyId: resolvedCompanyId } : {};
 
   const isTaxOrDuties = (account) => {
     if (!account) return true;
@@ -53,6 +69,7 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
   if (accountCode && !isBillCode) {
     const candidate = await prisma.account.findFirst({
       where: {
+        ...companyScope,
         OR: [
           { masterCode: accountCode },
           { id: isNaN(accountCode) ? -1 : Number(accountCode) }
@@ -69,9 +86,30 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
     }
   }
 
+  // Fallback for Cash-in-hand sentinel ('1' / generic 'Cash') in non-Busy companies (e.g. PFA uses 'CASH A/C')
+  if (!acc && isGenericPartyName && isCashAccountCode(accountCode || reqPartyName)) {
+    const cashCandidates = await prisma.account.findMany({
+      where: {
+        ...companyScope,
+        OR: [
+          { masterCode: '1' },
+          { parentGrp: 'Cash-in-hand' },
+          { parentGrp: '111' }
+        ]
+      }
+    });
+    if (cashCandidates.length > 0) {
+      acc = cashCandidates.find(c => c.masterCode === '1')
+        || cashCandidates.find(c => Math.abs(c.openingBal || 0) > 0)
+        || cashCandidates.find(c => String(c.name || '').trim().toUpperCase() === 'CASH A/C')
+        || cashCandidates.find(c => String(c.name || '').trim().toUpperCase() === 'CASH')
+        || cashCandidates[0];
+    }
+  }
+
   if (!acc && reqPartyName && !isBillCode) {
     const exactCandidate = await prisma.account.findFirst({
-      where: { name: reqPartyName }
+      where: { ...companyScope, name: reqPartyName }
     });
     if (exactCandidate && !isTaxOrDuties(exactCandidate)) {
       const cleanAccMob = (exactCandidate.mobileNo || '').replace(/\D/g, '');
@@ -82,7 +120,7 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
 
     if (!acc) {
       const containsCandidate = await prisma.account.findFirst({
-        where: { name: { contains: reqPartyName } }
+        where: { ...companyScope, name: { contains: reqPartyName } }
       });
       if (containsCandidate && !isTaxOrDuties(containsCandidate)) {
         const cleanAccMob = (containsCandidate.mobileNo || '').replace(/\D/g, '');
@@ -91,6 +129,7 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
         } else if (containsCandidate.name.toLowerCase().trim() !== reqPartyName.toLowerCase()) {
           const voucherCount = await prisma.voucher.count({
             where: {
+              ...(resolvedCompanyId ? { financialYear: { companyId: resolvedCompanyId } } : {}),
               partyName: reqPartyName,
               ...(cleanReqMob ? { mobileNo: { contains: cleanReqMob } } : {})
             }
@@ -204,15 +243,17 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
   const sortedVouchers = uniqueVouchers.sort((a, b) => new Date(a.date) - new Date(b.date));
 
   const allItemCodes = [...new Set(sortedVouchers.flatMap(v => (v.items || []).map(i => i.itemCode).filter(Boolean)))];
-  const itemMasters = await prisma.item.findMany({
-    where: {
-      OR: [
-        { itemCode: { in: allItemCodes } },
-        { name: { in: allItemCodes } }
-      ]
-    },
-    select: { itemCode: true, name: true }
-  });
+  const itemMasters = allItemCodes.length > 0
+    ? await prisma.item.findMany({
+        where: {
+          OR: [
+            { itemCode: { in: allItemCodes } },
+            { name: { in: allItemCodes } }
+          ]
+        },
+        select: { itemCode: true, name: true }
+      })
+    : [];
   const itemMasterMap = new Map();
   itemMasters.forEach(i => {
     itemMasterMap.set(i.itemCode, i.name);
@@ -279,8 +320,13 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
 
   const mainVouchers = sortedVouchers;
 
-  const allAccountsForNames = await prisma.account.findMany({ select: { masterCode: true, name: true } });
-  const accNameMap = new Map(allAccountsForNames.map(a => [a.masterCode, a.name]));
+  const accNameMap = await getOrCompute('accNameMap', resolvedCompanyId || 'all', async () => {
+    const allAccountsForNames = await prisma.account.findMany({
+      where: resolvedCompanyId ? { companyId: resolvedCompanyId } : {},
+      select: { masterCode: true, name: true }
+    });
+    return new Map(allAccountsForNames.map(a => [a.masterCode, a.name]));
+  }, 120000);
 
   const ledgerEntries = [];
   for (const v of mainVouchers) {
@@ -459,7 +505,14 @@ async function fetchPartyLedgerData({ accountCode, partyName, financialYearId, m
     ? (acc ? acc.name : reqPartyName)
     : (acc ? acc.name : (partyName || accountCode));
   const finalMobile = (acc?.mobileNo && acc.mobileNo.trim()) || (mobileNo && mobileNo.trim()) || (sortedVouchers.find(v => v.mobileNo && v.mobileNo.trim())?.mobileNo) || '';
-  const finalAddress = (acc?.address && acc.address.trim()) || (address && address.trim()) || (sortedVouchers.find(v => v.address && v.address.trim())?.address) || '';
+  
+  const isAccCash = acc && (acc.masterCode === '1' || (acc.parentGrp || '').toLowerCase().includes('cash'));
+  const candidateVchAddr = (!isGenericPartyName && sortedVouchers.find(v => v.address && v.address.trim() && !isShopAddress(v.address))?.address) || (!isGenericPartyName ? address : null);
+  const finalAddress = (isAccCash && isGenericPartyName) ? '' : resolveCleanAddress({
+    accountAddress: !isAccCash ? acc?.address : null,
+    voucherAddress: candidateVchAddr,
+    partyName: finalPartyName
+  });
   const finalAadhar = (acc?.aadharNo && acc.aadharNo.trim()) || '';
   const finalDob = (acc?.dob && acc.dob.trim()) || '';
   const finalAnniversary = (acc?.anniversary && acc.anniversary.trim()) || '';
@@ -514,6 +567,7 @@ class LedgerDashboardService {
     const data = await fetchPartyLedgerData({
       accountCode,
       partyName,
+      companyId: query?.companyId || resolved?.companyId,
       financialYearId: financialYearId || fyId || resolved?.financialYearId,
       mobileNo,
       address
@@ -759,7 +813,10 @@ class LedgerDashboardService {
       orderBy: { voucher: { date: 'asc' } }
     });
 
-    const accounts = await prisma.account.findMany();
+    const accounts = await prisma.account.findMany({
+      where: item.companyId ? { companyId: item.companyId } : undefined,
+      select: { id: true, masterCode: true, name: true, parentGrp: true, mobileNo: true, address: true }
+    });
     const accountMap = new Map();
     accounts.forEach(a => {
       if (a.masterCode) accountMap.set(String(a.masterCode).trim(), a);
@@ -968,6 +1025,7 @@ class LedgerDashboardService {
     return await fetchPartyLedgerData({
       accountCode,
       partyName,
+      companyId: query?.companyId || resolved?.companyId,
       financialYearId: financialYearId || fyId || resolved?.financialYearId,
       mobileNo,
       address
@@ -1020,6 +1078,12 @@ class LedgerDashboardService {
       }
     }
 
+    const isTargetCash = String(targetCode || '').trim() === '1' ||
+      ['cash', 'cash a/c', 'cash account', 'cash sales', 'cash purchase'].includes(String(partyName || '').toLowerCase().trim());
+
+    // Sanitize address against shop address contamination
+    const sanitizedAddress = (cleanAddress !== undefined && isShopAddress(cleanAddress)) ? '' : cleanAddress;
+
     let updated = { count: 0 };
     if (targetCode) {
       updated = await prisma.account.updateMany({
@@ -1034,7 +1098,7 @@ class LedgerDashboardService {
           ...(cleanDob !== undefined ? { dob: cleanDob } : {}),
           ...(cleanAnniversary !== undefined ? { anniversary: cleanAnniversary } : {}),
           ...(cleanMobile !== undefined ? { mobileNo: cleanMobile } : {}),
-          ...(cleanAddress !== undefined ? { address: cleanAddress } : {}),
+          ...(sanitizedAddress !== undefined ? { address: isTargetCash ? '' : sanitizedAddress } : {}),
           ...(cleanPan !== undefined ? { panNo: cleanPan } : {}),
           ...(cleanGst !== undefined ? { gstNo: cleanGst } : {}),
           ...(cleanCreditDays !== undefined ? { creditDays: cleanCreditDays } : {}),
@@ -1043,22 +1107,22 @@ class LedgerDashboardService {
       });
     }
 
-    // Cascade address update to all vouchers for this party
-    if (cleanAddress !== undefined || cleanMobile !== undefined) {
-      if (targetCode) {
+    // Cascade address update to vouchers for this specific party (NEVER cascade for Cash account)
+    if ((sanitizedAddress !== undefined || cleanMobile !== undefined) && !isTargetCash) {
+      if (targetCode && String(targetCode) !== '1') {
         await prisma.voucher.updateMany({
           where: { accountCode: String(targetCode) },
           data: {
-            ...(cleanAddress !== undefined ? { address: cleanAddress } : {}),
+            ...(sanitizedAddress !== undefined ? { address: sanitizedAddress } : {}),
             ...(cleanMobile !== undefined ? { mobileNo: cleanMobile } : {})
           }
         }).catch(e => console.warn('[LedgerDashboardService] Voucher bulk update notice:', e.message));
       }
-      if (partyName) {
+      if (partyName && !['cash', 'cash a/c', 'cash account', 'cash sales', 'cash purchase'].includes(String(partyName).toLowerCase().trim())) {
         await prisma.voucher.updateMany({
           where: { partyName: String(partyName).trim() },
           data: {
-            ...(cleanAddress !== undefined ? { address: cleanAddress } : {}),
+            ...(sanitizedAddress !== undefined ? { address: sanitizedAddress } : {}),
             ...(cleanMobile !== undefined ? { mobileNo: cleanMobile } : {})
           }
         }).catch(e => console.warn('[LedgerDashboardService] Voucher party update notice:', e.message));
@@ -1094,6 +1158,7 @@ class LedgerDashboardService {
       }
     } catch  {}
 
+    invalidateAllCaches({ optimizeDb: false });
     return { success: true, count: updated.count };
   }
 }

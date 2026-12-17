@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 import { 
   Megaphone, Calendar, ArrowUp, ArrowDown, Eye, Plus, Trash2, Edit, 
   Sliders, Image as ImageIcon, UploadCloud, RefreshCw, X, Zap, Layers, 
@@ -49,7 +50,7 @@ const generateClientSvg = (templateKey, options = {}) => {
     subtitle = 'Special Cash Discount on All Agrochemicals & Seeds',
     highlightNumber = '20% OFF',
     highlightLabel = 'INSTANT SAVINGS',
-    footerText = 'Call Dealership: +91 98220-12345 | Soundad Branch'
+    footerText = 'Special Promotional Offer — Contact Store Desk'
   } = options;
 
   let bgGradient = '<stop offset="0%" stop-color="%23fff7ed"/><stop offset="100%" stop-color="%23ffedd5"/>';
@@ -130,6 +131,7 @@ const safeApiFetch = async (endpoint, options = {}) => {
 };
 
 const AdSenseStudio = () => {
+  const { selectedCompany } = useAuth();
   const [adList, setAdList] = useState([]);
   const [queueList, setQueueList] = useState([]);
   const [currentActiveAd, setCurrentActiveAd] = useState(null);
@@ -868,9 +870,9 @@ const AdSenseStudio = () => {
                 marginBottom: '1rem'
               }}>
                 <div>
-                  <div style={{ fontSize: '1.15rem', fontWeight: 900 }}>🌾 Shubham Agro Center</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 900 }}>🏢 {selectedCompany?.name || 'Retail Enterprise'}</div>
                   <div style={{ fontSize: '0.74rem', color: '#bfdbfe', marginTop: '2px' }}>
-                    Behind Sahkari Mill, Soundad | Ph: +91 7020954451 | GSTIN: 27AABCU9603R1ZM
+                    {selectedCompany?.address || 'Main Market Road'} {selectedCompany?.phone ? `| Ph: ${selectedCompany.phone}` : ''} {selectedCompany?.gstin ? `| GSTIN: ${selectedCompany.gstin}` : ''}
                   </div>
                 </div>
                 <div style={{
@@ -888,7 +890,7 @@ const AdSenseStudio = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0.75rem', background: '#f8fafc', borderRadius: '6px', fontSize: '0.76rem', marginBottom: '0.75rem', border: '1px solid #e2e8f0' }}>
                 <div><strong>Bill No:</strong> BS-2026-9041</div>
                 <div><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</div>
-                <div><strong>Party:</strong> Ramesh Kisan Patil (9876543210)</div>
+                <div><strong>Party:</strong> Sample Customer</div>
               </div>
 
               {/* Sample Items Table */}
@@ -1500,7 +1502,7 @@ const AdSenseStudio = () => {
                     ACTIVE (ROTATES ON EVERY SEND)
                   </span>
                   <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                    Total Dispatches: <strong style={{ color: '#10b981' }}>#{docSendCounter} documents</strong>
+                    Total Sent: <strong style={{ color: '#10b981' }}>#{docSendCounter} bills/receipts</strong>
                   </span>
                 </div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>
@@ -1674,7 +1676,7 @@ const AdSenseStudio = () => {
           {adList.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
               <ImageIcon size={36} color="var(--text-tertiary)" style={{ marginBottom: '0.65rem' }} />
-              <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>No sponsor ads found in database.</div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>No offers added yet.</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: '0.25rem' }}>Click "Upload New Ad Banner" above to create your first sponsor ad.</div>
             </div>
           ) : (

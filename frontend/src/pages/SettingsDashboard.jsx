@@ -1,42 +1,208 @@
 /* eslint-disable react-hooks/exhaustive-deps, react-refresh/only-export-components, no-unused-vars */
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import toast from 'react-hot-toast';
-import { Folder, FolderOpen, Database, CheckCircle2, Search, RefreshCw, X, ChevronRight, CornerLeftUp, AlertTriangle, Trash2, ShieldAlert, Moon, Sun, Smartphone, Key, Copy, Eye, EyeOff, Server, Check, Cpu, Activity, Zap, Sliders, Building2, Download, Terminal, Play, Power, PowerOff, FileText, Layout, Image, Type, AlignCenter, AlignLeft, Shield, ShieldCheck, HardDrive, Phone, Mail, MapPin, Hash, ToggleLeft, ToggleRight, Layers, Palette, Package, ExternalLink, Stethoscope, Scale, Sparkles, AlertCircle, CheckCircle, Users, Plus, PenLine, Save, RotateCcw, Globe } from 'lucide-react';
+import { Folder, FolderOpen, Database, CheckCircle2, Search, RefreshCw, X, ChevronRight, CornerLeftUp, AlertTriangle, Trash2, ShieldAlert, Moon, Sun, Smartphone, Key, Copy, Eye, EyeOff, Server, Check, Cpu, Activity, Zap, Sliders, Building2, Download, Terminal, Play, Power, PowerOff, FileText, Layout, Image, Type, AlignCenter, AlignLeft, Shield, ShieldCheck, HardDrive, Phone, Mail, MapPin, Hash, ToggleLeft, ToggleRight, Layers, Palette, Package, ExternalLink, Stethoscope, Scale, Sparkles, AlertCircle, CheckCircle, Users, Plus, PenLine, Save, RotateCcw, Globe, Settings, QrCode, CreditCard, ArrowUpRight, KeyRound, Bell, Clock, Upload } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
-import { useLicense } from '../contexts/LicenseContext';
 import QRCode from 'react-qr-code';
 
-import ShipManagerPanel from '../components/ShipManagerPanel';
-import OtaUpdateClientCard from '../components/OtaUpdateClientCard';
-import ShippingSuiteCard from '../components/ShippingSuiteCard';
 import UiTipBanner from '../components/UiTipBanner';
 import { useLanguage } from '../contexts/LanguageContext';
 
-import { DesignerToggleRow, DesignerLayoutThumb } from '../components/ReportHeaderDesignerComponents';
+import { DesignerToggleRow, DesignerLayoutThumb, resolveFontStack, resolveBgTint, HEADER_PRESETS, DEFAULT_VOUCHER_COLUMNS, DEFAULT_VOUCHER_SETTINGS, normalizeVoucherColumns, VoucherColumnEditor, VoucherGeneralSettingsEditor, VoucherLivePreview } from '../components/ReportHeaderDesignerComponents';
+import { DOCUMENT_PROFILES, DOCUMENT_DEFAULTS_MAP, DOCUMENT_LOCALES, normalizeDocColumns, getDocConfigForKey } from '../utils/documentPdfCatalog';
+import { DocumentColumnEditor, DocumentSettingsEditor, DocumentLivePreview } from '../components/DocumentDesignerComponents';
+import { saveShopPdfProfileCache } from '../utils/jsPdfBranding';
 import { useAuth } from '../contexts/AuthContext';
 import { useIndustry } from '../contexts/IndustryContext';
 import { Link } from 'react-router-dom';
-import DeveloperFeedbackModule from '../components/DeveloperFeedbackModule';
 import BusyFormatResourcesPanel from '../components/BusyFormatResourcesPanel';
 import BusySmsIntegrationPanel from '../components/BusySmsIntegrationPanel';
-import SystemLogRegisterCard from '../components/SystemLogRegisterCard';
 import TallyConnectorPanel from '../components/TallyConnectorPanel';
 import AdvConnectorPanel from '../components/AdvConnectorPanel';
-import DemoLeadsRegisterModule from '../components/demo/DemoLeadsRegisterModule';
+import VyaparConnectorPanel from '../components/VyaparConnectorPanel';
+import MargConnectorPanel from '../components/MargConnectorPanel';
+import MyBillBookConnectorPanel from '../components/MyBillBookConnectorPanel';
+import UniversalConnectorPanel from '../components/UniversalConnectorPanel';
+import SyncConnectorsHub from '../components/SyncConnectorsHub';
 import { usePrivacy } from '../contexts/PrivacyContext';
-import { SoftwareBadge, SoftwareAvatar, formatCompanyOptionLabel } from '../utils/softwareBadge';
+import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta, formatCompanyOptionLabel } from '../utils/softwareBadge';
+
+const GST_STATE_CODES = {
+  '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',
+  '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh',
+  '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur',
+  '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
+  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+  '25': 'Daman & Diu', '26': 'Dadra & Nagar Haveli', '27': 'Maharashtra', '28': 'Andhra Pradesh',
+  '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu',
+  '34': 'Puducherry', '35': 'Andaman & Nicobar', '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh'
+};
+
+function validateGstinInput(raw) {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (!clean) return { empty: true, valid: false, stateCode: '', stateName: '' };
+  const valid = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(clean);
+  const stateCode = clean.slice(0, 2);
+  return { empty: false, valid, stateCode, stateName: GST_STATE_CODES[stateCode] || '' };
+}
+
+function getLicenceExpiryStatus(expiryDate) {
+  if (!expiryDate) return null;
+  const exp = new Date(expiryDate);
+  if (isNaN(exp.getTime())) return null;
+  const diffDays = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return { label: `Expired (${Math.abs(diffDays)}d ago)`, color: '#ef4444', bg: 'rgba(239, 68, 68, 0.14)' };
+  if (diffDays <= 30) return { label: `Renew in ${diffDays}d`, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.14)' };
+  return { label: 'Active', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)' };
+}
+
+const UsersRolesSettingsTab = React.lazy(() => import('../components/settings/UsersRolesSettingsTab'));
+const DeveloperFeedbackModule = React.lazy(() => import('../components/DeveloperFeedbackModule'));
+
+const SETTINGS_QUICK_INDEX = [
+  { label: 'Shop Name, GSTIN & Address', tab: 'profile', card: 'shop-profile', keywords: 'shop profile name gstin phone email address logo' },
+  { label: 'Statutory Licences & Permits', tab: 'profile', card: 'statutory-licences', keywords: 'licence license insecticide seed fertilizer mfms excise' },
+  { label: 'UPI ID, QR & Online Payment', tab: 'upi', card: 'upi-gateway', keywords: 'upi vpa qr pay link npci bill amount' },
+  { label: 'Header Designer & Bill Columns', tab: 'report-header', card: 'header-designer', keywords: 'header footer designer pdf bill template logo layout columns' },
+  { label: 'Staff Accounts & Role Access', tab: 'users', card: 'staff-roles', keywords: 'user staff role admin accountant cashier viewer password pin' },
+  { label: 'Accounting Software & Auto-Sync', tab: 'busy', subTab: 'busy', card: 'erp-sync-root', keywords: 'busy bds watcher tally adv pfa vyapar marg mybillbook sync' },
+  { label: 'Brand & Category Matching', tab: 'busy', subTab: 'mapping', keywords: 'mapping brand category parent group mfg' },
+  { label: 'Balance Check & Auto-Fix', tab: 'busy', subTab: 'audit', keywords: 'audit doctor reconciliation heal mismatch' },
+  { label: 'Bill Designs & Connection Key', tab: 'busy', subTab: 'integration', keywords: 'api key sms integration format resources' },
+  { label: 'Theme, Number Hiding & Reset Data', tab: 'system', card: 'system-appearance', keywords: 'theme dark light privacy mask numbers clear danger zone cache' },
+  { label: 'Report a Problem & Feedback', tab: 'feedback', card: 'developer-feedback', keywords: 'feedback bug error dispatch report support' }
+];
 
 const SettingsDashboard = () => {
   const { 
     hideSaleNumbers, toggleHideSaleNumbers, setHideSaleNumbers,
     hideAllNumbers, toggleHideAllNumbers, setHideAllNumbers,
-    isSaleHidden, isAllHidden, isDemoMode 
+    isSaleHidden, isAllHidden
   } = usePrivacy();
-  const { license } = useLicense();
   const { user, selectedCompany: activeAuthCompany, companies: authCompanies } = useAuth();
-  const isDemoSession = Boolean(isDemoMode || user?.role === 'DEMO' || user?.isDemo || user?.username === 'demo');
-  const { profile: currentIndustryProfile, allProfiles, setCompanyIndustry, industryCode: activeCompanyIndustryCode, normalizeIndustryLicenses } = useIndustry();
+  const activeSoftwareMeta = getSoftwareMeta(activeAuthCompany);
+  const activeSoftwareKey = activeSoftwareMeta?.key || 'BUSY';
+  const primaryErpSubTab = (() => {
+    if (activeSoftwareKey === 'TALLY') return 'tally';
+    if (activeSoftwareKey === 'ADV') return 'adv';
+    if (activeSoftwareKey === 'VYAPAR') return 'vyapar';
+    if (activeSoftwareKey === 'MARG') return 'marg';
+    if (activeSoftwareKey === 'MYBILLBOOK') return 'mybillbook';
+    return 'busy';
+  })();
+  const allowedErpSubTabs = useMemo(() => {
+    if (activeSoftwareKey === 'BUSY') {
+      return [
+        { id: 'busy', label: 'Busy Data & Sync', icon: Database },
+        { id: 'mapping', label: 'Product Matching', icon: Layers },
+        { id: 'audit', label: 'Balance Check', icon: Stethoscope },
+        { id: 'resources', label: 'Bill Designs', icon: FileText },
+        { id: 'integration', label: 'Connection Keys', icon: Key }
+      ];
+    }
+    if (activeSoftwareKey === 'TALLY') {
+      return [
+        { id: 'tally', label: 'TallyPrime XML & Sync', icon: Server }
+      ];
+    }
+    if (activeSoftwareKey === 'ADV') {
+      return [
+        { id: 'adv', label: 'AdvPACK / PFA 9.1 & Sync', icon: FolderOpen }
+      ];
+    }
+    const labelMap = {
+      VYAPAR: { id: 'vyapar', label: 'Vyapar & Sync', icon: HardDrive },
+      MARG: { id: 'marg', label: 'Marg ERP & Sync', icon: Layers },
+      MYBILLBOOK: { id: 'mybillbook', label: 'myBillBook & Sync', icon: ShieldCheck }
+    };
+    const primary = labelMap[activeSoftwareKey] || { id: 'universal', label: 'ERP Connector', icon: Globe };
+    return [primary];
+  }, [activeSoftwareKey]);
+  const erpSidebarLabel = activeSoftwareKey === 'TALLY'
+    ? 'TallyPrime & Sync'
+    : activeSoftwareKey === 'ADV'
+      ? 'AdvPACK / PFA 9.1'
+      : activeSoftwareKey === 'BUSY'
+        ? 'Busy BDS & Sync'
+        : `${activeSoftwareMeta?.shortLabel || 'ERP'} & Sync`;
+  const { allProfiles, setCompanyIndustry, industryCode: activeCompanyIndustryCode, normalizeIndustryLicenses } = useIndustry();
   const [selectedLicenceIndustry, setSelectedLicenceIndustry] = useState(activeCompanyIndustryCode || 'AGRI');
+
+  // White-Labeling & Shop Profile State
+  const [shopProfile, setShopProfile] = useState({
+    companyName: activeAuthCompany?.name || activeAuthCompany?.companyName || '',
+    shopName: activeAuthCompany?.name || activeAuthCompany?.companyName || '',
+    shopLogoUrl: '',
+    shopStampUrl: '',
+    shopGstin: '',
+    shopAddress: '',
+    shopCity: '',
+    shopState: '',
+    shopPincode: '',
+    shopPhone: '',
+    shopAltPhone: '',
+    shopEmail: '',
+    shopWebsite: '',
+    shopProprietorName: '',
+    shopHours: '',
+    shopWeeklyOff: '',
+    shopMapUrl: '',
+    erpCompanyDefaults: null,
+    customPaymentMsg: '',
+    customSalesMsg: '',
+    customCropAdviceMsg: '',
+    industryLicenses: {},
+    activeIndustryCode: 'AGRI',
+    insecticideLicence: '',
+    seedLicence: '',
+    fertilizerLicence: '',
+    wholesaleFertilizerLicence: '',
+    mfmsIdRetail: '',
+    mfmsIdWholesale: '',
+    universalPdfFooterText: '',
+    // Report Header Customization
+    reportHeaderTitle: '',
+    reportHeaderTagline: '',
+    reportHeaderLayout: 'centered',
+    reportHeaderShowLogo: true,
+    reportHeaderShowAddress: true,
+    reportHeaderShowPhone: true,
+    reportHeaderShowGstin: true,
+    reportHeaderShowEmail: false,
+    reportHeaderShowLicences: true,
+    // Individual licence visibility
+    reportHeaderShowInsecticide: true,
+    reportHeaderShowSeed: true,
+    reportHeaderShowFertilizer: true,
+    reportHeaderShowWholesaleFert: true,
+    reportHeaderShowMfmsRetail: true,
+    reportHeaderShowMfmsWholesale: true,
+    reportHeaderAccentColor: '#3b82f6',
+    reportHeaderCustomNote: '',
+    // Custom fields: [{id, label, value}]
+    reportHeaderCustomFields: [],
+    // Advanced WYSIWYG Header Config
+    reportHeaderConfig: {
+      fontFamily: 'serif',
+      titleSize: 'lg',
+      titleWeight: '900',
+      titleTransform: 'uppercase',
+      logoSize: 52,
+      logoShape: 'rounded',
+      bgTint: 'white',
+      showTitleLine: false,
+      showTopStripe: false,
+      showShadow: false,
+      headerAddress: '',
+      headerPhone: '',
+      headerGstin: '',
+      headerEmail: '',
+      headerWebsite: '',
+      showWebsite: true,
+      themePreset: 'classic',
+      voucherSettings: DEFAULT_VOUCHER_SETTINGS
+    },
+  });
 
   useEffect(() => {
     if (activeCompanyIndustryCode) {
@@ -48,9 +214,7 @@ const SettingsDashboard = () => {
     }
   }, [activeCompanyIndustryCode]);
 
-  const isMaster = !!license?.isMaster;
-
-  const [folderPath, setFolderPath] = useState('C:\\Busy Data');
+  const [folderPath, setFolderPath] = useState('');
   const [savingFolderPath, setSavingFolderPath] = useState(false);
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -99,7 +263,12 @@ const SettingsDashboard = () => {
 
   const handleAutoRegisterCompanies = async (pathOverride) => {
     setAutoRegisteringCompanies(true);
-    const target = pathOverride || folderPath || 'C:\\Busy Data';
+    const target = pathOverride || folderPath || '';
+    if (!target) {
+      toast.error('Please enter or select your Busy data directory first.');
+      setAutoRegisteringCompanies(false);
+      return;
+    }
     const toastId = toast.loading(`Scanning "${target}" for new Busy ERP companies...`);
     try {
       const res = await fetch('/api/dashboards/settings/auto-register-companies', {
@@ -121,7 +290,11 @@ const SettingsDashboard = () => {
   };
 
   const handleOpenExplorer = async (pathOverride) => {
-    const target = pathOverride || folderPath || 'C:\\Busy Data';
+    const target = pathOverride || folderPath || '';
+    if (!target) {
+      toast.error('Please enter or select your Busy data directory first.');
+      return;
+    }
     try {
       const res = await fetch('/api/dashboards/settings/open-explorer', {
         method: 'POST',
@@ -191,6 +364,96 @@ const SettingsDashboard = () => {
     }
   };
 
+  // Dynamic NPCI UPI Gateway & QR State
+  const [upiSettings, setUpiSettings] = useState({
+    busyUpiId: '',
+    busyShopName: '',
+    busyIncludeUpi: true,
+    busyInvoiceUpiMode: 'BILL_AMOUNT',
+    busyImageShowUpiQr: true,
+    busyHideOutstandingIfPaidFull: true,
+    busyUpiTemplate: ''
+  });
+  const [savingUpi, setSavingUpi] = useState(false);
+  const [testUpiAmount, setTestUpiAmount] = useState('1000');
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  // Dirty-state tracking & audit metadata for sticky Save / Discard bar
+  const [savedProfileSnapshot, setSavedProfileSnapshot] = useState('');
+  const [savedUpiSnapshot, setSavedUpiSnapshot] = useState('');
+  const baselineProfileRef = useRef(null);
+  const baselineUpiRef = useRef(null);
+  const [lastSavedMeta, setLastSavedMeta] = useState({ at: null, by: null });
+  const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
+  const [settingsSearchFocused, setSettingsSearchFocused] = useState(false);
+
+  const fetchUpiConfig = async () => {
+    try {
+      const res = await fetch('/api/crm/upi-config', { headers: getAuthHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          const loadedUpi = {
+            busyUpiId: data.busyUpiId || '',
+            busyShopName: data.busyShopName || '',
+            busyIncludeUpi: data.busyIncludeUpi !== false,
+            busyInvoiceUpiMode: data.busyInvoiceUpiMode || 'BILL_AMOUNT',
+            busyImageShowUpiQr: data.busyImageShowUpiQr !== false,
+            busyHideOutstandingIfPaidFull: data.busyHideOutstandingIfPaidFull !== false,
+            busyUpiTemplate: data.busyUpiTemplate || ''
+          };
+          setUpiSettings(loadedUpi);
+          baselineUpiRef.current = loadedUpi;
+          setSavedUpiSnapshot(JSON.stringify(loadedUpi));
+        }
+      }
+    } catch (_) {}
+  };
+
+  const handleSaveUpiConfig = async () => {
+    try {
+      setSavingUpi(true);
+      const res = await fetch('/api/crm/upi-config', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(upiSettings)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save UPI config');
+      baselineUpiRef.current = upiSettings;
+      setSavedUpiSnapshot(JSON.stringify(upiSettings));
+      setLastSavedMeta({ at: new Date().toISOString(), by: user?.username || 'admin' });
+      toast.success('NPCI UPI Payment Gateway settings saved successfully!');
+    } catch (err) {
+      toast.error(err.message || 'Error saving UPI settings');
+    } finally {
+      setSavingUpi(false);
+    }
+  };
+
+  const handleResetUpiDefaults = () => {
+    setUpiSettings(u => ({
+      ...u,
+      busyIncludeUpi: true,
+      busyInvoiceUpiMode: 'BILL_AMOUNT',
+      busyImageShowUpiQr: true,
+      busyHideOutstandingIfPaidFull: true,
+      busyUpiTemplate: ''
+    }));
+    toast('UPI rules reset to recommended defaults (click Save to persist).');
+  };
+
+  const currentTestUpiUri = useMemo(() => {
+    const upiId = (upiSettings.busyUpiId || '').trim();
+    if (!upiId || !upiId.includes('@')) return '';
+    const cleanShop = (upiSettings.busyShopName || shopProfile?.shopName || 'BusySync Merchant').replace(/[^\w\s]/gi, '').trim();
+    const amt = parseFloat(testUpiAmount) || 0;
+    let uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(cleanShop)}&cu=INR`;
+    if (amt > 0) uri += `&am=${amt.toFixed(2)}`;
+    uri += `&tn=${encodeURIComponent('Test Store Payment')}`;
+    return uri;
+  }, [upiSettings.busyUpiId, upiSettings.busyShopName, shopProfile?.shopName, testUpiAmount]);
+
   // Auto-Sync Preferences
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(false);
   const [hideZeroTxnMasters, setHideZeroTxnMasters] = useState(false);
@@ -200,7 +463,7 @@ const SettingsDashboard = () => {
   // Item Master Field Mapping (Brand & Category) - Company Scope & Overrides
   const [itemMfgSourceMapping, setItemMfgSourceMapping] = useState('OF1');
   const [itemCategorySourceMapping, setItemCategorySourceMapping] = useState('GROUP');
-  const [mappingCompanyCode, setMappingCompanyCode] = useState(activeAuthCompany?.companyCode || 'COMP0001');
+  const [mappingCompanyCode, setMappingCompanyCode] = useState(activeAuthCompany?.companyCode || '');
   const [mappingScope, setMappingScope] = useState('SELECTED_ONLY'); // 'SELECTED_ONLY' | 'ALL_COMPANIES'
   const [isCustomForCompany, setIsCustomForCompany] = useState(false);
   const [mappingCompanies, setMappingCompanies] = useState([]);
@@ -250,20 +513,18 @@ const SettingsDashboard = () => {
   const [auditAccountSearch, setAuditAccountSearch] = useState('');
   const [auditAccountFilter, setAuditAccountFilter] = useState('all'); // 'all' | 'active' | 'mismatch'
 
-  // Auto Backup & Manual Backup State
+  // Auto Backup Preference State
   const [autoBackupOnLogout, setAutoBackupOnLogout] = useState(true);
-  const [manualBackupStatus, setManualBackupStatus] = useState(null); // null | 'loading' | 'success' | 'error'
-  const [manualBackupMsg, setManualBackupMsg] = useState('');
 
   // Real-Time BDS File Watcher State
   const [bdsWatcher, setBdsWatcher] = useState({
     status: 'ACTIVE',
     isEnabled: true,
-    watchedPath: 'C:\\Busy Data\\COMP0001',
+    watchedPath: '',
     totalTriggers: 0,
     lastTriggeredAt: null,
     lastDurationMs: 0,
-    lastFileChanged: 'db12026.bds',
+    lastFileChanged: '',
     lastError: null
   });
   const [bdsWatcherLoading, setBdsWatcherLoading] = useState(false);
@@ -272,7 +533,7 @@ const SettingsDashboard = () => {
   const fetchBdsWatcherStatus = async () => {
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/bds-watcher`);
+      const res = await fetch(`/api/dashboards/settings/bds-watcher`);
       if (res.ok) {
         const data = await res.json();
         setBdsWatcher(data);
@@ -286,7 +547,7 @@ const SettingsDashboard = () => {
     setBdsWatcherLoading(true);
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/bds-watcher/toggle`, {
+      const res = await fetch(`/api/dashboards/settings/bds-watcher/toggle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: newVal })
@@ -306,7 +567,7 @@ const SettingsDashboard = () => {
     setTestingWatcherSync(true);
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/bds-watcher/trigger`, {
+      const res = await fetch(`/api/dashboards/settings/bds-watcher/trigger`, {
         method: 'POST'
       });
       const data = await res.json();
@@ -323,56 +584,50 @@ const SettingsDashboard = () => {
     }
   };
 
-  // White-Labeling & Shop Profile State
-  const [shopProfile, setShopProfile] = useState({
-    companyName: activeAuthCompany?.name || activeAuthCompany?.companyName || '',
-    shopName: activeAuthCompany?.name || activeAuthCompany?.companyName || '',
-    shopLogoUrl: '',
-    shopGstin: '',
-    shopAddress: '',
-    shopPhone: '',
-    shopEmail: '',
-    customPaymentMsg: '',
-    customSalesMsg: '',
-    customCropAdviceMsg: '',
-    industryLicenses: {},
-    activeIndustryCode: 'AGRI',
-    insecticideLicence: '',
-    seedLicence: '',
-    fertilizerLicence: '',
-    wholesaleFertilizerLicence: '',
-    mfmsIdRetail: '',
-    mfmsIdWholesale: '',
-    universalPdfFooterText: '',
-    // Report Header Customization
-    reportHeaderTitle: '',
-    reportHeaderTagline: '',
-    reportHeaderLayout: 'centered',
-    reportHeaderShowLogo: true,
-    reportHeaderShowAddress: true,
-    reportHeaderShowPhone: true,
-    reportHeaderShowGstin: true,
-    reportHeaderShowEmail: false,
-    reportHeaderShowLicences: true,
-    // Individual licence visibility
-    reportHeaderShowInsecticide: true,
-    reportHeaderShowSeed: true,
-    reportHeaderShowFertilizer: true,
-    reportHeaderShowWholesaleFert: true,
-    reportHeaderShowMfmsRetail: true,
-    reportHeaderShowMfmsWholesale: true,
-    reportHeaderAccentColor: '#3b82f6',
-    reportHeaderCustomNote: '',
-    // Custom fields: [{id, label, value}]
-    reportHeaderCustomFields: [],
-  });
+  // Report Designer & Logo Upload State
+  const [designerSubTab, setDesignerSubTab] = useState('header'); // 'header' | 'voucher'
+  const [designerPreviewMode, setDesignerPreviewMode] = useState('auto'); // 'auto' | 'header' | 'voucher'
+  const [activeDocKey, setActiveDocKey] = useState('sales_invoice');
+  const [testingDocPdf, setTestingDocPdf] = useState(false);
   const logoFileRef = useRef(null);
+  const stampFileRef = useRef(null);
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 600 * 1024) {
+      toast.error('Please upload a logo smaller than 600 KB.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => setShopProfile(p => ({ ...p, shopLogoUrl: ev.target.result }));
     reader.readAsDataURL(file);
+  };
+  const handleStampUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 600 * 1024) {
+      toast.error('Please upload a stamp/signature image smaller than 600 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => setShopProfile(p => ({ ...p, shopStampUrl: ev.target.result }));
+    reader.readAsDataURL(file);
+  };
+  const handlePullFromErpCompany = () => {
+    const src = shopProfile.erpCompanyDefaults || activeAuthCompany;
+    if (!src || (!src.name && !src.gstin && !src.address)) {
+      toast.error('No synced accounting company details found to pull.');
+      return;
+    }
+    const gCheck = validateGstinInput(src.gstin || '');
+    setShopProfile(p => ({
+      ...p,
+      shopName: src.name || p.shopName,
+      shopGstin: (src.gstin || p.shopGstin || '').toUpperCase(),
+      shopAddress: src.address || p.shopAddress,
+      shopState: p.shopState || gCheck.stateName || ''
+    }));
+    toast.success(`Pulled details from synced company (${src.name || src.companyCode})! Click Save to keep.`);
   };
   const addCustomField = () => {
     const newField = { id: Date.now().toString(), label: 'Custom Field', value: '' };
@@ -431,6 +686,7 @@ const SettingsDashboard = () => {
       label: 'New Statutory Licence',
       shortLabel: 'LICENCE',
       value: '',
+      expiryDate: '',
       show: true
     };
     setShopProfile(p => {
@@ -496,9 +752,9 @@ const SettingsDashboard = () => {
       try {
         const host = window.location.hostname;
         const headers = getAuthHeaders();
-        headers['x-source'] = 'krushak';
+        headers['x-source'] = 'busysync';
         headers['x-company-id'] = compId;
-        await fetch(`http://${host}:3001/api/dashboards/settings/shop-profile`, {
+        await fetch(`/api/dashboards/settings/shop-profile`, {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -521,9 +777,8 @@ const SettingsDashboard = () => {
   const getInitialSettingsTab = () => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('tab');
-      const isDemo = localStorage.getItem('busysync_demo_mode') === 'true';
-      if (isDemo && (p === 'ship' || p === 'feedback' || p === 'demo-leads' || p === 'terminal')) {
-        return 'system';
+      if (p === 'ship' || p === 'feedback' || p === 'demo-leads' || p === 'terminal' || p === 'whatsapp') {
+        return 'profile';
       }
       if (p === 'sync' || p === 'audit-doctor' || p === 'resources' || p === 'integration' || p === 'busy') {
         return 'busy';
@@ -534,205 +789,32 @@ const SettingsDashboard = () => {
   };
   const [activeSettingsTab, setActiveSettingsTab] = useState(getInitialSettingsTab);
 
-  // Strictly lock out demo users from developer/administrative tabs
+  // Redirect obsolete/removed tab identifiers cleanly
   useEffect(() => {
-    if (isDemoSession && (activeSettingsTab === 'ship' || activeSettingsTab === 'feedback' || activeSettingsTab === 'demo-leads' || activeSettingsTab === 'terminal')) {
-      setActiveSettingsTab('system');
+    if (activeSettingsTab === 'ship' || activeSettingsTab === 'defaults' || activeSettingsTab === 'demo-leads' || activeSettingsTab === 'terminal' || activeSettingsTab === 'whatsapp' || activeSettingsTab === 'industry') {
+      setActiveSettingsTab('profile');
     }
-  }, [isDemoSession, activeSettingsTab]);
+  }, [activeSettingsTab]);
 
   const getInitialBusySubTab = () => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('tab');
-      if (p === 'audit-doctor' || p === 'audit') return 'audit';
-      if (p === 'resources' || p === 'formats') return 'resources';
-      if (p === 'integration' || p === 'api') return 'integration';
-      if (p === 'mapping') return 'mapping';
-      if (p === 'all') return 'all';
+      if ((p === 'audit-doctor' || p === 'audit') && activeSoftwareKey === 'BUSY') return 'audit';
+      if ((p === 'resources' || p === 'formats') && activeSoftwareKey === 'BUSY') return 'resources';
+      if ((p === 'integration' || p === 'api') && activeSoftwareKey === 'BUSY') return 'integration';
+      if (p === 'mapping' && activeSoftwareKey === 'BUSY') return 'mapping';
     }
-    return 'busy';
+    return primaryErpSubTab;
   };
   const [busySubTab, setBusySubTab] = useState(getInitialBusySubTab);
 
-  // Terminal & Server Log Console State
-  const [terminalLogs, setTerminalLogs] = useState([]);
-  const [terminalFilter, setTerminalFilter] = useState('');
-  const [autoScrollLogs, setAutoScrollLogs] = useState(true);
-  const [copiedTerminalLogs, setCopiedTerminalLogs] = useState(false);
-  const terminalLogEndRef = useRef(null);
-
-  const fetchTerminalLogs = async () => {
-    try {
-      const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/terminal-logs`);
-      if (res.ok) {
-        const data = await res.json();
-        setTerminalLogs(Array.isArray(data.logs) ? data.logs : []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch terminal logs:', err);
-    }
-  };
-
-  const handleClearTerminalLogs = async () => {
-    try {
-      const host = window.location.hostname;
-      await fetch(`http://${host}:3001/api/dashboards/settings/terminal-logs/clear`, { method: 'POST' });
-      setTerminalLogs([]);
-    } catch (err) {
-      console.error('Error clearing terminal logs:', err);
-    }
-  };
-
-  const copyTerminalLogs = () => {
-    const textToCopy = filteredTerminalLogs.join('\n');
-    navigator.clipboard.writeText(textToCopy);
-    setCopiedTerminalLogs(true);
-    setTimeout(() => setCopiedTerminalLogs(false), 2000);
-  };
-
+  // Keep active ERP sub-tab scoped to the currently selected company's software
   useEffect(() => {
-    if (activeSettingsTab === 'terminal' && !isDemoSession) {
-      fetchTerminalLogs();
-      fetchServerStatus();
-      const interval = setInterval(fetchTerminalLogs, 2000);
-      return () => clearInterval(interval);
+    const allowedIds = new Set(allowedErpSubTabs.map(s => s.id));
+    if (!allowedIds.has(busySubTab)) {
+      setBusySubTab(primaryErpSubTab);
     }
-  }, [activeSettingsTab, isDemoSession]);
-
-  // Server & Startup Control State
-  const [startupEnabled, setStartupEnabled] = useState(false);
-  const [startingBackend, setStartingBackend] = useState(false);
-  const [startingFrontend, setStartingFrontend] = useState(false);
-  const [stoppingServers, setStoppingServers] = useState(false);
-  const [togglingStartup, setTogglingStartup] = useState(false);
-  const [serverStatusBanner, setServerStatusBanner] = useState(null);
-
-  const callServerApi = async (endpoint, options = {}) => {
-    const urls = [
-      `/api/dashboards/${endpoint}`,
-      `/api/dashboards/${endpoint}`,
-      `http://localhost:3001/api/dashboards/${endpoint}`,
-      `http://127.0.0.1:3001/api/dashboards/${endpoint}`
-    ];
-    let lastError = null;
-    for (const u of urls) {
-      try {
-        const res = await fetch(u, options);
-        if (res.ok || res.status === 400 || res.status === 404 || res.status === 500) {
-          const data = await res.json().catch(() => ({}));
-          return { ok: res.ok, status: res.status, data };
-        }
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    throw lastError || new Error('Backend server is offline.');
-  };
-
-  const fetchServerStatus = async () => {
-    try {
-      const res = await callServerApi('settings/server-status');
-      if (res.ok && res.data) {
-        setStartupEnabled(!!res.data.startupEnabled);
-      }
-    } catch (err) {
-      console.warn('Server status offline:', err.message);
-    }
-  };
-
-  const handleStartBackend = async () => {
-    try {
-      setStartingBackend(true);
-      const res = await callServerApi('settings/server/start-backend', { method: 'POST' });
-      if (res.ok) {
-        setServerStatusBanner({ type: 'success', message: res.data.message || 'Backend Server is ACTIVE & RUNNING on port 3001' });
-        fetchTerminalLogs();
-      } else {
-        setServerStatusBanner({ type: 'error', message: 'Backend verification: ' + (res.data.error || 'Server error') });
-      }
-    } catch  {
-      setServerStatusBanner({ 
-        type: 'error', 
-        message: 'Backend server is currently offline. Please launch BusySync using BusySync.exe or start.bat to activate services.' 
-      });
-    } finally {
-      setStartingBackend(false);
-      setTimeout(() => setServerStatusBanner(null), 8000);
-    }
-  };
-
-  const handleStartFrontend = async () => {
-    try {
-      setStartingFrontend(true);
-      const res = await callServerApi('settings/server/start-frontend', { method: 'POST' });
-      if (res.ok) {
-        setServerStatusBanner({ type: 'success', message: res.data.message || 'Frontend Vite Server is ACTIVE & RUNNING on http://localhost:5173' });
-        fetchTerminalLogs();
-      } else {
-        setServerStatusBanner({ type: 'error', message: 'Failed to launch frontend: ' + (res.data.error || 'Unknown error') });
-      }
-    } catch  {
-      setServerStatusBanner({ 
-        type: 'error', 
-        message: 'Backend server is currently offline. Please launch BusySync using BusySync.exe or start.bat to start all services.' 
-      });
-    } finally {
-      setStartingFrontend(false);
-      setTimeout(() => setServerStatusBanner(null), 8000);
-    }
-  };
-
-  const handleStopAllServers = async () => {
-    if (!window.confirm('Are you sure you want to stop BusySync background servers and close all active Node.js / Chrome processes?')) {
-      return;
-    }
-    try {
-      setStoppingServers(true);
-      const res = await callServerApi('settings/server/stop-all', { method: 'POST' });
-      setServerStatusBanner({ type: 'success', message: res.data?.message || 'BusySync servers stopped successfully.' });
-    } catch  {
-      setServerStatusBanner({ type: 'error', message: 'Servers stopped or already terminated.' });
-    } finally {
-      setStoppingServers(false);
-      setTimeout(() => setServerStatusBanner(null), 8000);
-    }
-  };
-
-  const handleToggleStartup = async () => {
-    try {
-      setTogglingStartup(true);
-      const nextState = !startupEnabled;
-      const res = await callServerApi('settings/toggle-startup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enable: nextState })
-      });
-      if (res.ok && res.data) {
-        setStartupEnabled(res.data.startupEnabled);
-        setServerStatusBanner({ type: 'success', message: res.data.message });
-      } else {
-        setServerStatusBanner({ type: 'error', message: 'Failed to update startup setting: ' + (res.data?.error || 'Unknown error') });
-      }
-    } catch (err) {
-      setServerStatusBanner({ type: 'error', message: 'Error updating startup setting: ' + err.message });
-    } finally {
-      setTogglingStartup(false);
-      setTimeout(() => setServerStatusBanner(null), 8000);
-    }
-  };
-
-  useEffect(() => {
-    if (autoScrollLogs && activeSettingsTab === 'terminal' && terminalLogEndRef.current) {
-      terminalLogEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [terminalLogs, autoScrollLogs, activeSettingsTab]);
-
-  const filteredTerminalLogs = useMemo(() => {
-    if (!terminalFilter.trim()) return terminalLogs;
-    const q = terminalFilter.toLowerCase();
-    return terminalLogs.filter(line => line.toLowerCase().includes(q));
-  }, [terminalLogs, terminalFilter]);
+  }, [activeSoftwareKey, primaryErpSubTab, allowedErpSubTabs, busySubTab]);
 
   const filteredAuditAccounts = useMemo(() => {
     const list = auditDoctorData?.accountBreakdown || [];
@@ -760,7 +842,7 @@ const SettingsDashboard = () => {
     try {
       setHealthAuditLoading(true);
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/dashboards/company-health-audit`);
+      const res = await fetch(`/api/dashboards/company-health-audit`);
       if (res.ok) {
         const data = await res.json();
         setHealthAudit(data);
@@ -778,7 +860,7 @@ const SettingsDashboard = () => {
     } else if (sugg.actionType === 'FIX_AUTOSYNC') {
       setAutoSyncEnabled(true);
       const host = window.location.hostname;
-      await fetch(`http://${host}:3001/api/dashboards/settings/preferences`, {
+      await fetch(`/api/dashboards/settings/preferences`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ autoSyncEnabled: true, autoBackupOnLogout, syncIntervalMinutes: 15, targetFolderPath: folderPath, targetCompanyCode: selectedCompany })
@@ -803,6 +885,7 @@ const SettingsDashboard = () => {
     fetchBdsWatcherStatus();
     fetchItemFieldMapping();
     fetchApiKey();
+    fetchUpiConfig();
   }, []);
 
   useEffect(() => {
@@ -854,7 +937,7 @@ const SettingsDashboard = () => {
       try {
         res = await fetch(`/api/dashboards/settings/item-field-mapping${query}`, { headers });
       } catch {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/item-field-mapping${query}`, { headers });
+        res = await fetch(`/api/dashboards/settings/item-field-mapping${query}`, { headers });
       }
       if (res && res.ok) {
         const data = await res.json();
@@ -892,7 +975,7 @@ const SettingsDashboard = () => {
           body: JSON.stringify(payload)
         });
       } catch {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/item-field-mapping`, {
+        res = await fetch(`/api/dashboards/settings/item-field-mapping`, {
           method: 'POST',
           headers,
           body: JSON.stringify(payload)
@@ -935,7 +1018,7 @@ const SettingsDashboard = () => {
           body: JSON.stringify(payload)
         });
       } catch {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/item-field-mapping`, {
+        res = await fetch(`/api/dashboards/settings/item-field-mapping`, {
           method: 'POST',
           headers,
           body: JSON.stringify(payload)
@@ -962,7 +1045,7 @@ const SettingsDashboard = () => {
     try {
       const host = window.location.hostname;
       const headers = getAuthHeaders();
-      headers['x-source'] = 'krushak';
+      headers['x-source'] = 'busysync';
       const comp = targetCompanyParam || activeAuthCompany;
       const compId = comp?.id || comp?.companyCode;
       if (compId) {
@@ -982,12 +1065,56 @@ const SettingsDashboard = () => {
         const data = await res.json();
         const normLicenses = normalizeIndustryLicenses ? normalizeIndustryLicenses(data.industryLicenses, data) : (data.industryLicenses || {});
         const effectiveInd = activeCompanyIndustryCode || data.activeIndustryCode || 'AGRI';
-        setShopProfile({
+        let parsedConfig = {};
+        if (data.reportHeaderConfig) {
+          try {
+            parsedConfig = typeof data.reportHeaderConfig === 'string'
+              ? JSON.parse(data.reportHeaderConfig)
+              : data.reportHeaderConfig;
+          } catch (_) { parsedConfig = {}; }
+        }
+        const loadedProfile = {
           ...data,
           companyName: comp?.name || comp?.companyName || data.companyName || data.shopName || '',
           industryLicenses: normLicenses,
-          activeIndustryCode: effectiveInd
-        });
+          activeIndustryCode: effectiveInd,
+          reportHeaderConfig: {
+            fontFamily: 'serif',
+            titleSize: 'lg',
+            titleWeight: '900',
+            titleTransform: 'uppercase',
+            logoSize: 52,
+            logoShape: 'rounded',
+            bgTint: 'white',
+            showTitleLine: false,
+            showTopStripe: false,
+            showShadow: false,
+            headerAddress: '',
+            headerPhone: '',
+            headerGstin: '',
+            headerEmail: '',
+            headerWebsite: '',
+            showWebsite: true,
+            themePreset: 'classic',
+            ...parsedConfig,
+            voucherSettings: {
+              ...DEFAULT_VOUCHER_SETTINGS,
+              ...(parsedConfig.voucherSettings || {}),
+              columns: normalizeVoucherColumns(parsedConfig.voucherSettings?.columns, parsedConfig.voucherSettings || {})
+            },
+            documents: DOCUMENT_PROFILES.reduce((acc, p) => {
+              acc[p.key] = getDocConfigForKey(parsedConfig, p.key);
+              return acc;
+            }, {})
+          }
+        };
+        setShopProfile(loadedProfile);
+        saveShopPdfProfileCache(loadedProfile);
+        baselineProfileRef.current = loadedProfile;
+        setSavedProfileSnapshot(JSON.stringify(loadedProfile));
+        if (data.lastSavedAt || data.lastSavedBy) {
+          setLastSavedMeta({ at: data.lastSavedAt || null, by: data.lastSavedBy || null });
+        }
         setSelectedLicenceIndustry(effectiveInd);
       }
     } catch (err) {
@@ -998,24 +1125,45 @@ const SettingsDashboard = () => {
   const handleSaveShopProfile = async () => {
     try {
       setSavingShopProfile(true);
-      const host = window.location.hostname;
       const headers = getAuthHeaders();
-      headers['x-source'] = 'krushak';
+      headers['x-source'] = 'busysync';
       const compId = activeAuthCompany?.id || activeAuthCompany?.companyCode;
       if (compId) {
         headers['x-company-id'] = compId;
       }
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/shop-profile`, {
+      const effectiveInd = selectedLicenceIndustry || shopProfile.activeIndustryCode || activeCompanyIndustryCode || 'AGRI';
+      const normLicenses = normalizeIndustryLicenses ? normalizeIndustryLicenses(shopProfile.industryLicenses, shopProfile) : (shopProfile.industryLicenses || {});
+      const payload = {
+        ...shopProfile,
+        companyId: compId,
+        industryLicenses: normLicenses,
+        activeIndustryCode: effectiveInd
+      };
+      if (effectiveInd === 'AGRI' && normLicenses.AGRI && Array.isArray(normLicenses.AGRI.licenses)) {
+        normLicenses.AGRI.licenses.forEach(l => {
+          if (l.id === 'insecticideLicence') payload.insecticideLicence = l.value;
+          if (l.id === 'seedLicence') payload.seedLicence = l.value;
+          if (l.id === 'fertilizerLicence') payload.fertilizerLicence = l.value;
+          if (l.id === 'wholesaleFertilizerLicence') payload.wholesaleFertilizerLicence = l.value;
+          if (l.id === 'mfmsIdRetail') payload.mfmsIdRetail = l.value;
+          if (l.id === 'mfmsIdWholesale') payload.mfmsIdWholesale = l.value;
+        });
+      }
+      const res = await fetch(`/api/dashboards/settings/shop-profile`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          ...shopProfile,
-          companyId: compId
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        toast.success('Shop Profile Settings Saved Successfully!');
+        saveShopPdfProfileCache(payload);
+        baselineProfileRef.current = payload;
+        setSavedProfileSnapshot(JSON.stringify(shopProfile));
+        setLastSavedMeta({
+          at: data.profile?.lastSavedAt || new Date().toISOString(),
+          by: data.profile?.lastSavedBy || user?.username || 'admin'
+        });
+        toast.success('Shop Profile & Licences Saved Successfully!');
       } else {
         toast.error('Error saving shop profile: ' + (data.error || 'Failed to save settings'));
       }
@@ -1053,18 +1201,25 @@ const SettingsDashboard = () => {
       }
 
       const headers = getAuthHeaders();
-      headers['x-source'] = 'krushak';
+      headers['x-source'] = 'busysync';
       if (compId) {
         headers['x-company-id'] = compId;
       }
 
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/shop-profile`, {
+      const res = await fetch(`/api/dashboards/settings/shop-profile`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        saveShopPdfProfileCache(shopProfile);
+        baselineProfileRef.current = shopProfile;
+        setSavedProfileSnapshot(JSON.stringify(shopProfile));
+        setLastSavedMeta({
+          at: data.profile?.lastSavedAt || new Date().toISOString(),
+          by: data.profile?.lastSavedBy || user?.username || 'admin'
+        });
         toast.success('Statutory Licences & Regulatory Permits Saved Successfully!');
         if (compId && setCompanyIndustry) {
           await setCompanyIndustry(compId, effectiveInd);
@@ -1076,6 +1231,51 @@ const SettingsDashboard = () => {
       toast.error('Error saving statutory licences: ' + err.message);
     } finally {
       setSavingLicenses(false);
+    }
+  };
+
+  const isProfileDirty = Boolean(savedProfileSnapshot && JSON.stringify(shopProfile) !== savedProfileSnapshot);
+  const isUpiDirty = Boolean(savedUpiSnapshot && JSON.stringify(upiSettings) !== savedUpiSnapshot);
+  const hasUnsavedChanges = isProfileDirty || isUpiDirty;
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const handleDiscardUnsaved = () => {
+    if (baselineProfileRef.current) setShopProfile(baselineProfileRef.current);
+    if (baselineUpiRef.current) setUpiSettings(baselineUpiRef.current);
+    toast('Discarded unsaved changes.');
+  };
+
+  const handleSaveAllDirty = async () => {
+    if (isProfileDirty) await handleSaveShopProfile();
+    if (isUpiDirty) await handleSaveUpiConfig();
+  };
+
+  const handleImportSettingsPreset = (preset) => {
+    if (!preset || typeof preset !== 'object') return;
+    if (preset.shopBranding && typeof preset.shopBranding === 'object') {
+      setShopProfile(p => ({ ...p, ...preset.shopBranding }));
+    }
+    if (preset.reportHeader && typeof preset.reportHeader === 'object') {
+      setShopProfile(p => ({
+        ...p,
+        ...preset.reportHeader,
+        reportHeaderConfig: {
+          ...(p.reportHeaderConfig || {}),
+          ...(preset.reportHeader.reportHeaderConfig || {})
+        }
+      }));
+    }
+    if (preset.upiSettings && typeof preset.upiSettings === 'object') {
+      setUpiSettings(u => ({ ...u, ...preset.upiSettings }));
     }
   };
 
@@ -1094,7 +1294,7 @@ const SettingsDashboard = () => {
     try {
       setSyncHealthLoading(true);
       const host = window.location.hostname;
-      const res = await fetch(`http://${host}:3001/api/dashboards/sync-health`);
+      const res = await fetch(`/api/dashboards/sync-health`);
       if (res.ok) {
         const data = await res.json();
         setSyncHealth(data);
@@ -1131,7 +1331,7 @@ const SettingsDashboard = () => {
           body: JSON.stringify(payload)
         });
       } catch (err) {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/sync`, {
+        res = await fetch(`/api/dashboards/settings/sync`, {
           method: 'POST',
           headers,
           body: JSON.stringify(payload)
@@ -1202,7 +1402,7 @@ const SettingsDashboard = () => {
           headers
         });
       } catch (err) {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/sync-reset`, {
+        res = await fetch(`/api/dashboards/settings/sync-reset`, {
           method: 'POST',
           headers
         });
@@ -1224,8 +1424,8 @@ const SettingsDashboard = () => {
     try {
       if (!silent) setAuditDoctorLoading(true);
       const host = window.location.hostname || 'localhost';
-      const comp = selectedCompany || 'COMP0001';
-      const res = await fetch(`http://${host}:3001/api/system/audit-doctor?companyCode=${encodeURIComponent(comp)}`);
+      const comp = selectedCompany || '';
+      const res = await fetch(`/api/system/audit-doctor${comp ? `?companyCode=${encodeURIComponent(comp)}` : ''}`);
       if (res.ok) {
         const data = await res.json();
         setAuditDoctorData(data);
@@ -1246,8 +1446,8 @@ const SettingsDashboard = () => {
     try {
       setAuditDoctorHealing(true);
       const host = window.location.hostname || 'localhost';
-      const comp = selectedCompany || 'COMP0001';
-      const res = await fetch(`http://${host}:3001/api/system/audit-doctor/heal`, {
+      const comp = selectedCompany || '';
+      const res = await fetch(`/api/system/audit-doctor/heal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ companyCode: comp })
@@ -1316,7 +1516,7 @@ const SettingsDashboard = () => {
     setHideZeroTxnMasters(val);
     try {
       const host = window.location.hostname || 'localhost';
-      await fetch(`http://${host}:3001/api/dashboards/settings/preferences`, {
+      await fetch(`/api/dashboards/settings/preferences`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1339,7 +1539,7 @@ const SettingsDashboard = () => {
     setAutoBackupOnLogout(val);
     try {
       const host = window.location.hostname || 'localhost';
-      await fetch(`http://${host}:3001/api/dashboards/settings/preferences`, {
+      await fetch(`/api/dashboards/settings/preferences`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1356,30 +1556,10 @@ const SettingsDashboard = () => {
     }
   };
 
-  const handleCreateManualBackup = async () => {
-    setManualBackupStatus('loading');
-    setManualBackupMsg('Creating database backup...');
-    try {
-      const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/dashboards/settings/backup/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyCode: selectedCompany })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create backup');
-      setManualBackupStatus('success');
-      setManualBackupMsg(data.message || 'Backup created successfully!');
-    } catch (err) {
-      setManualBackupStatus('error');
-      setManualBackupMsg(err.message || 'Failed to create backup');
-    }
-  };
-
   // Folder Browser Modal State
   const [showBrowser, setShowBrowser] = useState(false);
   const [browserLoading, setBrowserLoading] = useState(false);
-  const [browserPath, setBrowserPath] = useState('C:\\Busy Data');
+  const [browserPath, setBrowserPath] = useState('');
   const [browserDirs, setBrowserDirs] = useState([]);
   const [availableDrives, setAvailableDrives] = useState(['C:\\']);
 
@@ -1388,7 +1568,7 @@ const SettingsDashboard = () => {
   const pickFolderNative = async (initialPath) => {
     const start = typeof initialPath === 'string' && initialPath.trim()
       ? initialPath.trim()
-      : (typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : 'C:\\Busy Data');
+      : (typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : '');
 
     setPickingFolder(true);
     try {
@@ -1424,7 +1604,7 @@ const SettingsDashboard = () => {
   };
 
   const openBrowser = (initialPath) => {
-    let start = 'C:\\Busy Data';
+    let start = '';
     if (typeof initialPath === 'string' && initialPath.trim()) {
       start = initialPath.trim();
     } else if (typeof folderPath === 'string' && folderPath.trim()) {
@@ -1576,7 +1756,7 @@ const SettingsDashboard = () => {
     setClearMessage('');
     try {
       const targetCode = clearScope === 'selected'
-        ? (clearTargetCompanyCode || activeAuthCompany?.companyCode || selectedCompany || 'COMP0001')
+        ? (clearTargetCompanyCode || activeAuthCompany?.companyCode || selectedCompany || '')
         : undefined;
 
       const targetCompObj = targetCode
@@ -1655,7 +1835,7 @@ const SettingsDashboard = () => {
               color: 'var(--accent-primary)',
               border: '1px solid rgba(59, 130, 246, 0.25)'
             }}>
-              <Sliders size={12} /> Enterprise Control Center
+              <Sliders size={12} /> Shop Settings &amp; Controls
             </span>
             <span style={{
               display: 'inline-flex',
@@ -1733,273 +1913,290 @@ const SettingsDashboard = () => {
         </div>
       </div>
 
-      {/* ── CATEGORIZED TAB NAVIGATION CARDS ── */}
-      <div style={{
-        background: 'var(--bg-secondary)',
-        border: '1px solid var(--glass-border)',
-        borderRadius: '1.15rem',
-        padding: '0.85rem',
-        marginBottom: '1.65rem',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.75rem',
-        boxShadow: 'var(--shadow-sm)'
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '0.75rem'
+      {/* ── COMMAND BAR: QUICK-JUMP DROPDOWN + SCOPE & AUDIT ── */}
+      {(() => {
+        const qNorm = settingsSearchQuery.trim().toLowerCase();
+        const allowedSubIds = new Set(allowedErpSubTabs.map(s => s.id));
+        const scopedQuickIndex = SETTINGS_QUICK_INDEX
+          .filter(item => !item.subTab || item.subTab === 'busy' || allowedSubIds.has(item.subTab))
+          .map(item => (item.subTab === 'busy'
+            ? { ...item, label: `${erpSidebarLabel} Connector`, subTab: primaryErpSubTab }
+            : item));
+        const matchedItems = qNorm
+          ? scopedQuickIndex.filter(item =>
+              item.label.toLowerCase().includes(qNorm) || item.keywords.includes(qNorm)
+            )
+          : scopedQuickIndex.slice(0, 6);
+
+        const scopeMeta = (() => {
+          if (['profile', 'upi', 'report-header'].includes(activeSettingsTab)) {
+            return { label: 'Scope: Per-Company', bg: 'rgba(40, 120, 240, 0.12)', color: '#2878F0' };
+          }
+          if (activeSettingsTab === 'users') {
+            return { label: 'Scope: Staff & Roles', bg: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6' };
+          }
+          if (['busy', 'sync', 'audit-doctor', 'resources', 'integration'].includes(activeSettingsTab)) {
+            return { label: 'Scope: Connected Software Only', bg: 'rgba(16, 185, 129, 0.12)', color: '#10b981' };
+          }
+          return { label: 'Scope: Workstation / UI', bg: 'rgba(99, 102, 241, 0.12)', color: '#6366f1' };
+        })();
+
+        const handleQuickSelect = (item) => {
+          setActiveSettingsTab(item.tab);
+          if (item.subTab) setBusySubTab(item.subTab);
+          setSettingsSearchQuery('');
+          setSettingsSearchFocused(false);
+          if (item.card) {
+            setTimeout(() => {
+              const el = document.querySelector(`[data-setting-card="${item.card}"]`);
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.style.outline = '2px solid #2878F0';
+                setTimeout(() => { el.style.outline = ''; }, 1400);
+              }
+            }, 80);
+          }
+        };
+
+        return (
+          <div style={{
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--glass-border)',
+            borderRadius: '0.95rem',
+            padding: '0.65rem 0.9rem',
+            marginBottom: '1.15rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            boxShadow: 'var(--shadow-sm)',
+            position: 'relative',
+            zIndex: 30
+          }}>
+            <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: '460px' }}>
+              <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                placeholder="Jump to setting… (e.g. UPI, Staff, Header, Mapping, Theme)"
+                aria-label="Jump to setting"
+                value={settingsSearchQuery}
+                onFocus={() => setSettingsSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSettingsSearchFocused(false), 180)}
+                onChange={(e) => {
+                  setSettingsSearchQuery(e.target.value);
+                  setSettingsSearchFocused(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matchedItems.length > 0) {
+                    e.preventDefault();
+                    handleQuickSelect(matchedItems[0]);
+                  } else if (e.key === 'Escape') {
+                    setSettingsSearchFocused(false);
+                  }
+                }}
+                style={{
+                  width: '100%',
+                  padding: '0.48rem 2rem 0.48rem 2.2rem',
+                  borderRadius: '0.55rem',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.82rem'
+                }}
+              />
+              {settingsSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsSearchQuery('')}
+                  style={{ position: 'absolute', right: '0.55rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+
+              {settingsSearchFocused && (
+                <div style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  right: 0,
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: '0.7rem',
+                  boxShadow: '0 16px 36px rgba(0,0,0,0.32)',
+                  overflow: 'hidden',
+                  zIndex: 50
+                }}>
+                  {matchedItems.length > 0 ? matchedItems.map((item) => (
+                    <button
+                      key={`${item.tab}-${item.label}`}
+                      type="button"
+                      onMouseDown={(e) => { e.preventDefault(); handleQuickSelect(item); }}
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.85rem',
+                        border: 'none',
+                        borderBottom: '1px solid var(--border-subtle)',
+                        background: 'transparent',
+                        color: 'var(--text-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        cursor: 'pointer',
+                        fontSize: '0.8rem',
+                        textAlign: 'left'
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>{item.label}</span>
+                      <span style={{ fontSize: '0.68rem', padding: '0.12rem 0.45rem', borderRadius: 999, background: 'rgba(40,120,240,0.12)', color: '#2878F0', fontWeight: 700, textTransform: 'uppercase' }}>
+                        {item.tab}
+                      </span>
+                    </button>
+                  )) : (
+                    <div style={{ padding: '0.7rem 0.85rem', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                      No matching setting found.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              {lastSavedMeta.at && (
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <CheckCircle2 size={13} color="#10b981" />
+                  Saved by {lastSavedMeta.by || 'admin'} ({formatSafeTime(lastSavedMeta.at)})
+                </span>
+              )}
+              <span style={{
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                padding: '0.28rem 0.65rem',
+                borderRadius: '999px',
+                background: scopeMeta.bg,
+                color: scopeMeta.color,
+                border: `1px solid ${scopeMeta.color}40`
+              }}>
+                {scopeMeta.label}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── LEFT VERTICAL NAVIGATION RAIL + CONTENT AREA ── */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', alignItems: 'flex-start', width: '100%' }}>
+        <aside style={{
+          flex: '0 0 248px',
+          minWidth: '220px',
+          background: 'var(--bg-secondary)',
+          border: '1px solid var(--glass-border)',
+          borderRadius: '1rem',
+          padding: '0.75rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.85rem',
+          boxShadow: 'var(--shadow-sm)',
+          position: 'sticky',
+          top: '1rem'
         }}>
-          {/* Group 1: Business & Branding */}
+          {[
+            {
+              group: 'Company & Branding',
+              items: [
+                { id: 'profile', label: 'Shop Profile & Licences', icon: Building2, color: '#3b82f6' },
+                { id: 'upi', label: 'UPI & Payment QR', icon: QrCode, color: '#059669' },
+                { id: 'report-header', label: 'Header Designer', icon: FileText, color: '#8b5cf6' }
+              ]
+            },
+            {
+              group: 'Operations & Access',
+              items: [
+                { id: 'users', label: 'Staff & Role Access', icon: Users, color: '#7c3aed' }
+              ]
+            },
+            {
+              group: 'Software Connection & Sync',
+              items: [
+                { id: 'busy', label: erpSidebarLabel, icon: Database, color: activeSoftwareMeta?.color || '#10b981' }
+              ]
+            },
+            {
+              group: 'App & Maintenance',
+              items: [
+                { id: 'system', label: 'Appearance & Data', icon: Palette, color: '#6366f1' },
+                { id: 'feedback', label: 'Report a Problem / Feedback', icon: AlertCircle, color: '#f59e0b' }
+              ]
+            }
+          ].map(sec => (
+            <div key={sec.group}>
+              <div style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-tertiary)', padding: '0 0.45rem 0.35rem' }}>
+                {sec.group}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                {sec.items.map(t => {
+                  const Icon = t.icon;
+                  const isBusyAlias = t.id === 'busy' && ['busy', 'sync', 'audit-doctor', 'resources', 'integration'].includes(activeSettingsTab);
+                  const isActive = isBusyAlias || activeSettingsTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveSettingsTab(t.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.6rem',
+                        padding: '0.52rem 0.7rem',
+                        borderRadius: '0.6rem',
+                        border: 'none',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        fontSize: '0.82rem',
+                        fontWeight: isActive ? 700 : 500,
+                        background: isActive ? 'var(--accent-primary)' : 'transparent',
+                        color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                        boxShadow: isActive ? '0 2px 10px rgba(40,120,240,0.3)' : 'none',
+                        transition: 'all 0.14s ease'
+                      }}
+                    >
+                      <Icon size={15} style={{ color: isActive ? '#ffffff' : t.color, flexShrink: 0 }} />
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+
           <div style={{
-            background: 'var(--glass-bg-subtle)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '0.85rem',
-            padding: '0.55rem'
+            marginTop: '0.15rem',
+            padding: '0.5rem 0.6rem',
+            borderRadius: '0.6rem',
+            background: 'rgba(40, 120, 240, 0.08)',
+            border: '1px solid rgba(40, 120, 240, 0.2)',
+            fontSize: '0.7rem',
+            color: 'var(--text-secondary)',
+            lineHeight: 1.4
           }}>
-            <div style={{
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              color: 'var(--text-tertiary)',
-              padding: '0.2rem 0.5rem 0.4rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}>
-              <Building2 size={12} style={{ color: '#3b82f6' }} /> Business &amp; Branding
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              {[
-                { id: 'profile', label: 'Shop Profile & Licences', icon: Building2, color: '#3b82f6', desc: 'GST, address, statutory certs' },
-                { id: 'industry', label: 'Industry Architecture', icon: Layers, color: '#10b981', desc: 'Agri, fertilizer, retail mode' },
-                { id: 'report-header', label: 'Header Designer', icon: FileText, color: '#8b5cf6', desc: 'Custom A4 bill layout' },
-              ].map(t => {
-                const isActive = activeSettingsTab === t.id;
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setActiveSettingsTab(t.id)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.65rem',
-                      padding: '0.55rem 0.75rem',
-                      borderRadius: '0.6rem',
-                      fontSize: '0.82rem',
-                      fontWeight: isActive ? 700 : 500,
-                      color: isActive ? '#ffffff' : 'var(--text-secondary)',
-                      background: isActive ? 'var(--accent-primary)' : 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isActive ? '0 2px 8px rgba(59, 130, 246, 0.35)' : 'none'
-                    }}
-                  >
-                    <div style={{
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '7px',
-                      background: isActive ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: isActive ? '#ffffff' : t.color
-                    }}>
-                      <Icon size={14} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ lineHeight: 1.2 }}>{t.label}</div>
-                      <div style={{ fontSize: '0.68rem', color: isActive ? 'rgba(255,255,255,0.8)' : 'var(--text-tertiary)', marginTop: '0.1rem' }}>
-                        {t.desc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            Hardware License, Installers, Backups &amp; Dev Console live on Login (<strong>Install &amp; Dev Hub</strong>).
           </div>
+        </aside>
 
-          {/* Group 2: Busy ERP Suite */}
-          <div style={{
-            background: 'var(--glass-bg-subtle)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '0.85rem',
-            padding: '0.55rem'
-          }}>
-            <div style={{
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              color: 'var(--text-tertiary)',
-              padding: '0.2rem 0.5rem 0.4rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}>
-              <Layers size={12} style={{ color: '#10b981' }} /> ERP Suite
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              {[
-                { 
-                  id: 'busy', 
-                  label: 'ERP Suite', 
-                  icon: Layers, 
-                  color: '#10b981', 
-                  desc: 'Busy ERP, TallyPrime & AdvPACK (PFA 9.1) Hub',
-                  badge: 'Busy • Tally • Adv'
-                },
-              ].map(t => {
-                const isBusyActive = activeSettingsTab === 'busy' || activeSettingsTab === 'sync' || activeSettingsTab === 'audit-doctor' || activeSettingsTab === 'resources' || activeSettingsTab === 'integration';
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      setActiveSettingsTab('busy');
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.65rem',
-                      padding: '0.65rem 0.75rem',
-                      borderRadius: '0.6rem',
-                      fontSize: '0.86rem',
-                      fontWeight: isBusyActive ? 700 : 600,
-                      color: isBusyActive ? '#ffffff' : 'var(--text-primary)',
-                      background: isBusyActive ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'rgba(16, 185, 129, 0.08)',
-                      border: isBusyActive ? '1px solid #10b981' : '1px solid rgba(16, 185, 129, 0.25)',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isBusyActive ? '0 4px 14px rgba(16, 185, 129, 0.35)' : 'none'
-                    }}
-                  >
-                    <div style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      background: isBusyActive ? 'rgba(255,255,255,0.2)' : 'rgba(16, 185, 129, 0.15)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: isBusyActive ? '#ffffff' : '#10b981'
-                    }}>
-                      <Icon size={16} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <span style={{ lineHeight: 1.2, fontWeight: 800, fontSize: '0.92rem' }}>{t.label}</span>
-                        <span style={{
-                          fontSize: '0.64rem',
-                          padding: '0.1rem 0.45rem',
-                          borderRadius: '99px',
-                          background: isBusyActive ? 'rgba(255,255,255,0.25)' : 'rgba(16, 185, 129, 0.2)',
-                          color: isBusyActive ? '#ffffff' : '#10b981',
-                          fontWeight: 700
-                        }}>
-                          {t.badge}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.68rem', color: isBusyActive ? 'rgba(255,255,255,0.85)' : 'var(--text-tertiary)', marginTop: '0.15rem' }}>
-                        {t.desc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <div style={{ flex: '1 1 620px', minWidth: 0, width: '100%', boxSizing: 'border-box' }}>
 
-          {/* Group 3: System & Security */}
-          <div style={{
-            background: 'var(--glass-bg-subtle)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '0.85rem',
-            padding: '0.55rem'
-          }}>
-            <div style={{
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              color: 'var(--text-tertiary)',
-              padding: '0.2rem 0.5rem 0.4rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem'
-            }}>
-              <Sliders size={12} style={{ color: '#6366f1' }} /> System &amp; Security
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              {[
-                { id: 'system', label: 'System & Appearance', icon: Sliders, color: '#6366f1', desc: 'Dark/light, database cache & WAL' },
-                ...(!isDemoSession ? [
-                  { id: 'ship', label: 'Installation Suite', icon: Package, color: '#f59e0b', desc: 'Offline client installer builds' },
-                  { id: 'feedback', label: 'Feedback & Error Logs', icon: AlertCircle, color: '#ef4444', desc: 'Direct WhatsApp to Shubham' },
-                  { id: 'demo-leads', label: 'Demo Leads Register', icon: Users, color: '#10b981', desc: 'Captured prospective leads & WhatsApp follow-ups' },
-                ] : [])
-              ].map(t => {
-                const isActive = activeSettingsTab === t.id;
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setActiveSettingsTab(t.id)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.65rem',
-                      padding: '0.55rem 0.75rem',
-                      borderRadius: '0.6rem',
-                      fontSize: '0.82rem',
-                      fontWeight: isActive ? 700 : 500,
-                      color: isActive ? '#ffffff' : 'var(--text-secondary)',
-                      background: isActive
-                        ? (t.id === 'feedback' ? 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' : t.id === 'demo-leads' ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'var(--accent-primary)')
-                        : 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isActive ? (t.id === 'feedback' ? '0 2px 8px rgba(239, 68, 68, 0.4)' : t.id === 'demo-leads' ? '0 2px 8px rgba(16, 185, 129, 0.4)' : '0 2px 8px rgba(59, 130, 246, 0.35)') : 'none'
-                    }}
-                  >
-                    <div style={{
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '7px',
-                      background: isActive ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: isActive ? '#ffffff' : t.color
-                    }}>
-                      <Icon size={14} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ lineHeight: 1.2 }}>{t.label}</div>
-                      <div style={{ fontSize: '0.68rem', color: isActive ? 'rgba(255,255,255,0.8)' : 'var(--text-tertiary)', marginTop: '0.1rem' }}>
-                        {t.desc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
+        {/* ── TAB: STAFF & ROLE ACCESS ── */}
+        {activeSettingsTab === 'users' && (
+          <React.Suspense fallback={<div className="content-card" style={{ padding: '1.5rem' }}>Loading Staff &amp; Role Access…</div>}>
+            <UsersRolesSettingsTab />
+          </React.Suspense>
+        )}
 
-      <div style={{ width: '100%', boxSizing: 'border-box' }}>
-
-        {/* ── TAB 1: SHOP PROFILE & LICENCES (BUSYSYNC 2.0 DESIGN) ── */}
+        {/* ── TAB 1: SHOP PROFILE & LICENCES ── */}
         {activeSettingsTab === 'profile' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%', boxSizing: 'border-box' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%', boxSizing: 'border-box' }} data-setting-card="shop-profile">
             
             {/* ── 2.0 HERO ACTION CARD ── */}
             <div style={{
@@ -2033,39 +2230,43 @@ const SettingsDashboard = () => {
                     <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                       Shop Profile &amp; Licences
                     </h2>
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      padding: '0.2rem 0.55rem',
-                      borderRadius: '0.4rem',
-                      background: 'rgba(59, 130, 246, 0.18)',
-                      color: 'var(--accent-primary)',
-                      border: '1px solid rgba(59, 130, 246, 0.35)',
-                      letterSpacing: '0.04em',
-                      textTransform: 'uppercase'
-                    }}>
-                      BusySync 2.0 Hub
-                    </span>
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      padding: '0.2rem 0.55rem',
-                      borderRadius: '0.4rem',
-                      background: 'rgba(16, 185, 129, 0.15)',
-                      color: '#10b981',
-                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                      letterSpacing: '0.04em'
-                    }}>
-                      Active Sync
-                    </span>
+                    {activeAuthCompany?.name && (
+                      <span className="badge badge-blue" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                        {activeAuthCompany.name}
+                      </span>
+                    )}
+                    {isProfileDirty && (
+                      <span className="badge badge-amber" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                        Unsaved Changes
+                      </span>
+                    )}
                   </div>
                   <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '0.84rem' }}>
-                    Enterprise branding, GSTIN, WhatsApp integration, and statutory compliance licences matching your industry
+                    Saved separately for this company — used automatically on PDFs, WhatsApp messages, and Customer Passbooks.
                   </p>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handlePullFromErpCompany}
+                  className="btn btn-secondary btn-sm"
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    padding: '0.62rem 1rem',
+                    borderRadius: '0.7rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.45rem'
+                  }}
+                  title="Auto-fill Shop Name, GSTIN & Address from synced accounting data"
+                >
+                  <Download size={15} />
+                  <span>Pull from ERP</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleSaveShopProfile}
@@ -2086,8 +2287,8 @@ const SettingsDashboard = () => {
                     transition: 'all 0.15s ease'
                   }}
                 >
-                  {savingShopProfile ? <RefreshCw size={16} className="spin" /> : <Check size={16} />}
-                  <span>{savingShopProfile ? 'Saving Profile…' : '💾 Save Profile & Licences'}</span>
+                  {savingShopProfile ? <RefreshCw size={16} className="spin" /> : <Save size={16} />}
+                  <span>{savingShopProfile ? 'Saving Profile…' : 'Save Profile & Licences'}</span>
                   <span style={{
                     fontSize: '0.7rem',
                     background: 'rgba(255, 255, 255, 0.2)',
@@ -2104,7 +2305,7 @@ const SettingsDashboard = () => {
             {/* ── SECTION 1: BUSINESS IDENTITY & CONTACT CARDS ── */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
               
-              {/* Card 1: Brand & GSTIN */}
+              {/* Card 1: Brand, Logo & GSTIN */}
               <div className="content-card" style={{
                 padding: '1.4rem',
                 background: 'var(--bg-elevated)',
@@ -2120,20 +2321,71 @@ const SettingsDashboard = () => {
                     <Building2 size={16} color="#3b82f6" />
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Business Identity</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>Official trading trade name &amp; GST identification</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Shop Name, Logo &amp; GSTIN</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>Official trading name, stamp &amp; GST details</div>
+                  </div>
+                </div>
+
+                {/* Shop Logo & Stamp Upload Row */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div style={{ padding: '0.65rem', borderRadius: '0.65rem', border: '1px dashed var(--border-subtle)', background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <input ref={logoFileRef} type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} />
+                    {shopProfile.shopLogoUrl ? (
+                      <img src={shopProfile.shopLogoUrl} alt="Shop Logo" style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'contain', background: '#fff', border: '1px solid var(--border-subtle)', flexShrink: 0 }} />
+                    ) : (
+                      <div style={{ width: 42, height: 42, borderRadius: 8, background: 'rgba(59,130,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <Image size={18} color="#3b82f6" />
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-primary)' }}>Shop Logo</div>
+                      <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
+                        <button type="button" onClick={() => logoFileRef.current?.click()} className="btn btn-secondary btn-sm" style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem' }}>
+                          <Upload size={11} /> {shopProfile.shopLogoUrl ? 'Change' : 'Upload'}
+                        </button>
+                        {shopProfile.shopLogoUrl && (
+                          <button type="button" onClick={() => setShopProfile(p => ({ ...p, shopLogoUrl: '' }))} className="btn btn-ghost btn-sm" style={{ padding: '0.18rem 0.35rem', fontSize: '0.68rem', color: '#ef4444' }}>
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '0.65rem', borderRadius: '0.65rem', border: '1px dashed var(--border-subtle)', background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <input ref={stampFileRef} type="file" accept="image/*" onChange={handleStampUpload} style={{ display: 'none' }} />
+                    {shopProfile.shopStampUrl ? (
+                      <img src={shopProfile.shopStampUrl} alt="Stamp" style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'contain', background: '#fff', border: '1px solid var(--border-subtle)', flexShrink: 0 }} />
+                    ) : (
+                      <div style={{ width: 42, height: 42, borderRadius: 8, background: 'rgba(139,92,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <PenLine size={18} color="#8b5cf6" />
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-primary)' }}>Stamp / Sign</div>
+                      <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
+                        <button type="button" onClick={() => stampFileRef.current?.click()} className="btn btn-secondary btn-sm" style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem' }}>
+                          <Upload size={11} /> {shopProfile.shopStampUrl ? 'Change' : 'Upload'}
+                        </button>
+                        {shopProfile.shopStampUrl && (
+                          <button type="button" onClick={() => setShopProfile(p => ({ ...p, shopStampUrl: '' }))} className="btn btn-ghost btn-sm" style={{ padding: '0.18rem 0.35rem', fontSize: '0.68rem', color: '#ef4444' }}>
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Shop / Firm Trading Name
+                    Shop / Firm Name
                   </label>
                   <input
                     type="text"
-                    value={shopProfile.shopName}
+                    value={shopProfile.shopName || ''}
                     onChange={(e) => setShopProfile(p => ({ ...p, shopName: e.target.value }))}
-                    placeholder="e.g. Shubham Krushi Kendra"
+                    placeholder="e.g. Kisan Krishi Seva Kendra"
                     style={{
                       width: '100%',
                       padding: '0.65rem 0.85rem',
@@ -2148,38 +2400,107 @@ const SettingsDashboard = () => {
                   />
                 </div>
 
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      GSTIN Identification Number
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Owner / Proprietor Name
                     </label>
-                    <span style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <CheckCircle2 size={12} /> Tax Verified
-                    </span>
+                    <input
+                      type="text"
+                      value={shopProfile.shopProprietorName || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopProprietorName: e.target.value }))}
+                      placeholder="e.g. Rajesh Patil"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
                   </div>
-                  <input
-                    type="text"
-                    value={shopProfile.shopGstin || ''}
-                    onChange={(e) => setShopProfile(p => ({ ...p, shopGstin: e.target.value.toUpperCase() }))}
-                    placeholder="e.g. 27BETPM1437B1ZI"
-                    style={{
-                      width: '100%',
-                      padding: '0.65rem 0.85rem',
-                      borderRadius: '0.55rem',
-                      background: 'var(--bg-primary)',
-                      border: '1.5px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.88rem',
-                      fontWeight: 700,
-                      fontFamily: 'monospace',
-                      letterSpacing: '0.05em',
-                      boxSizing: 'border-box'
-                    }}
-                  />
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Shop Tagline / Slogan
+                    </label>
+                    <input
+                      type="text"
+                      value={shopProfile.reportHeaderTagline || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, reportHeaderTagline: e.target.value }))}
+                      placeholder="e.g. Authorized Seeds & Fertilizer Dealer"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
                 </div>
+
+                {(() => {
+                  const gCheck = validateGstinInput(shopProfile.shopGstin);
+                  return (
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          GST Number (GSTIN)
+                        </label>
+                        {gCheck.empty ? (
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>Optional • Not Entered</span>
+                        ) : gCheck.valid ? (
+                          <span style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <CheckCircle2 size={12} /> Valid Format {gCheck.stateName ? `• ${gCheck.stateCode} ${gCheck.stateName}` : ''}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.7rem', color: '#ef4444', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <AlertTriangle size={12} /> Invalid 15-character GSTIN
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={shopProfile.shopGstin || ''}
+                        onChange={(e) => {
+                          const nextGstin = e.target.value.toUpperCase();
+                          const parsed = validateGstinInput(nextGstin);
+                          setShopProfile(p => ({
+                            ...p,
+                            shopGstin: nextGstin,
+                            shopState: (!p.shopState && parsed.stateName) ? parsed.stateName : p.shopState
+                          }));
+                        }}
+                        placeholder="e.g. 27AAAAA0000A1Z5"
+                        style={{
+                          width: '100%',
+                          padding: '0.65rem 0.85rem',
+                          borderRadius: '0.55rem',
+                          background: 'var(--bg-primary)',
+                          border: `1.5px solid ${!gCheck.empty && !gCheck.valid ? 'rgba(239,68,68,0.55)' : 'var(--border-subtle)'}`,
+                          color: 'var(--text-primary)',
+                          fontSize: '0.88rem',
+                          fontWeight: 700,
+                          fontFamily: 'monospace',
+                          letterSpacing: '0.05em',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                    </div>
+                  );
+                })()}
               </div>
 
-              {/* Card 2: Contact & Smart Messaging Gateway */}
+              {/* Card 2: Contact & Shop Timings */}
               <div className="content-card" style={{
                 padding: '1.4rem',
                 background: 'var(--bg-elevated)',
@@ -2195,70 +2516,165 @@ const SettingsDashboard = () => {
                     <Phone size={16} color="#10b981" />
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Unified Communications</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>WhatsApp gateway &amp; customer communication channels</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Shop Contact &amp; Timings</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>Customer helpline, WhatsApp number &amp; shop opening hours</div>
                   </div>
                 </div>
 
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Phone / WhatsApp Number
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                      <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Phone / WhatsApp
+                      </label>
+                      <a
+                        href="/smart-messaging"
+                        style={{ fontSize: '0.68rem', color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.15rem' }}
+                      >
+                        WhatsApp &rarr;
+                      </a>
+                    </div>
+                    <input
+                      type="text"
+                      value={shopProfile.shopPhone || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopPhone: e.target.value }))}
+                      placeholder="e.g. 9876543210"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        fontWeight: 700,
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Alternate Phone
                     </label>
-                    <a
-                      href="/smart-messaging"
-                      style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
-                    >
-                      Smart Messaging &rarr;
-                    </a>
+                    <input
+                      type="text"
+                      value={shopProfile.shopAltPhone || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopAltPhone: e.target.value }))}
+                      placeholder="Optional 2nd number"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
                   </div>
-                  <input
-                    type="text"
-                    value={shopProfile.shopPhone || ''}
-                    onChange={(e) => setShopProfile(p => ({ ...p, shopPhone: e.target.value }))}
-                    placeholder="e.g. 7020954451"
-                    style={{
-                      width: '100%',
-                      padding: '0.65rem 0.85rem',
-                      borderRadius: '0.55rem',
-                      background: 'var(--bg-primary)',
-                      border: '1.5px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.88rem',
-                      fontWeight: 700,
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                  <div style={{ fontSize: '0.71rem', color: 'var(--text-tertiary)', marginTop: '0.3rem' }}>
-                    Auto-substituted into WhatsApp templates as <code>&#123;&#123;storePhone&#125;&#125;</code>
+                </div>
+                <div style={{ fontSize: '0.71rem', color: 'var(--text-tertiary)', marginTop: '-0.55rem' }}>
+                  Used in WhatsApp bills as <code>&#123;&#123;storePhone&#125;&#125;</code> and in Customer Passbook Call/WhatsApp buttons.
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      value={shopProfile.shopEmail || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopEmail: e.target.value }))}
+                      placeholder="e.g. shop@business.com"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Website (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={shopProfile.shopWebsite || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopWebsite: e.target.value }))}
+                      placeholder="e.g. www.myshop.in"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
                   </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    value={shopProfile.shopEmail || ''}
-                    onChange={(e) => setShopProfile(p => ({ ...p, shopEmail: e.target.value }))}
-                    placeholder="e.g. info@business.com"
-                    style={{
-                      width: '100%',
-                      padding: '0.65rem 0.85rem',
-                      borderRadius: '0.55rem',
-                      background: 'var(--bg-primary)',
-                      border: '1.5px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.88rem',
-                      fontWeight: 600,
-                      boxSizing: 'border-box'
-                    }}
-                  />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <Clock size={12} color="#10b981" /> Opening Hours
+                    </label>
+                    <input
+                      type="text"
+                      value={shopProfile.shopHours || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopHours: e.target.value }))}
+                      placeholder="e.g. 8:30 AM – 8:30 PM"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Weekly Off / Closed Day
+                    </label>
+                    <input
+                      type="text"
+                      value={shopProfile.shopWeeklyOff || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopWeeklyOff: e.target.value }))}
+                      placeholder="e.g. Sunday Closed / Open Daily"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.8rem',
+                        borderRadius: '0.55rem',
+                        background: 'var(--bg-primary)',
+                        border: '1.5px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Card 3: Location & Premise */}
+              {/* Card 3: Shop Address & Location */}
               <div className="content-card" style={{
                 padding: '1.4rem',
                 background: 'var(--bg-elevated)',
@@ -2267,7 +2683,7 @@ const SettingsDashboard = () => {
                 boxShadow: 'var(--shadow-xs)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '1rem',
+                gap: '0.85rem',
                 gridColumn: '1 / -1'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -2275,17 +2691,20 @@ const SettingsDashboard = () => {
                     <MapPin size={16} color="#f59e0b" />
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Premise &amp; Operating Address</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>Physical shop premises printed on invoices and audit registers</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>Shop Address &amp; Location</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>Printed on bills, Customer Passbook, and Government Registers</div>
                   </div>
                 </div>
 
                 <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Street / Market Address
+                  </label>
                   <input
                     type="text"
                     value={shopProfile.shopAddress || ''}
                     onChange={(e) => setShopProfile(p => ({ ...p, shopAddress: e.target.value }))}
-                    placeholder="e.g. 1721, Main Market Road, Behind Sahakari Bhat Girni, Soundad, Gondia"
+                    placeholder="e.g. Shop No. 12, Krishi Utpanna Bazar Samiti, Main Road"
                     style={{
                       width: '100%',
                       padding: '0.65rem 0.85rem',
@@ -2298,15 +2717,56 @@ const SettingsDashboard = () => {
                       boxSizing: 'border-box'
                     }}
                   />
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.35rem' }}>
-                    📍 Printed automatically at the header of Customer Invoices, Passbooks, and Government Compliance Registers.
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>City / Taluka</label>
+                    <input
+                      type="text"
+                      value={shopProfile.shopCity || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopCity: e.target.value }))}
+                      placeholder="e.g. Akola"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.5rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>State</label>
+                    <input
+                      type="text"
+                      value={shopProfile.shopState || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopState: e.target.value }))}
+                      placeholder="e.g. Maharashtra"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.5rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>Pin Code</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={shopProfile.shopPincode || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopPincode: e.target.value.replace(/\D/g, '') }))}
+                      placeholder="e.g. 444001"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.5rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', fontFamily: 'monospace', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>Google Maps Link (Optional)</label>
+                    <input
+                      type="url"
+                      value={shopProfile.shopMapUrl || ''}
+                      onChange={(e) => setShopProfile(p => ({ ...p, shopMapUrl: e.target.value }))}
+                      placeholder="https://maps.google.com/..."
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.5rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                    />
                   </div>
                 </div>
               </div>
 
             </div>
 
-            {/* ── SECTION 2: STATUTORY COMPLIANCE & INDUSTRY LICENCES HUB ── */}
+            {/* ── SECTION 2: AGRI & STATUTORY LICENCES ── */}
             <div className="content-card" style={{
               padding: '1.6rem',
               background: 'var(--bg-elevated)',
@@ -2316,9 +2776,9 @@ const SettingsDashboard = () => {
               display: 'flex',
               flexDirection: 'column',
               gap: '1.25rem'
-            }}>
+            }} data-setting-card="statutory-licences">
               
-              {/* Header with Title, Add Button, and Save Option */}
+              {/* Header with Title & Add Button */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.85rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
                   <div style={{ width: 36, height: 36, borderRadius: '0.65rem', background: 'rgba(59, 130, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2326,66 +2786,53 @@ const SettingsDashboard = () => {
                   </div>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      Statutory Licences &amp; Regulatory Permits
+                      Agri &amp; Government Licences
                     </h3>
                     <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
-                      Tailored strictly to your selected industry vertical. All titles, numbers, and header tags are fully editable.
+                      Edit any licence title, short bill label, number, and expiry reminder. Click <strong>Save Profile &amp; Licences</strong> above to save.
                     </p>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                  {(() => {
-                    const effectiveInd = selectedLicenceIndustry || shopProfile.activeIndustryCode || activeCompanyIndustryCode || 'AGRI';
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => addCustomLicense(effectiveInd)}
-                        className="btn btn-secondary btn-sm"
-                        style={{
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          padding: '0.5rem 0.95rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.45rem',
-                          background: 'rgba(59, 130, 246, 0.12)',
-                          border: '1px solid rgba(59, 130, 246, 0.35)',
-                          color: 'var(--accent-primary)',
-                          borderRadius: '0.6rem',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <Plus size={15} /> + Add Custom Licence
-                      </button>
-                    );
-                  })()}
-
                   <button
                     type="button"
-                    onClick={handleSaveStatutoryLicenses}
-                    disabled={savingLicenses}
-                    className="btn btn-primary btn-sm"
+                    onClick={() => addCustomLicense('AGRI')}
+                    className="btn btn-secondary btn-sm"
                     style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 800,
-                      padding: '0.5rem 1.15rem',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      padding: '0.5rem 0.95rem',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.45rem',
-                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                      color: '#ffffff',
-                      border: 'none',
+                      background: 'rgba(59, 130, 246, 0.12)',
+                      border: '1px solid rgba(59, 130, 246, 0.35)',
+                      color: 'var(--accent-primary)',
                       borderRadius: '0.6rem',
-                      cursor: savingLicenses ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
-                      transition: 'all 0.15s ease'
+                      cursor: 'pointer'
                     }}
-                    title="Save Statutory Licences & Regulatory Permits settings"
                   >
-                    {savingLicenses ? <RefreshCw size={15} className="spin" /> : <Save size={15} />}
-                    <span>{savingLicenses ? 'Saving Licences…' : '💾 Save Licences'}</span>
+                    <Plus size={15} /> Add Custom Licence
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={fetchShopProfile}
+                    disabled={savingShopProfile}
+                    className="btn btn-secondary btn-sm"
+                    style={{
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      padding: '0.5rem 0.85rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      borderRadius: '0.6rem'
+                    }}
+                    title="Reload last saved licences"
+                  >
+                    <RotateCcw size={13} /> Revert
                   </button>
                 </div>
               </div>
@@ -2406,10 +2853,10 @@ const SettingsDashboard = () => {
                   <Shield size={18} color="var(--accent-primary)" />
                   <div>
                     <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      Display Statutory Licences on Print &amp; PDF Headers
+                      Show Licences on Bills, PDFs &amp; Passbook
                     </span>
                     <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                      When enabled, all active statutory licences selected below will be printed on Tax Invoices, Cash Memos, and Government Audit Registers.
+                      Prints active licence numbers automatically on Sales Bills, Registers, and your Customer Passbook store badge.
                     </p>
                   </div>
                 </div>
@@ -2422,106 +2869,14 @@ const SettingsDashboard = () => {
                     style={{ accentColor: '#10b981', width: 18, height: 18, cursor: 'pointer' }}
                   />
                   <span style={{ fontSize: '0.82rem', fontWeight: 700, color: shopProfile.reportHeaderShowLicences !== false ? '#10b981' : 'var(--text-tertiary)' }}>
-                    {shopProfile.reportHeaderShowLicences !== false ? 'Enabled (Showing on Headers)' : 'Disabled (Hidden on Headers)'}
+                    {shopProfile.reportHeaderShowLicences !== false ? 'Showing on Bills' : 'Hidden'}
                   </span>
                 </label>
               </div>
 
-              {/* Active Industry Strip & Switcher */}
+              {/* Agri Licences Grid */}
               {(() => {
-                const effectiveInd = selectedLicenceIndustry || shopProfile.activeIndustryCode || activeCompanyIndustryCode || 'AGRI';
-                const currentProfile = allProfiles[effectiveInd] || allProfiles.AGRI;
-
-                return (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '1rem',
-                    padding: '1rem 1.25rem',
-                    borderRadius: '0.85rem',
-                    background: currentProfile.bgTint || 'rgba(59, 130, 246, 0.08)',
-                    border: `1.5px solid ${currentProfile.borderColor || 'rgba(59, 130, 246, 0.25)'}`,
-                    boxShadow: `0 4px 16px ${currentProfile.themeColor || '#3b82f6'}15`
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                      <div style={{
-                        width: '46px',
-                        height: '46px',
-                        borderRadius: '0.75rem',
-                        background: `${currentProfile.themeColor || '#3b82f6'}25`,
-                        border: `1.5px solid ${currentProfile.themeColor || '#3b82f6'}66`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '1.5rem',
-                        flexShrink: 0
-                      }}>
-                        {currentProfile.icon}
-                      </div>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                            {currentProfile.label} Licences
-                          </span>
-                          <span style={{
-                            fontSize: '0.66rem',
-                            padding: '0.15rem 0.5rem',
-                            borderRadius: '0.35rem',
-                            background: currentProfile.themeColor || '#10b981',
-                            color: '#ffffff',
-                            fontWeight: 800,
-                            letterSpacing: '0.04em',
-                            textTransform: 'uppercase'
-                          }}>
-                            Active Industry
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-                          {currentProfile.tagline}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Switcher Dropdown */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Industry Vertical:
-                      </label>
-                      <select
-                        value={effectiveInd}
-                        onChange={(e) => handleIndustrySelectChange(e.target.value)}
-                        style={{
-                          padding: '0.5rem 0.95rem',
-                          borderRadius: '0.6rem',
-                          background: 'var(--bg-primary)',
-                          border: '1.5px solid var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                          fontSize: '0.84rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          outline: 'none',
-                          boxShadow: 'var(--shadow-xs)'
-                        }}
-                      >
-                        {Object.keys(allProfiles || {}).map(code => {
-                          const prof = allProfiles[code];
-                          return (
-                            <option key={code} value={code}>
-                              {prof.icon} {prof.label}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Standard Statutory Licences Grid (ONLY FOR SELECTED INDUSTRY) */}
-              {(() => {
-                const effectiveInd = selectedLicenceIndustry || shopProfile.activeIndustryCode || activeCompanyIndustryCode || 'AGRI';
+                const effectiveInd = 'AGRI';
                 const norm = normalizeIndustryLicenses ? normalizeIndustryLicenses(shopProfile.industryLicenses, shopProfile) : (shopProfile.industryLicenses || {});
                 const currentGroup = norm[effectiveInd] || { licenses: [] };
                 const customList = (Array.isArray(norm.customLicenses) ? norm.customLicenses : []).filter(cl => (!cl.industryCode || cl.industryCode === effectiveInd));
@@ -2529,7 +2884,9 @@ const SettingsDashboard = () => {
                 return (
                   <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.15rem' }}>
-                      {(currentGroup.licenses || []).map(lic => (
+                      {(currentGroup.licenses || []).map(lic => {
+                        const expMeta = getLicenceExpiryStatus(lic.expiryDate);
+                        return (
                         <div
                           key={lic.id}
                           style={{
@@ -2540,8 +2897,7 @@ const SettingsDashboard = () => {
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '0.65rem',
-                            boxShadow: 'var(--shadow-xs)',
-                            transition: 'all 0.15s ease'
+                            boxShadow: 'var(--shadow-xs)'
                           }}
                         >
                           {/* Top Row: Editable Licence Title & Visibility Toggle */}
@@ -2550,15 +2906,14 @@ const SettingsDashboard = () => {
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.25rem' }}>
                                 <PenLine size={12} color="var(--accent-primary)" />
                                 <label style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  Licence Title (Editable)
+                                  Licence Name (Editable)
                                 </label>
                               </div>
                               <input
                                 type="text"
                                 value={lic.label || ''}
                                 onChange={(e) => updateIndustryLicense(effectiveInd, lic.id, 'label', e.target.value)}
-                                placeholder="e.g. State Excise Licence"
-                                title="Edit the title/name of this statutory licence"
+                                placeholder="e.g. Seed Licence"
                                 style={{
                                   width: '100%',
                                   padding: '0.45rem 0.65rem',
@@ -2609,28 +2964,25 @@ const SettingsDashboard = () => {
                             />
                           </div>
 
-                          {/* Bottom Row: Editable Header Tag (Short Code) & Status */}
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingTop: '0.4rem', borderTop: '1px dashed var(--border-subtle)' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <Hash size={13} color="var(--accent-primary)" />
-                              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                                Header Tag:
-                              </span>
+                          {/* Expiry Date & Short Label Row */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingTop: '0.4rem', borderTop: '1px dashed var(--border-subtle)', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <Hash size={12} color="var(--accent-primary)" />
+                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Bill Label:</span>
                               <input
                                 type="text"
                                 value={lic.shortLabel || ''}
                                 onChange={(e) => updateIndustryLicense(effectiveInd, lic.id, 'shortLabel', e.target.value)}
-                                placeholder="e.g. EXCISE"
-                                title="Short prefix tag printed on reports and bills (e.g. INS LIC, EXCISE LIC)"
+                                placeholder="SEED LIC"
                                 style={{
-                                  width: '115px',
-                                  padding: '0.28rem 0.55rem',
+                                  width: '92px',
+                                  padding: '0.24rem 0.45rem',
                                   borderRadius: '0.4rem',
                                   background: 'var(--bg-elevated)',
                                   border: '1px solid var(--border-subtle)',
                                   color: '#3b82f6',
                                   fontWeight: 800,
-                                  fontSize: '0.76rem',
+                                  fontSize: '0.74rem',
                                   textTransform: 'uppercase',
                                   fontFamily: 'monospace',
                                   boxSizing: 'border-box'
@@ -2638,28 +2990,40 @@ const SettingsDashboard = () => {
                               />
                             </div>
 
-                            <span style={{
-                              fontSize: '0.7rem',
-                              color: lic.value ? '#10b981' : 'var(--text-tertiary)',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem'
-                            }}>
-                              {lic.value ? '✅ Configured' : '○ Optional'}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>Valid Till:</span>
+                              <input
+                                type="date"
+                                value={lic.expiryDate || ''}
+                                onChange={(e) => updateIndustryLicense(effectiveInd, lic.id, 'expiryDate', e.target.value)}
+                                style={{
+                                  padding: '0.2rem 0.4rem',
+                                  borderRadius: '0.35rem',
+                                  background: 'var(--bg-elevated)',
+                                  border: '1px solid var(--border-subtle)',
+                                  color: 'var(--text-primary)',
+                                  fontSize: '0.72rem'
+                                }}
+                              />
+                              {expMeta && (
+                                <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '0.12rem 0.4rem', borderRadius: '0.35rem', background: expMeta.bg, color: expMeta.color }}>
+                                  {expMeta.label}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      ))}
+                      );
+                      })}
                     </div>
 
-                    {/* Custom User-Added Licences for Selected Industry */}
+                    {/* Custom User-Added Licences */}
                     <div style={{ marginTop: '0.5rem', borderTop: '1px dashed var(--border-subtle)', paddingTop: '1.25rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <Shield size={16} color="var(--accent-primary)" />
                           <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                            Custom Licences &amp; Regional Permits ({customList.length})
+                            Other Permits &amp; Custom Licences ({customList.length})
                           </span>
                         </div>
                         <button
@@ -2685,7 +3049,7 @@ const SettingsDashboard = () => {
 
                       {customList.length === 0 ? (
                         <div style={{
-                          padding: '1.25rem',
+                          padding: '1.1rem',
                           textAlign: 'center',
                           borderRadius: '0.75rem',
                           border: '1.5px dashed var(--border-subtle)',
@@ -2693,11 +3057,13 @@ const SettingsDashboard = () => {
                           fontSize: '0.8rem',
                           background: 'var(--bg-primary)'
                         }}>
-                          No custom statutory permits added for {allProfiles[effectiveInd]?.label || effectiveInd}. Click <strong>"+ Add Custom Licence"</strong> above if you have any municipality, police, or local trade permits.
+                          No extra permits added yet. Click <strong>"Add Custom Licence"</strong> above to add Gram Panchayat, Shop Act, Fire NOC, or mandi licences.
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                          {customList.map(cl => (
+                          {customList.map(cl => {
+                            const expMeta = getLicenceExpiryStatus(cl.expiryDate);
+                            return (
                             <div
                               key={cl.id}
                               style={{
@@ -2711,12 +3077,12 @@ const SettingsDashboard = () => {
                                 flexWrap: 'wrap'
                               }}
                             >
-                              <div style={{ flex: '1 1 200px' }}>
+                              <div style={{ flex: '1 1 180px' }}>
                                 <input
                                   type="text"
                                   value={cl.label || ''}
                                   onChange={(e) => updateCustomLicense(cl.id, 'label', e.target.value)}
-                                  placeholder="Licence Name (e.g. District Fire Safety NOC)"
+                                  placeholder="Licence Name (e.g. Shop Act)"
                                   style={{
                                     width: '100%',
                                     padding: '0.45rem 0.65rem',
@@ -2730,12 +3096,12 @@ const SettingsDashboard = () => {
                                   }}
                                 />
                               </div>
-                              <div style={{ width: '135px' }}>
+                              <div style={{ width: '115px' }}>
                                 <input
                                   type="text"
                                   value={cl.shortLabel || ''}
                                   onChange={(e) => updateCustomLicense(cl.id, 'shortLabel', e.target.value)}
-                                  placeholder="Tag (e.g. FIRE NOC)"
+                                  placeholder="Label (SHOP ACT)"
                                   style={{
                                     width: '100%',
                                     padding: '0.45rem 0.65rem',
@@ -2751,7 +3117,7 @@ const SettingsDashboard = () => {
                                   }}
                                 />
                               </div>
-                              <div style={{ flex: '2 1 240px' }}>
+                              <div style={{ flex: '2 1 200px' }}>
                                 <input
                                   type="text"
                                   value={cl.value || ''}
@@ -2771,6 +3137,25 @@ const SettingsDashboard = () => {
                                   }}
                                 />
                               </div>
+                              <input
+                                type="date"
+                                value={cl.expiryDate || ''}
+                                onChange={(e) => updateCustomLicense(cl.id, 'expiryDate', e.target.value)}
+                                title="Valid Till / Expiry Date"
+                                style={{
+                                  padding: '0.4rem 0.5rem',
+                                  borderRadius: '0.4rem',
+                                  background: 'var(--bg-elevated)',
+                                  border: '1px solid var(--border-subtle)',
+                                  color: 'var(--text-primary)',
+                                  fontSize: '0.76rem'
+                                }}
+                              />
+                              {expMeta && (
+                                <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.15rem 0.45rem', borderRadius: '0.35rem', background: expMeta.bg, color: expMeta.color }}>
+                                  {expMeta.label}
+                                </span>
+                              )}
                               <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', color: 'var(--text-secondary)', cursor: 'pointer', whiteSpace: 'nowrap', fontWeight: 600 }}>
                                 <input
                                   type="checkbox"
@@ -2799,342 +3184,436 @@ const SettingsDashboard = () => {
                                 <Trash2 size={14} />
                               </button>
                             </div>
-                          ))}
+                          );
+                          })}
                         </div>
                       )}
                     </div>
-
-                    {/* Bottom Action Footer: Save Licences Option & Status */}
-                    <div style={{
-                      marginTop: '1.25rem',
-                      paddingTop: '1.25rem',
-                      borderTop: '1.5px solid var(--border-subtle)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: '1rem',
-                      background: 'rgba(59, 130, 246, 0.04)',
-                      borderRadius: '0.85rem',
-                      padding: '1rem 1.25rem',
-                      border: '1px solid var(--border-subtle)'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <div style={{
-                          width: 38,
-                          height: 38,
-                          borderRadius: '0.65rem',
-                          background: 'rgba(16, 185, 129, 0.15)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '1.2rem'
-                        }}>
-                          <CheckCircle2 size={20} color="#10b981" />
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <span>{allProfiles[effectiveInd]?.label || effectiveInd} Statutory Compliance</span>
-                            <span style={{
-                              fontSize: '0.72rem',
-                              padding: '0.15rem 0.5rem',
-                              borderRadius: '0.35rem',
-                              background: 'rgba(16, 185, 129, 0.15)',
-                              color: '#10b981',
-                              fontWeight: 700
-                            }}>
-                              {(currentGroup.licenses || []).filter(l => l.value && String(l.value).trim()).length + customList.filter(l => l.value && String(l.value).trim()).length} of {(currentGroup.licenses || []).length + customList.length} Configured
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginTop: '0.1rem' }}>
-                            Settings sync across Invoices, WhatsApp PDF share, and Government Compliance Registers.
-                          </div>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          onClick={fetchShopProfile}
-                          disabled={savingLicenses}
-                          className="btn btn-secondary btn-sm"
-                          style={{
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            padding: '0.55rem 1rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.45rem',
-                            borderRadius: '0.65rem'
-                          }}
-                          title="Reload saved licences from server"
-                        >
-                          <RotateCcw size={14} /> Revert Changes
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleSaveStatutoryLicenses}
-                          disabled={savingLicenses}
-                          className="btn btn-primary"
-                          style={{
-                            fontSize: '0.88rem',
-                            fontWeight: 800,
-                            padding: '0.55rem 1.45rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.5rem',
-                            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '0.65rem',
-                            cursor: savingLicenses ? 'not-allowed' : 'pointer',
-                            boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
-                            transition: 'all 0.15s ease'
-                          }}
-                          title="Save Statutory Licences & Regulatory Permits settings"
-                        >
-                          {savingLicenses ? <RefreshCw size={16} className="spin" /> : <Save size={16} />}
-                          <span>{savingLicenses ? 'Saving Statutory Licences…' : '💾 Save Statutory Licences & Permits'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Liquor Master Configuration Moved to Liquor Suite */}
-                    {effectiveInd === 'LIQUOR' && (
-                      <div style={{
-                        marginTop: '1.5rem',
-                        padding: '1rem 1.25rem',
-                        borderRadius: '0.85rem',
-                        background: 'rgba(59, 130, 246, 0.08)',
-                        border: '1px solid rgba(59, 130, 246, 0.25)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '0.85rem'
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                          <Layers size={22} color="var(--accent-primary)" />
-                          <div>
-                            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                              Liquor Master Configuration Moved
-                            </div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                              Brands, Categories, Subcategories, Bottle Sizes &amp; Statutory Masters are now configured directly in <strong>Liquor Suite</strong>.
-                            </div>
-                          </div>
-                        </div>
-                        <Link
-                          to="/industry-suite/liquor-master"
-                          className="btn btn-primary btn-sm"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.45rem',
-                            fontSize: '0.8rem',
-                            padding: '0.45rem 0.95rem',
-                            borderRadius: '0.55rem',
-                            textDecoration: 'none'
-                          }}
-                        >
-                          <span>Open in Liquor Suite</span>
-                          <span>→</span>
-                        </Link>
-                      </div>
-                    )}
                   </>
                 );
               })()}
 
             </div>
 
-            {/* ── SECTION 3: DATA AUTO-BACKUP & REMOTE DIAGNOSTICS VAULT ── */}
-            <div className="content-card" style={{
-              padding: '1.6rem',
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
+          </div>
+        )}
+
+        {/* ── TAB: DYNAMIC NPCI UPI PAYMENT GATEWAY & QR STUDIO ── */}
+        {activeSettingsTab === 'upi' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }} data-setting-card="upi-gateway">
+            
+            {/* Header Hero Banner */}
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.05) 50%, rgba(59, 130, 246, 0.06) 100%)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
               borderRadius: '1.25rem',
-              boxShadow: 'var(--shadow-sm)',
+              padding: '1.75rem',
               display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem'
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '1rem',
+              boxShadow: 'var(--shadow-sm)'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                  <div style={{ width: 36, height: 36, borderRadius: '0.65rem', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck size={20} color="#10b981" />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
+                  <div style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#ffffff',
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)'
+                  }}>
+                    <QrCode size={20} />
                   </div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      Data Auto-Backup &amp; Remote Diagnostics
-                    </h3>
-                    <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
-                      Automated encrypted backup vault, disaster recovery protocol, and live remote cloud diagnostics
-                    </p>
-                  </div>
+                  <h2 style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
+                    NPCI UPI Payment Gateway &amp; Instant Pay Links
+                  </h2>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('busysync:open-backup'))}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                      padding: '0.45rem 0.95rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(16, 185, 129, 0.1)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      color: '#10b981',
-                      borderRadius: '0.55rem',
-                      cursor: 'pointer'
-                    }}
-                    title="Open Automated Backup Vault & Disaster Recovery Center (Alt+B)"
-                  >
-                    <HardDrive size={14} /> Open Backup Vault (Alt+B)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('busysync:open-datapath'))}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                      padding: '0.45rem 0.95rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(245, 158, 11, 0.1)',
-                      border: '1px solid rgba(245, 158, 11, 0.35)',
-                      color: '#f59e0b',
-                      borderRadius: '0.55rem',
-                      cursor: 'pointer'
-                    }}
-                    title="Configure Software Data Directory, Create Company Folders & Manage Backups (Alt+D)"
-                  >
-                    <Folder size={14} /> Data Directory &amp; Companies (Alt+D)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('busysync:open-diagnostics', { detail: { tab: 'overview' } }))}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                      padding: '0.45rem 0.95rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(59, 130, 246, 0.1)',
-                      border: '1px solid rgba(59, 130, 246, 0.35)',
-                      color: '#3b82f6',
-                      borderRadius: '0.55rem',
-                      cursor: 'pointer'
-                    }}
-                    title="Open Remote Diagnostics Sentinel & Server Log Console (Alt+O)"
-                  >
-                    <Activity size={14} /> Remote Cloud Diagnostics (Alt+O)
-                  </button>
-                </div>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)', maxWidth: '680px', lineHeight: 1.5 }}>
+                  Accelerate cash flow recovery by generating pre-filled UPI payment links (PhonePe, Google Pay, Paytm, BHIM) and dynamic high-resolution NPCI QR codes directly on WhatsApp invoices, payment reminders, and customer passbooks.
+                </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.15rem' }}>
-                {/* Auto Backup on Logout Toggle */}
-                <div style={{ padding: '1.1rem 1.25rem', borderRadius: '0.85rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem' }}>
-                      Auto-Backup on Logout
-                    </div>
-                    <div style={{ color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
-                      Create automated full backup snapshot when logging out of BusySync
-                    </div>
-                  </div>
-                  <label style={{ position: 'relative', display: 'inline-block', width: '46px', height: '24px', flexShrink: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={autoBackupOnLogout}
-                      onChange={(e) => toggleAutoBackupOnLogout(e.target.checked)}
-                      style={{ opacity: 0, width: 0, height: 0 }}
-                    />
-                    <span style={{
-                      position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0,
-                      backgroundColor: autoBackupOnLogout ? 'var(--accent-success)' : 'var(--glass-border)',
-                      transition: '0.3s', borderRadius: '34px'
-                    }}>
-                      <span style={{
-                        position: 'absolute', content: '""', height: '16px', width: '16px', left: '4px', bottom: '4px',
-                        backgroundColor: 'var(--text-primary)', transition: '0.3s', borderRadius: '50%',
-                        transform: autoBackupOnLogout ? 'translateX(22px)' : 'none'
-                      }} />
-                    </span>
-                  </label>
-                </div>
-
-                {/* Manual Backup Action */}
-                <div style={{ padding: '1.1rem 1.25rem', borderRadius: '0.85rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem' }}>
-                      Manual Company Backup
-                    </div>
-                    <div style={{ color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
-                      Instant timestamped snapshot for <code>{selectedCompany || 'COMP0001'}</code>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCreateManualBackup}
-                    disabled={manualBackupStatus === 'loading'}
-                    className="btn btn-primary"
-                    style={{ padding: '0.55rem 1.05rem', fontSize: '0.82rem', gap: '0.45rem', flexShrink: 0, borderRadius: '0.6rem', fontWeight: 700 }}
-                  >
-                    {manualBackupStatus === 'loading' ? (
-                      <><RefreshCw size={14} className="spin" /> Backing up...</>
-                    ) : (
-                      <><Download size={14} /> Backup Now</>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {manualBackupStatus && (
-                <div style={{
-                  padding: '0.65rem 0.95rem',
-                  borderRadius: '0.6rem',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  background: manualBackupStatus === 'success' ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                  color: manualBackupStatus === 'success' ? '#22c55e' : '#ef4444',
-                  border: `1px solid ${manualBackupStatus === 'success' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.4rem 0.85rem',
+                  borderRadius: '9999px',
+                  background: upiSettings.busyUpiId ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                  border: `1px solid ${upiSettings.busyUpiId ? 'rgba(16, 185, 129, 0.4)' : 'rgba(245, 158, 11, 0.4)'}`,
+                  color: upiSettings.busyUpiId ? '#10b981' : '#f59e0b',
+                  fontSize: '0.8rem',
+                  fontWeight: 700
                 }}>
-                  {manualBackupMsg}
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: upiSettings.busyUpiId ? '#10b981' : '#f59e0b' }} />
+                  {upiSettings.busyUpiId ? 'UPI Payment Ready' : 'Enter Your UPI ID'}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleResetUpiDefaults}
+                  className="btn btn-secondary btn-sm"
+                  style={{ padding: '0.5rem 0.85rem', borderRadius: '0.65rem' }}
+                >
+                  <RotateCcw size={14} /> Reset Defaults
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveUpiConfig}
+                  disabled={savingUpi}
+                  className="btn btn-primary btn-sm"
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
+                    padding: '0.5rem 1.25rem',
+                    fontWeight: 700,
+                    gap: '0.45rem',
+                    borderRadius: '0.65rem'
+                  }}
+                >
+                  <Save size={15} />
+                  {savingUpi ? 'Saving...' : 'Save UPI Settings'}
+                </button>
+              </div>
+            </div>
+
+            {/* Split Grid: Settings & Live Interactive Preview */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+              gap: '1.5rem',
+              alignItems: 'start'
+            }}>
+              
+              {/* Left Column: Form Settings */}
+              <div className="content-card" style={{ padding: '1.5rem' }}>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 1.25rem 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <CreditCard size={18} color="#10b981" />
+                  Store UPI Credentials &amp; Mode
+                </h3>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                  
+                  {/* Field: UPI VPA ID */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                      Merchant UPI VPA ID (Virtual Payment Address) <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        type="text"
+                        value={upiSettings.busyUpiId}
+                        onChange={(e) => setUpiSettings(p => ({ ...p, busyUpiId: e.target.value }))}
+                        placeholder="e.g. businessname@okhdfcbank"
+                        style={{
+                          width: '100%',
+                          padding: '0.6rem 0.85rem',
+                          borderRadius: '0.65rem',
+                          background: 'var(--bg-tertiary)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.9rem',
+                          fontFamily: 'monospace',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.3rem', display: 'block' }}>
+                      Accepted VPAs: Any bank handle (@okhdfcbank, @okicici, @ptys, @ybl, @axl, @upi).
+                    </span>
+                  </div>
+
+                  {/* Field: Business Payee Name */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                      Payee Business Name (as registered with Bank / NPCI)
+                    </label>
+                    <input
+                      type="text"
+                      value={upiSettings.busyShopName}
+                      onChange={(e) => setUpiSettings(p => ({ ...p, busyShopName: e.target.value }))}
+                      placeholder="e.g. Your Business Legal Name"
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: '0.65rem',
+                        background: 'var(--bg-tertiary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.88rem',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  {/* Field: Invoice UPI Amount Collection Mode */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                      Target Collection Amount Mode
+                    </label>
+                    <select
+                      value={upiSettings.busyInvoiceUpiMode}
+                      onChange={(e) => setUpiSettings(p => ({ ...p, busyInvoiceUpiMode: e.target.value }))}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: '0.65rem',
+                        background: 'var(--bg-tertiary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.88rem',
+                        boxSizing: 'border-box',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <option value="BILL_AMOUNT">Total Invoice Amount (Full Bill Settlement)</option>
+                      <option value="DUE_AMOUNT">Unpaid Balance / Due Amount Only</option>
+                      <option value="AUTO">Auto Smart (Bill amount on new bills, closing balance on reminders)</option>
+                    </select>
+                  </div>
+
+                  {/* Toggle Options */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.5rem', borderTop: '1px solid var(--border-subtle)', paddingTop: '1rem' }}>
+                    
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Include UPI Link in WhatsApp Messages
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                          Appends deep links (PhonePe / GPay / Paytm) into customer invoices
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={upiSettings.busyIncludeUpi}
+                        onChange={(e) => setUpiSettings(p => ({ ...p, busyIncludeUpi: e.target.checked }))}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Render NPCI QR on PDF-to-Image Bills
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                          Prints high-resolution scan-and-pay QR code banner at the bottom of bills
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={upiSettings.busyImageShowUpiQr}
+                        onChange={(e) => setUpiSettings(p => ({ ...p, busyImageShowUpiQr: e.target.checked }))}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Suppress QR When Paid in Full at Counter
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                          Omits the collection QR if customer has already paid 100% in cash or POS
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={upiSettings.busyHideOutstandingIfPaidFull}
+                        onChange={(e) => setUpiSettings(p => ({ ...p, busyHideOutstandingIfPaidFull: e.target.checked }))}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                      />
+                    </label>
+
+                  </div>
+
                 </div>
-              )}
+              </div>
+
+              {/* Right Column: Interactive Live Preview & Test Terminal */}
+              <div className="content-card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 0.35rem 0', color: 'var(--text-primary)' }}>
+                  Interactive NPCI QR Code Simulator
+                </h3>
+                <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                  Scan with any mobile camera (Google Pay, PhonePe, Paytm, BHIM) to test live intent response.
+                </p>
+
+                {/* Test Amount Input */}
+                <div style={{ width: '100%', maxWidth: '280px', marginBottom: '1.25rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem', textAlign: 'left' }}>
+                    Simulated Test Bill Amount (₹)
+                  </label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <span style={{ position: 'absolute', left: '10px', fontWeight: 700, color: 'var(--accent-primary)' }}>₹</span>
+                    <input
+                      type="number"
+                      value={testUpiAmount}
+                      onChange={(e) => setTestUpiAmount(e.target.value)}
+                      placeholder="1000"
+                      style={{
+                        width: '100%',
+                        padding: '0.5rem 0.5rem 0.5rem 1.6rem',
+                        borderRadius: '0.5rem',
+                        background: 'var(--bg-tertiary)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.9rem',
+                        fontWeight: 700
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* High-Resolution QR Card */}
+                <div style={{
+                  background: '#ffffff',
+                  padding: '1.25rem',
+                  borderRadius: '1.25rem',
+                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.25)',
+                  border: '1px solid rgba(0, 0, 0, 0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  marginBottom: '1.25rem'
+                }}>
+                  {currentTestUpiUri ? (
+                    <QRCode
+                      value={currentTestUpiUri}
+                      size={180}
+                      level="M"
+                    />
+                  ) : (
+                    <div style={{ width: '180px', height: '180px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', borderRadius: '0.75rem', color: '#64748b' }}>
+                      <AlertTriangle size={32} color="#f59e0b" style={{ marginBottom: '0.5rem' }} />
+                      <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Enter a valid UPI VPA</span>
+                    </div>
+                  )}
+
+                  <div style={{ marginTop: '0.85rem', color: '#0f172a' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
+                      SCAN &amp; PAY VIA ANY UPI APP
+                    </div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 700, marginTop: '2px' }}>
+                      {upiSettings.busyShopName || shopProfile?.shopName || 'Store Merchant'}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', fontFamily: 'monospace', color: '#0284c7', marginTop: '1px' }}>
+                      {upiSettings.busyUpiId || 'No UPI ID'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Intent Action Buttons */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%', maxWidth: '280px' }}>
+                  {currentTestUpiUri && (
+                    <a
+                      href={currentTestUpiUri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary btn-sm"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        padding: '0.55rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                        background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                        borderRadius: '0.5rem'
+                      }}
+                    >
+                      <Smartphone size={14} />
+                      Test Launch UPI App (Mobile Intent)
+                    </a>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!currentTestUpiUri) return;
+                      navigator.clipboard.writeText(currentTestUpiUri);
+                      setCopiedUpi(true);
+                      toast.success('UPI Intent URL copied to clipboard!');
+                      setTimeout(() => setCopiedUpi(false), 2000);
+                    }}
+                    disabled={!currentTestUpiUri}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      padding: '0.55rem',
+                      borderRadius: '0.5rem',
+                      background: 'var(--bg-tertiary)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: currentTestUpiUri ? 'pointer' : 'not-allowed'
+                    }}
+                  >
+                    {copiedUpi ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
+                    {copiedUpi ? 'Copied to Clipboard' : 'Copy UPI Intent String'}
+                  </button>
+                </div>
+
+              </div>
+
             </div>
 
           </div>
         )}
 
-        {/* ── TAB: REPORT HEADER DESIGNER ── */}
+        {/* ── TAB: REPORT HEADER DESIGNER (FULLY EDITABLE WYSIWYG STUDIO) ── */}
         {activeSettingsTab === 'report-header' && (() => {
+          const cfg = shopProfile.reportHeaderConfig || {};
           const accentColor = shopProfile.reportHeaderAccentColor || '#3b82f6';
           const layout = shopProfile.reportHeaderLayout || 'centered';
-          const previewName = shopProfile.reportHeaderTitle || activeAuthCompany?.name || activeAuthCompany?.companyName || shopProfile.shopName || 'Business Name';
+          const previewName = shopProfile.reportHeaderTitle || activeAuthCompany?.name || activeAuthCompany?.companyName || shopProfile.shopName || 'Business Entity';
           const previewTagline = shopProfile.reportHeaderTagline || '';
-          const previewAddr = shopProfile.shopAddress || '1721, Behind Sahakari Bhat Girni, Soundad, Dist-Gondia';
-          const previewPhone = shopProfile.shopPhone || '7020954451';
-          const previewGstin = shopProfile.shopGstin || '';
-          const previewEmail = shopProfile.shopEmail || '';
-          const customFields = shopProfile.reportHeaderCustomFields || [];
+          const customNote = shopProfile.reportHeaderCustomNote || '';
 
+          // Overrides resolution
+          const displayAddress = (cfg.headerAddress !== undefined && cfg.headerAddress !== '' ? cfg.headerAddress : (shopProfile.shopAddress || '')).trim();
+          const rawPhone = (cfg.headerPhone !== undefined && cfg.headerPhone !== '' ? cfg.headerPhone : (shopProfile.shopPhone || '')).trim();
+          const displayPhone = rawPhone ? (rawPhone.length === 10 ? `+91 ${rawPhone}` : rawPhone) : '';
+          const displayGstin = (cfg.headerGstin !== undefined && cfg.headerGstin !== '' ? cfg.headerGstin : (shopProfile.shopGstin || '')).trim();
+          const displayEmail = (cfg.headerEmail !== undefined && cfg.headerEmail !== '' ? cfg.headerEmail : (shopProfile.shopEmail || '')).trim();
+          const displayWebsite = (cfg.headerWebsite || '').trim();
+          const showWebsite = cfg.showWebsite !== false && Boolean(displayWebsite);
+
+          // Advanced typography and container styling
+          const fontStack = resolveFontStack(cfg.fontFamily);
+          const bgStyle = resolveBgTint(cfg.bgTint, accentColor);
+          const logoH = Number(cfg.logoSize) || 48;
+          const logoRadius = cfg.logoShape === 'circle' ? '50%' : (cfg.logoShape === 'square' ? '0px' : '8px');
+          const titleSizeRem = cfg.titleSize === 'xl' ? '1.25rem' : (cfg.titleSize === 'lg' ? '1.05rem' : (cfg.titleSize === 'sm' ? '0.8rem' : '0.94rem'));
+          const titleWeight = cfg.titleWeight || '900';
+          const titleTransform = cfg.titleTransform || 'uppercase';
+
+          const customFields = shopProfile.reportHeaderCustomFields || [];
           const activeInd = selectedLicenceIndustry || shopProfile.activeIndustryCode || activeCompanyIndustryCode || 'AGRI';
           const normLics = normalizeIndustryLicenses ? normalizeIndustryLicenses(shopProfile.industryLicenses, shopProfile) : (shopProfile.industryLicenses || {});
           const currentIndObj = normLics[activeInd] || normLics.AGRI;
+
+          const industryTaglines = {
+            AGRI: 'e.g. Authorized Seeds, Fertilizers & Crop Protection Distributors'
+          };
+          const dynamicTaglinePlaceholder = industryTaglines.AGRI;
+
+          const jurisdictionCity = shopProfile.shopAddress?.split(',')?.slice(-2,-1)?.[0]?.trim() || activeAuthCompany?.city || 'Local';
+          const dynamicLegalPlaceholder = `e.g. E&OE. Subject to ${jurisdictionCity} jurisdiction.`;
 
           let previewLicences = [];
           if (shopProfile.reportHeaderShowLicences !== false) {
@@ -3151,20 +3630,531 @@ const SettingsDashboard = () => {
                 }
               });
             }
-            // Fallback to legacy fields ONLY if active industry is AGRI and empty
-            if (previewLicences.length === 0 && activeInd === 'AGRI') {
-              previewLicences = [
-                shopProfile.reportHeaderShowInsecticide !== false && shopProfile.insecticideLicence && `INS LIC: ${shopProfile.insecticideLicence}`,
-                shopProfile.reportHeaderShowSeed !== false && shopProfile.seedLicence && `SEED LIC: ${shopProfile.seedLicence}`,
-                shopProfile.reportHeaderShowFertilizer !== false && shopProfile.fertilizerLicence && `FERT LIC: ${shopProfile.fertilizerLicence}`,
-                shopProfile.reportHeaderShowWholesaleFert !== false && shopProfile.wholesaleFertilizerLicence && `WS FERT LIC: ${shopProfile.wholesaleFertilizerLicence}`,
-                shopProfile.reportHeaderShowMfmsRetail !== false && shopProfile.mfmsIdRetail && `mFMS RETAIL: ${shopProfile.mfmsIdRetail}`,
-                shopProfile.reportHeaderShowMfmsWholesale !== false && shopProfile.mfmsIdWholesale && `mFMS WS: ${shopProfile.mfmsIdWholesale}`,
-              ].filter(Boolean);
+            // Dynamic fallback for all industries if no specific licenses entered yet
+            if (previewLicences.length === 0) {
+              if (activeInd === 'AGRI') {
+                previewLicences = [
+                  shopProfile.reportHeaderShowInsecticide !== false && shopProfile.insecticideLicence && `INS LIC: ${shopProfile.insecticideLicence}`,
+                  shopProfile.reportHeaderShowSeed !== false && shopProfile.seedLicence && `SEED LIC: ${shopProfile.seedLicence}`,
+                  shopProfile.reportHeaderShowFertilizer !== false && shopProfile.fertilizerLicence && `FERT LIC: ${shopProfile.fertilizerLicence}`,
+                  shopProfile.reportHeaderShowWholesaleFert !== false && shopProfile.wholesaleFertilizerLicence && `WS FERT LIC: ${shopProfile.wholesaleFertilizerLicence}`,
+                  shopProfile.reportHeaderShowMfmsRetail !== false && shopProfile.mfmsIdRetail && `mFMS RETAIL: ${shopProfile.mfmsIdRetail}`,
+                  shopProfile.reportHeaderShowMfmsWholesale !== false && shopProfile.mfmsIdWholesale && `mFMS WS: ${shopProfile.mfmsIdWholesale}`,
+                ].filter(Boolean);
+              } else {
+                const prof = allProfiles?.[activeInd];
+                if (prof && Array.isArray(prof.defaultLicenses)) {
+                  prof.defaultLicenses.forEach(def => {
+                    if (def.show !== false && def.defaultValue) {
+                      previewLicences.push(`${def.shortLabel || def.label}: ${def.defaultValue}`);
+                    }
+                  });
+                }
+              }
             }
           }
 
+          const isVoucherPreview = designerPreviewMode === 'voucher' || (designerPreviewMode === 'auto' && designerSubTab === 'voucher');
 
+          const updateCfg = (key, val) => {
+            setShopProfile(p => ({
+              ...p,
+              reportHeaderConfig: {
+                ...(p.reportHeaderConfig || {}),
+                [key]: val
+              }
+            }));
+          };
+
+          const voucherSettings = cfg.voucherSettings || DEFAULT_VOUCHER_SETTINGS;
+          const activeDocProfile = DOCUMENT_PROFILES.find(d => d.key === activeDocKey) || DOCUMENT_PROFILES[0];
+          const activeDocCfg = getDocConfigForKey(cfg, activeDocKey);
+
+          const updateDocumentFields = (docKey, patch) => {
+            setShopProfile(p => {
+              const curCfg = p.reportHeaderConfig || {};
+              const curDocs = curCfg.documents || {};
+              const curDoc = curDocs[docKey] || getDocConfigForKey(curCfg, docKey);
+              const nextDoc = { ...curDoc, ...patch };
+              const nextCfg = {
+                ...curCfg,
+                documents: {
+                  ...curDocs,
+                  [docKey]: nextDoc
+                }
+              };
+              if (docKey === 'sales_invoice') {
+                nextCfg.voucherSettings = {
+                  ...(curCfg.voucherSettings || DEFAULT_VOUCHER_SETTINGS),
+                  ...nextDoc
+                };
+              }
+              return { ...p, reportHeaderConfig: nextCfg };
+            });
+          };
+
+          const updateDocumentSetting = (docKey, key, val) => {
+            updateDocumentFields(docKey, { [key]: val });
+          };
+
+          const updateDocumentColumns = (docKey, newCols) => {
+            updateDocumentFields(docKey, { columns: newCols });
+          };
+
+          const resetDocumentColumns = (docKey) => {
+            const defCols = DOCUMENT_DEFAULTS_MAP[docKey]?.columns || DEFAULT_VOUCHER_COLUMNS;
+            updateDocumentFields(docKey, { columns: defCols });
+            toast.success('Columns reset to default layout.');
+          };
+
+          const resetDocumentConfig = (docKey) => {
+            const defDoc = DOCUMENT_DEFAULTS_MAP[docKey] || DOCUMENT_DEFAULTS_MAP.sales_invoice;
+            updateDocumentFields(docKey, { ...defDoc });
+            toast.success('Document PDF settings reset to default.');
+          };
+
+          const applyLocaleToDocument = (docKey, lang) => {
+            const pack = DOCUMENT_LOCALES[lang]?.[docKey];
+            if (!pack) return;
+            updateDocumentFields(docKey, pack);
+            toast.success(`Applied ${lang === 'MR' ? 'Marathi (मराठी)' : lang === 'HI' ? 'Hindi (हिंदी)' : 'English'} headings!`);
+          };
+
+          const applyLocaleToAll = (lang) => {
+            const packMap = DOCUMENT_LOCALES[lang];
+            if (!packMap) return;
+            setShopProfile(p => {
+              const curCfg = p.reportHeaderConfig || {};
+              const curDocs = { ...(curCfg.documents || {}) };
+              DOCUMENT_PROFILES.forEach(prof => {
+                const curDoc = getDocConfigForKey(curCfg, prof.key);
+                curDocs[prof.key] = { ...curDoc, ...(packMap[prof.key] || {}) };
+              });
+              return {
+                ...p,
+                reportHeaderConfig: {
+                  ...curCfg,
+                  documents: curDocs,
+                  voucherSettings: {
+                    ...(curCfg.voucherSettings || DEFAULT_VOUCHER_SETTINGS),
+                    ...(packMap.sales_invoice || {})
+                  }
+                }
+              };
+            });
+            toast.success(`Applied ${lang === 'MR' ? 'Marathi' : lang === 'HI' ? 'Hindi' : 'English'} headings to all 10 documents!`);
+          };
+
+          const handleStampUpload = (e, docKey) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const img = new window.Image();
+              img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const scale = Math.min(240 / (img.width || 240), 90 / (img.height || 90), 1);
+                canvas.width = Math.max(40, Math.round(img.width * scale));
+                canvas.height = Math.max(20, Math.round(img.height * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const dataUrl = canvas.toDataURL('image/png');
+                updateDocumentFields(docKey, { signatureStampUrl: dataUrl });
+                toast.success('Digital stamp/signature attached!');
+              };
+              img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+          };
+
+          const applyStampToAllDocs = (dataUrl) => {
+            if (!dataUrl) return;
+            setShopProfile(p => {
+              const curCfg = p.reportHeaderConfig || {};
+              const curDocs = { ...(curCfg.documents || {}) };
+              DOCUMENT_PROFILES.forEach(prof => {
+                const curDoc = getDocConfigForKey(curCfg, prof.key);
+                curDocs[prof.key] = { ...curDoc, signatureStampUrl: dataUrl };
+              });
+              return {
+                ...p,
+                reportHeaderConfig: {
+                  ...curCfg,
+                  signatureStampUrl: dataUrl,
+                  documents: curDocs,
+                  voucherSettings: {
+                    ...(curCfg.voucherSettings || DEFAULT_VOUCHER_SETTINGS),
+                    signatureStampUrl: dataUrl
+                  }
+                }
+              };
+            });
+            toast.success('Digital stamp applied across all 10 document types!');
+          };
+
+          const handleTestDocumentPdf = async (docKey) => {
+            try {
+              setTestingDocPdf(true);
+              const res = await fetch('/api/dashboards/settings/test-document-pdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ docKey, shopProfile })
+              });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Failed to render test PDF');
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `Preview_${docKey}_${new Date().toISOString().slice(0, 10)}.pdf`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+              toast.success('Sample PDF rendered with your unsaved preview settings!');
+            } catch (err) {
+              toast.error(err.message || 'Test PDF error');
+            } finally {
+              setTestingDocPdf(false);
+            }
+          };
+
+          const updateVoucherSetting = (key, val) => updateDocumentSetting('sales_invoice', key, val);
+          const updateVoucherColumns = (newCols) => updateDocumentColumns('sales_invoice', newCols);
+          const resetVoucherColumns = () => resetDocumentColumns('sales_invoice');
+
+          const applyPreset = (preset) => {
+            setShopProfile(p => ({
+              ...p,
+              reportHeaderLayout: preset.config.layout,
+              reportHeaderAccentColor: preset.config.accentColor,
+              reportHeaderConfig: {
+                ...(p.reportHeaderConfig || {}),
+                fontFamily: preset.config.fontFamily,
+                titleSize: preset.config.titleSize,
+                titleWeight: preset.config.titleWeight,
+                titleTransform: preset.config.titleTransform,
+                logoSize: preset.config.logoSize,
+                logoShape: preset.config.logoShape,
+                bgTint: preset.config.bgTint,
+                showTitleLine: preset.config.showTitleLine ?? false,
+                showTopStripe: preset.config.showTopStripe ?? false,
+                showShadow: preset.config.showShadow ?? false,
+                themePreset: preset.id
+              }
+            }));
+            toast.success(`Theme Applied: ${preset.name}`);
+          };
+
+          const resetToDefaults = () => {
+            setShopProfile(p => ({
+              ...p,
+              reportHeaderLayout: 'centered',
+              reportHeaderAccentColor: '#3b82f6',
+              reportHeaderTitle: '',
+              reportHeaderTagline: '',
+              reportHeaderCustomNote: '',
+              reportHeaderConfig: {
+                fontFamily: 'serif',
+                titleSize: 'lg',
+                titleWeight: '900',
+                titleTransform: 'uppercase',
+                logoSize: 52,
+                logoShape: 'rounded',
+                bgTint: 'white',
+                showTitleLine: false,
+                showTopStripe: false,
+                showShadow: false,
+                headerAddress: '',
+                headerPhone: '',
+                headerGstin: '',
+                headerEmail: '',
+                headerWebsite: '',
+                showWebsite: true,
+                themePreset: 'classic',
+                signatureStampUrl: '',
+                voucherSettings: DEFAULT_VOUCHER_SETTINGS,
+                documents: DOCUMENT_PROFILES.reduce((acc, prof) => {
+                  acc[prof.key] = getDocConfigForKey({}, prof.key);
+                  return acc;
+                }, {})
+              }
+            }));
+            toast.success('Header settings reset to clean default.');
+          };
+
+          const renderedHeaderCanvas = (
+<div style={{
+                        background: bgStyle,
+                        border: layout === 'boxed' ? (cfg.showTitleLine ? `2px solid ${accentColor}` : '1px solid #cbd5e1') : '1px solid #cbd5e1',
+                        borderRadius: '0.5rem',
+                        padding: '1.1rem 1.25rem',
+                        boxShadow: cfg.showShadow ? '0 8px 24px rgba(0,0,0,0.06)' : 'none',
+                        fontFamily: fontStack,
+                        position: 'relative',
+                        overflow: 'hidden'
+                      }}>
+
+                        {/* Top Gradient Stripe (only if explicitly enabled) */}
+                        {cfg.showTopStripe && (
+                          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: `linear-gradient(90deg, ${accentColor} 0%, ${accentColor}88 100%)` }} />
+                        )}
+
+                        {/* ── 1. CENTERED ── */}
+                        {layout === 'centered' && (
+                          <div style={{ textAlign: 'center', paddingTop: 4 }}>
+                            {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && (
+                              <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: logoH, borderRadius: logoRadius, objectFit: 'contain', display: 'block', margin: '0 auto 6px' }} />
+                            )}
+                            <div style={{
+                              fontSize: titleSizeRem,
+                              fontWeight: titleWeight,
+                              color: '#0f172a',
+                              textTransform: titleTransform,
+                              letterSpacing: '0.02em',
+                              borderBottom: cfg.showTitleLine ? `2px solid ${accentColor}` : 'none',
+                              paddingBottom: cfg.showTitleLine ? 3 : 0,
+                              display: 'inline-block'
+                            }}>
+                              {previewName}
+                            </div>
+                            {previewTagline && <div style={{ fontSize: '0.68rem', color: accentColor, fontWeight: 700, marginTop: 3 }}>{previewTagline}</div>}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.35rem 0.9rem', fontSize: '0.65rem', color: '#475569', fontWeight: 600, marginTop: 4 }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowPhone !== false && displayPhone && <span>📞 {displayPhone}</span>}
+                              {shopProfile.reportHeaderShowGstin !== false && displayGstin && <span>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>✉ {displayEmail}</span>}
+                              {showWebsite && <span>🌐 <strong style={{ color: '#0f172a' }}>{displayWebsite}</strong></span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ marginTop: 6, paddingTop: 5, borderTop: '1px dashed #cbd5e1', display: 'flex', flexWrap: 'wrap', gap: '0.25rem 0.65rem', justifyContent: 'center', fontSize: '0.58rem', color: '#475569', fontFamily: 'monospace' }}>
+                                {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.6rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>)}
+                          </div>
+                        )}
+
+                        {/* ── 2. LOGO + INFO ── */}
+                        {layout === 'left-logo' && (
+                          <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', paddingTop: 4 }}>
+                            {shopProfile.reportHeaderShowLogo !== false && (
+                              <div style={{ width: logoH + 10, height: logoH + 10, borderRadius: logoRadius, background: `${accentColor}18`, border: `1px solid ${accentColor}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
+                                {shopProfile.shopLogoUrl ? <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <Building2 size={24} color={accentColor} />}
+                              </div>
+                            )}
+                            <div style={{ flex: 1, borderLeft: cfg.showTitleLine ? `3px solid ${accentColor}` : '1px solid #cbd5e1', paddingLeft: '0.75rem' }}>
+                              <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform, letterSpacing: '0.02em', lineHeight: 1.2 }}>{previewName}</div>
+                              {previewTagline && <div style={{ fontSize: '0.66rem', color: accentColor, fontWeight: 700, marginTop: 2 }}>{previewTagline}</div>}
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.8rem', fontSize: '0.64rem', color: '#475569', fontWeight: 600, marginTop: 4 }}>
+                                {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                                {shopProfile.reportHeaderShowPhone !== false && displayPhone && <span>📞 {displayPhone}</span>}
+                                {shopProfile.reportHeaderShowGstin !== false && displayGstin && <span>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></span>}
+                                {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>✉ {displayEmail}</span>}
+                                {showWebsite && <span>🌐 {displayWebsite}</span>}
+                              </div>
+                              {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                                <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px dashed #cbd5e1', display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.6rem', fontSize: '0.58rem', color: '#475569', fontFamily: 'monospace' }}>
+                                  {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                                </div>
+                              )}
+                              {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>)}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* ── 3. COMPACT ── */}
+                        {layout === 'compact' && (
+                          <div style={{ paddingTop: 4 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', borderBottom: cfg.showTitleLine ? `2px solid ${accentColor}40` : '1px solid #e2e8f0', paddingBottom: 5, marginBottom: 5 }}>
+                              <div>
+                                <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform }}>{previewName}</div>
+                                {previewTagline && <div style={{ fontSize: '0.64rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
+                              </div>
+                              <div style={{ fontSize: '0.64rem', color: '#475569', fontWeight: 600, textAlign: 'right' }}>
+                                {shopProfile.reportHeaderShowPhone !== false && displayPhone && <div>📞 {displayPhone}</div>}
+                                {shopProfile.reportHeaderShowGstin !== false && displayGstin && <div>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></div>}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.8rem', fontSize: '0.62rem', color: '#475569' }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>✉ {displayEmail}</span>}
+                              {showWebsite && <span>🌐 {displayWebsite}</span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.55rem', fontSize: '0.57rem', color: '#475569', marginTop: 4, fontFamily: 'monospace' }}>
+                                {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b' }}><strong>{f.label}:</strong> {f.value}</div>)}
+                          </div>
+                        )}
+
+                        {/* ── 4. BOXED ── */}
+                        {layout === 'boxed' && (
+                          <div style={{ textAlign: 'center', paddingTop: 4 }}>
+                            {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && (
+                              <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: logoH, borderRadius: logoRadius, objectFit: 'contain', display: 'block', margin: '0 auto 6px' }} />
+                            )}
+                            <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform, letterSpacing: '0.03em' }}>{previewName}</div>
+                            {previewTagline && <div style={{ fontSize: '0.66rem', color: accentColor, fontWeight: 700, marginTop: 2 }}>{previewTagline}</div>}
+                            {cfg.showTitleLine && <div style={{ height: 1.5, background: accentColor, margin: '6px auto', opacity: 0.5, width: '85%' }} />}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.35rem 0.9rem', fontSize: '0.64rem', color: '#475569', fontWeight: 600, marginTop: 4 }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowPhone !== false && displayPhone && <span>📞 {displayPhone}</span>}
+                              {shopProfile.reportHeaderShowGstin !== false && displayGstin && <span>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>✉ {displayEmail}</span>}
+                              {showWebsite && <span>🌐 {displayWebsite}</span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.55rem', justifyContent: 'center', fontSize: '0.57rem', color: '#475569', fontFamily: 'monospace' }}>
+                                {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b' }}><strong>{f.label}:</strong> {f.value}</div>)}
+                          </div>
+                        )}
+
+                        {/* ── 5. BANNER ── */}
+                        {layout === 'banner' && (
+                          <div style={{ paddingTop: 4 }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: 5 }}>
+                              <div style={{ width: logoH + 4, height: logoH + 4, borderRadius: logoRadius, background: accentColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden', boxShadow: 'none' }}>
+                                {shopProfile.shopLogoUrl ? <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={20} color="#fff" />}
+                              </div>
+                              <div>
+                                <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform }}>{previewName}</div>
+                                {previewTagline && <div style={{ fontSize: '0.66rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.8rem', fontSize: '0.64rem', color: '#475569', fontWeight: 600 }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowPhone !== false && displayPhone && <span>📞 {displayPhone}</span>}
+                              {shopProfile.reportHeaderShowGstin !== false && displayGstin && <span>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>✉ {displayEmail}</span>}
+                              {showWebsite && <span>🌐 {displayWebsite}</span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.55rem', fontSize: '0.57rem', color: '#475569', fontFamily: 'monospace' }}>
+                                {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b' }}><strong>{f.label}:</strong> {f.value}</div>)}
+                          </div>
+                        )}
+
+                        {/* ── 6. TWO COLUMN ── */}
+                        {layout === 'two-col' && (
+                          <div style={{ paddingTop: 4 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', alignItems: 'start', borderBottom: cfg.showTitleLine ? `2px solid ${accentColor}40` : '1px solid #e2e8f0', paddingBottom: 6, marginBottom: 5 }}>
+                              <div>
+                                {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && (
+                                  <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: logoH - 12, borderRadius: logoRadius, objectFit: 'contain', marginBottom: 3 }} />
+                                )}
+                                <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform }}>{previewName}</div>
+                                {previewTagline && <div style={{ fontSize: '0.64rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
+                                {shopProfile.reportHeaderShowAddress !== false && displayAddress && <div style={{ fontSize: '0.62rem', color: '#475569', marginTop: 2 }}>📍 {displayAddress}</div>}
+                              </div>
+                              <div style={{ textAlign: 'right', fontSize: '0.64rem', color: '#475569', fontWeight: 600 }}>
+                                {shopProfile.reportHeaderShowPhone !== false && displayPhone && <div style={{ color: '#0f172a', fontWeight: 700 }}>📞 {displayPhone}</div>}
+                                {shopProfile.reportHeaderShowGstin !== false && displayGstin && <div>GSTIN: <strong style={{ color: '#0f172a' }}>{displayGstin}</strong></div>}
+                                {shopProfile.reportHeaderShowEmail !== false && displayEmail && <div>✉ {displayEmail}</div>}
+                                {showWebsite && <div>🌐 {displayWebsite}</div>}
+                                {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b' }}><strong>{f.label}:</strong> {f.value}</div>)}
+                              </div>
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.55rem', fontSize: '0.57rem', color: '#475569', fontFamily: 'monospace' }}>
+                                {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* ── 7. MINIMAL (WITH LOGO) ── */}
+                        {(layout === 'minimal-logo' || layout === 'minimal') && (
+                          <div style={{ paddingTop: 4 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', borderBottom: cfg.showTitleLine ? `2px solid ${accentColor}` : '1px solid #e2e8f0', paddingBottom: '0.5rem', marginBottom: '0.45rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                                {shopProfile.reportHeaderShowLogo !== false && (
+                                  shopProfile.shopLogoUrl ? (
+                                    <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: logoH - 10, width: logoH - 10, objectFit: 'contain', borderRadius: logoRadius }} />
+                                  ) : (
+                                    <div style={{ width: 34, height: 34, borderRadius: logoRadius, background: `${accentColor}15`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                      <Building2 size={16} color={accentColor} />
+                                    </div>
+                                  )
+                                )}
+                                <div>
+                                  <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', textTransform: titleTransform, letterSpacing: '-0.01em', lineHeight: 1.2 }}>{previewName}</div>
+                                  {previewTagline && <div style={{ fontSize: '0.64rem', color: accentColor, fontWeight: 600, marginTop: 1 }}>{previewTagline}</div>}
+                                </div>
+                              </div>
+                              <div style={{ textAlign: 'right', fontSize: '0.63rem', color: '#475569' }}>
+                                {shopProfile.reportHeaderShowGstin !== false && displayGstin && <div style={{ fontWeight: 700, color: '#0f172a' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{displayGstin}</span></div>}
+                                {shopProfile.reportHeaderShowPhone !== false && displayPhone && <div style={{ fontWeight: 600 }}>📞 {displayPhone}</div>}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 0.65rem', fontSize: '0.62rem', color: '#64748b' }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>• ✉ {displayEmail}</span>}
+                              {showWebsite && <span>• 🌐 {displayWebsite}</span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.45rem', fontSize: '0.55rem', color: '#475569', marginTop: 4, paddingTop: 3, borderTop: '1px dashed #cbd5e1' }}>
+                                {previewLicences.map((l, i) => (
+                                  <span key={i} style={{ background: '#f1f5f9', padding: '1px 5px', borderRadius: '3px', fontFamily: 'monospace' }}>{l}</span>
+                                ))}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => (
+                              <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* ── 8. MINIMAL (NO LOGO / STRICT TEXT) ── */}
+                        {layout === 'minimal-text' && (
+                          <div style={{ paddingTop: 4 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: cfg.showTitleLine ? `2px solid ${accentColor}` : '1px solid #e2e8f0', paddingBottom: '0.5rem', marginBottom: '0.45rem' }}>
+                              <div>
+                                <div style={{ fontSize: titleSizeRem, fontWeight: titleWeight, color: '#0f172a', letterSpacing: '0.02em', textTransform: titleTransform }}>{previewName}</div>
+                                {previewTagline && <div style={{ fontSize: '0.64rem', color: accentColor, fontWeight: 600, marginTop: 1 }}>{previewTagline}</div>}
+                              </div>
+                              <div style={{ textAlign: 'right', fontSize: '0.63rem', color: '#475569' }}>
+                                {shopProfile.reportHeaderShowGstin !== false && displayGstin && <div style={{ fontWeight: 700, color: '#0f172a' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{displayGstin}</span></div>}
+                                {shopProfile.reportHeaderShowPhone !== false && displayPhone && <div style={{ fontWeight: 600 }}>📞 {displayPhone}</div>}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 0.65rem', fontSize: '0.62rem', color: '#64748b' }}>
+                              {shopProfile.reportHeaderShowAddress !== false && displayAddress && <span>📍 {displayAddress}</span>}
+                              {shopProfile.reportHeaderShowEmail !== false && displayEmail && <span>• ✉ {displayEmail}</span>}
+                              {showWebsite && <span>• 🌐 {displayWebsite}</span>}
+                            </div>
+                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.45rem', fontSize: '0.55rem', color: '#475569', marginTop: 4, paddingTop: 3, borderTop: '1px dashed #cbd5e1' }}>
+                                {previewLicences.map((l, i) => (
+                                  <span key={i} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '1px 5px', borderRadius: '3px', fontFamily: 'monospace' }}>{l}</span>
+                                ))}
+                              </div>
+                            )}
+                            {customFields.filter(f => f.value).map(f => (
+                              <div key={f.id} style={{ fontSize: '0.58rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Optional custom note / terms footer */}
+                        {customNote && (
+                          <div style={{ fontSize: '0.58rem', color: '#64748b', marginTop: 6, textAlign: 'center', fontStyle: 'italic', borderTop: '1px dashed #e2e8f0', paddingTop: 4 }}>
+                            {customNote}
+                          </div>
+                        )}
+                      </div>
+          );
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
@@ -3176,589 +4166,893 @@ const SettingsDashboard = () => {
                     <FileText size={26} color="#fff" />
                   </div>
                   <div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.2rem' }}>Report Header Designer</div>
-                    <div style={{ fontSize: '0.84rem', color: 'var(--text-tertiary)' }}>Customize the company header printed on all generated reports &amp; PDFs — 8 layout styles, logo upload, all licences &amp; custom fields</div>
+                    <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      Report Header Designer
+                      <span style={{ fontSize: '0.7rem', padding: '0.2rem 0.6rem', borderRadius: '0.4rem', background: 'rgba(124,58,237,0.15)', color: '#8b5cf6', fontWeight: 700, border: '1px solid rgba(124,58,237,0.3)' }}>WYSIWYG Studio</span>
+                    </div>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--text-tertiary)' }}>
+                      Fully editable document header &amp; voucher PDF generator for tax invoices, ledger statements &amp; bills. Customize typography, geometry, item columns, and colors in real-time.
+                    </div>
                   </div>
                 </div>
-                <button onClick={handleSaveShopProfile} disabled={savingShopProfile}
-                  style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)', border: 'none', borderRadius: '0.75rem', padding: '0.7rem 1.5rem', color: '#fff', fontSize: '0.9rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 18px rgba(124,58,237,0.4)' }}>
-                  {savingShopProfile ? <RefreshCw size={16} className="spin" /> : <Check size={16} />}
-                  {savingShopProfile ? 'Saving…' : '💾 Save Header Design'}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <button onClick={resetToDefaults}
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '0.75rem', padding: '0.65rem 1rem', color: 'var(--text-secondary)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <RotateCcw size={14} /> Reset Defaults
+                  </button>
+                  <button onClick={handleSaveShopProfile} disabled={savingShopProfile}
+                    style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)', border: 'none', borderRadius: '0.75rem', padding: '0.7rem 1.5rem', color: '#fff', fontSize: '0.9rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 18px rgba(124,58,237,0.4)' }}>
+                    {savingShopProfile ? <RefreshCw size={16} className="spin" /> : <Check size={16} />}
+                    {savingShopProfile ? 'Saving…' : '💾 Save Header & Voucher Design'}
+                  </button>
+                </div>
+              </div>
+
+              {/* ── DESIGNER STUDIO SUB-TABS: HEADER BRANDING vs VOUCHER PDF & COLUMNS ── */}
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setDesignerSubTab('header')}
+                  style={{
+                    padding: '0.7rem 1.35rem',
+                    borderRadius: '0.75rem',
+                    background: designerSubTab === 'header' ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+                    color: designerSubTab === 'header' ? '#ffffff' : 'var(--text-secondary)',
+                    border: designerSubTab === 'header' ? 'none' : '1px solid var(--border-subtle)',
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    boxShadow: designerSubTab === 'header' ? '0 4px 14px rgba(59,130,246,0.35)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Layout size={16} /> 🎨 Header &amp; Branding Design
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDesignerSubTab('voucher');
+                    setDesignerPreviewMode('voucher');
+                  }}
+                  style={{
+                    padding: '0.7rem 1.35rem',
+                    borderRadius: '0.75rem',
+                    background: designerSubTab === 'voucher' ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+                    color: designerSubTab === 'voucher' ? '#ffffff' : 'var(--text-secondary)',
+                    border: designerSubTab === 'voucher' ? 'none' : '1px solid var(--border-subtle)',
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    boxShadow: designerSubTab === 'voucher' ? '0 4px 14px rgba(59,130,246,0.35)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Sliders size={16} /> 📑 Document PDFs &amp; Columns
+                  <span style={{ fontSize: '0.65rem', padding: '0.15rem 0.5rem', borderRadius: '0.35rem', background: designerSubTab === 'voucher' ? 'rgba(255,255,255,0.25)' : 'rgba(16,185,129,0.15)', color: designerSubTab === 'voucher' ? '#ffffff' : '#10b981', fontWeight: 800 }}>
+                    10 Documents
+                  </span>
                 </button>
               </div>
 
-              {/* ── LAYOUT PICKER (8 options) ── */}
-              <div className="content-card" style={{ padding: '1.5rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1.1rem' }}>
-                  <div style={{ width: 30, height: 30, borderRadius: '0.5rem', background: `${accentColor}20`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layers size={15} color={accentColor} /></div>
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Header Layout Style</span>
-                  <span style={{ marginLeft: 'auto', fontSize: '0.72rem', color: 'var(--text-tertiary)', padding: '0.15rem 0.5rem', background: 'var(--bg-secondary)', borderRadius: '0.35rem', border: '1px solid var(--glass-border)' }}>8 Styles</span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '0.65rem' }}>
-                  <DesignerLayoutThumb lKey="centered"     label="Centered"          desc="Classic centred"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="left-logo"    label="Logo + Info"        desc="Logo on the left"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="compact"      label="Compact"           desc="Minimal one-line"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="boxed"        label="Boxed"             desc="Full border box"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="banner"       label="Banner"            desc="Icon + gradient"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="two-col"      label="Two Column"        desc="Split left-right"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="minimal-logo" label="Minimal (Logo)"    desc="Clean with logo"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                  <DesignerLayoutThumb lKey="minimal-text" label="Minimal (No Logo)" desc="Clean text-only"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
-                </div>
-              </div>
-
-              {/* ── 3-COL GRID: LEFT + MIDDLE + RIGHT ── */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1.25rem' }}>
-
-                {/* ── COL 1: TEXT CONTENT + LOGO ── */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-
-                  {/* Text Content */}
-                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Type size={14} color="#3b82f6" /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Header Text</span>
+              {/* ── HEADER TAB TOOLBARS: PRESETS & LAYOUT PICKER ── */}
+              {designerSubTab === 'header' && (
+                <>
+                  {/* ── 1-CLICK THEME PRESETS TOOLBAR ── */}
+                  <div className="content-card" style={{ padding: '1.25rem 1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginBottom: '0.85rem' }}>
+                      <Sparkles size={16} color="#f59e0b" />
+                      <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-primary)' }}>1-Click Design Themes</span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginLeft: 'auto' }}>Instant layout, typography &amp; color harmonization</span>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.65rem' }}>
+                      {HEADER_PRESETS.map(p => {
+                        const isSelected = cfg.themePreset === p.id || (layout === p.config.layout && accentColor === p.config.accentColor);
+                        return (
+                          <button
+                            key={p.id}
+                            onClick={() => applyPreset(p)}
+                            style={{
+                              padding: '0.75rem 0.85rem',
+                              borderRadius: '0.75rem',
+                              background: isSelected ? 'var(--bg-primary)' : 'var(--bg-secondary)',
+                              border: isSelected ? `2px solid ${p.previewColor}` : '1px solid var(--border-subtle)',
+                              boxShadow: 'none',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'flex-start',
+                              gap: '0.3rem',
+                              textAlign: 'left',
+                              transition: 'all 0.18s ease'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                              <span style={{ fontSize: '1.1rem' }}>{p.icon}</span>
+                              <span style={{ width: 12, height: 12, borderRadius: '50%', background: p.previewColor }} />
+                            </div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: isSelected ? p.previewColor : 'var(--text-primary)' }}>{p.name}</div>
+                            <div style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', lineHeight: 1.25 }}>{p.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* ── LAYOUT PICKER (8 options) ── */}
+                  <div className="content-card" style={{ padding: '1.35rem 1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1rem' }}>
+                      <div style={{ width: 30, height: 30, borderRadius: '0.5rem', background: `${accentColor}20`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layers size={15} color={accentColor} /></div>
+                      <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Header Geometry &amp; Layout Style</span>
+                      <span style={{ marginLeft: 'auto', fontSize: '0.72rem', color: 'var(--text-tertiary)', padding: '0.15rem 0.5rem', background: 'var(--bg-secondary)', borderRadius: '0.35rem', border: '1px solid var(--glass-border)' }}>8 Curated Layouts</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '0.65rem' }}>
+                      <DesignerLayoutThumb lKey="centered"     label="Centered"          desc="Classic centred"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="left-logo"    label="Logo + Info"        desc="Logo on the left"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="compact"      label="Compact"           desc="Minimal one-line"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="boxed"        label="Boxed"             desc="Full border box"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="banner"       label="Banner"            desc="Icon + gradient"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="two-col"      label="Two Column"        desc="Split left-right"  layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="minimal-logo" label="Minimal (Logo)"    desc="Clean with logo"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                      <DesignerLayoutThumb lKey="minimal-text" label="Minimal (No Logo)" desc="Clean text-only"   layout={layout} accentColor={accentColor} setShopProfile={setShopProfile} />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ── 2-COLUMN WORKSPACE: LEFT (EDITOR CONTROLS) + RIGHT (STICKY LIVE WYSIWYG A4 CANVAS) ── */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 1.05fr)', gap: '1.5rem', alignItems: 'start' }}>
+
+                {/* ── LEFT WORKSPACE: FULL EDITOR SUITE ── */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  {designerSubTab === 'header' ? (
+                    <>
+                      {/* 1. TYPOGRAPHY & THEME STYLING */}
+                      <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.1rem' }}>
+                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Type size={14} color="#7c3aed" /></div>
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Typography &amp; Aesthetics</span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      {/* Font Family Picker */}
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Report Title</label>
-                        <input type="text" value={shopProfile.reportHeaderTitle || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderTitle: e.target.value }))} placeholder={shopProfile.shopName || 'e.g. SHUBHAM KRUSHI KENDRA'}
-                          style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }} />
-                        <div style={{ fontSize: '0.67rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>Leave blank to use Shop Name</div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Font Family</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
+                          {[
+                            { id: 'serif', label: 'Classic Serif', sub: 'Georgia, Times', sample: 'Aa' },
+                            { id: 'sans-serif', label: 'Modern Sans', sub: 'Inter, Segoe UI', sample: 'Aa' },
+                            { id: 'monospace', label: 'Tech Monospace', sub: 'Consolas, SFMono', sample: '01' },
+                            { id: 'geometric', label: 'Geometric Modern', sub: 'Futura, Century', sample: 'Aa' }
+                          ].map(f => {
+                            const isFActive = (cfg.fontFamily || 'serif') === f.id;
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => updateCfg('fontFamily', f.id)}
+                                style={{
+                                  padding: '0.55rem 0.75rem',
+                                  borderRadius: '0.5rem',
+                                  background: isFActive ? `${accentColor}15` : 'var(--bg-primary)',
+                                  border: isFActive ? `2px solid ${accentColor}` : '1px solid var(--border-subtle)',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '0.6rem',
+                                  textAlign: 'left'
+                                }}
+                              >
+                                <span style={{ fontSize: '1.1rem', fontWeight: 900, color: isFActive ? accentColor : 'var(--text-primary)', fontFamily: f.id === 'sans-serif' ? 'sans-serif' : (f.id === 'monospace' ? 'monospace' : (f.id === 'geometric' ? 'Century Gothic, sans-serif' : 'Georgia, serif')) }}>{f.sample}</span>
+                                <div>
+                                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: isFActive ? accentColor : 'var(--text-primary)' }}>{f.label}</div>
+                                  <div style={{ fontSize: '0.62rem', color: 'var(--text-tertiary)' }}>{f.sub}</div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Tagline</label>
-                        <input type="text" value={shopProfile.reportHeaderTagline || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderTagline: e.target.value }))} placeholder="e.g. Authorized Agriculture Input Dealer"
-                          style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }} />
+
+                      {/* Title Scale, Weight & Casing */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Title Scale</label>
+                          <select
+                            value={cfg.titleSize || 'lg'}
+                            onChange={e => updateCfg('titleSize', e.target.value)}
+                            style={{ width: '100%', padding: '0.48rem 0.6rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 600 }}
+                          >
+                            <option value="sm">Small (16px)</option>
+                            <option value="md">Medium (19px)</option>
+                            <option value="lg">Large (22px)</option>
+                            <option value="xl">Extra Large (26px)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Font Weight</label>
+                          <select
+                            value={cfg.titleWeight || '900'}
+                            onChange={e => updateCfg('titleWeight', e.target.value)}
+                            style={{ width: '100%', padding: '0.48rem 0.6rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 600 }}
+                          >
+                            <option value="700">Bold (700)</option>
+                            <option value="800">Extra Bold (800)</option>
+                            <option value="900">Heavy Black (900)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Letter Casing</label>
+                          <select
+                            value={cfg.titleTransform || 'uppercase'}
+                            onChange={e => updateCfg('titleTransform', e.target.value)}
+                            style={{ width: '100%', padding: '0.48rem 0.6rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 600 }}
+                          >
+                            <option value="uppercase">UPPERCASE</option>
+                            <option value="capitalize">Title Case</option>
+                            <option value="none">As Typed</option>
+                          </select>
+                        </div>
                       </div>
+
+                      {/* Header Container Background Fill */}
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Footer / Legal Note</label>
-                        <textarea value={shopProfile.reportHeaderCustomNote || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderCustomNote: e.target.value }))} placeholder="e.g. E&OE. Subject to Gondia jurisdiction." rows={2}
-                          style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box', resize: 'vertical', fontFamily: 'inherit' }} />
+                        <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Container Background Tint</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.45rem' }}>
+                          {[
+                            { id: 'white', label: 'Pure White', bg: '#ffffff' },
+                            { id: 'tint', label: 'Soft Tint', bg: `${accentColor}10` },
+                            { id: 'slate', label: 'Slate Clean', bg: '#f8fafc' },
+                            { id: 'warm', label: 'Warm Paper', bg: '#fdfbf7' }
+                          ].map(b => {
+                            const isBActive = (cfg.bgTint || 'white') === b.id;
+                            return (
+                              <button
+                                key={b.id}
+                                type="button"
+                                onClick={() => updateCfg('bgTint', b.id)}
+                                style={{
+                                  padding: '0.45rem 0.5rem',
+                                  borderRadius: '0.45rem',
+                                  background: b.bg,
+                                  border: isBActive ? `2px solid ${accentColor}` : '1px solid var(--border-subtle)',
+                                  color: '#0f172a',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                {b.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Primary Accent Palette */}
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Primary Accent Palette</label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                          <input type="color" value={accentColor} onChange={e => setShopProfile(p => ({ ...p, reportHeaderAccentColor: e.target.value }))}
+                            style={{ width: 36, height: 36, padding: 2, borderRadius: '0.45rem', border: '1px solid var(--border-subtle)', background: 'var(--bg-primary)', cursor: 'pointer' }} />
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            {['#1a56db','#3b82f6','#10b981','#7c3aed','#f59e0b','#ea580c','#ef4444','#0891b2','#064e3b','#1e1b4b'].map(c => (
+                              <button key={c} type="button" onClick={() => setShopProfile(p => ({ ...p, reportHeaderAccentColor: c }))}
+                                style={{ width: 22, height: 22, borderRadius: '50%', background: c, border: accentColor === c ? '3px solid var(--text-primary)' : '2px solid var(--glass-border)', cursor: 'pointer', transform: accentColor === c ? 'scale(1.22)' : 'scale(1)', transition: 'transform 0.15s' }} />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Accent Line & Shadows Toggles */}
+                      <div style={{ paddingTop: '0.65rem', borderTop: '1px dashed var(--border-subtle)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Accent Underline</label>
+                          <div style={{ display: 'flex', gap: '0.3rem' }}>
+                            {[
+                              { id: false, label: 'None (Clean)' },
+                              { id: true, label: 'Show Line' }
+                            ].map(opt => (
+                              <button
+                                key={String(opt.id)}
+                                type="button"
+                                onClick={() => updateCfg('showTitleLine', opt.id)}
+                                style={{
+                                  flex: 1,
+                                  padding: '0.35rem 0.45rem',
+                                  borderRadius: '0.4rem',
+                                  background: (cfg.showTitleLine === true) === opt.id ? `${accentColor}18` : 'var(--bg-primary)',
+                                  border: (cfg.showTitleLine === true) === opt.id ? `1.5px solid ${accentColor}` : '1px solid var(--border-subtle)',
+                                  color: (cfg.showTitleLine === true) === opt.id ? accentColor : 'var(--text-secondary)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase' }}>Header Shadows</label>
+                          <div style={{ display: 'flex', gap: '0.3rem' }}>
+                            {[
+                              { id: false, label: 'None (Clean)' },
+                              { id: true, label: 'Soft Shadow' }
+                            ].map(opt => (
+                              <button
+                                key={String(opt.id)}
+                                type="button"
+                                onClick={() => updateCfg('showShadow', opt.id)}
+                                style={{
+                                  flex: 1,
+                                  padding: '0.35rem 0.45rem',
+                                  borderRadius: '0.4rem',
+                                  background: (cfg.showShadow === true) === opt.id ? `${accentColor}18` : 'var(--bg-primary)',
+                                  border: (cfg.showShadow === true) === opt.id ? `1.5px solid ${accentColor}` : '1px solid var(--border-subtle)',
+                                  color: (cfg.showShadow === true) === opt.id ? accentColor : 'var(--text-secondary)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Logo Upload */}
+                  {/* 2. BRAND IDENTITY & LOGO CUSTOMIZER */}
                   <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.1rem' }}>
                       <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(245,158,11,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Image size={14} color="#f59e0b" /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Company Logo</span>
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Brand Identity &amp; Logo Geometry</span>
                     </div>
-                    {/* Logo Preview */}
-                    {shopProfile.shopLogoUrl ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem', padding: '0.6rem', background: 'var(--bg-primary)', borderRadius: '0.5rem', border: '1px solid var(--border-subtle)' }}>
-                        <img src={shopProfile.shopLogoUrl} alt="Logo preview" style={{ height: 44, width: 44, objectFit: 'contain', borderRadius: '0.35rem', background: '#fff' }} />
-                        <div style={{ flex: 1, overflow: 'hidden' }}>
-                          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>Logo Loaded</div>
-                          <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{shopProfile.shopLogoUrl.startsWith('data:') ? 'Uploaded file (base64)' : shopProfile.shopLogoUrl}</div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>Header Report Title</label>
+                        <input type="text" value={shopProfile.reportHeaderTitle || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderTitle: e.target.value }))} placeholder={shopProfile.shopName || activeAuthCompany?.name || 'Enter Company / Business Title'}
+                          style={{ width: '100%', padding: '0.52rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }} />
+                        <div style={{ fontSize: '0.67rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>Leave blank to inherit Master Shop / Company Name</div>
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>Sub-Header / Tagline</label>
+                        <input type="text" value={shopProfile.reportHeaderTagline || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderTagline: e.target.value }))} placeholder={dynamicTaglinePlaceholder}
+                          style={{ width: '100%', padding: '0.52rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }} />
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.3rem', textTransform: 'uppercase' }}>Legal Note / Terms Disclaimer</label>
+                        <textarea value={shopProfile.reportHeaderCustomNote || ''} onChange={e => setShopProfile(p => ({ ...p, reportHeaderCustomNote: e.target.value }))} placeholder={dynamicLegalPlaceholder} rows={2}
+                          style={{ width: '100%', padding: '0.52rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.84rem', boxSizing: 'border-box', resize: 'vertical', fontFamily: 'inherit' }} />
+                      </div>
+
+                      {/* Logo Controls */}
+                      <div style={{ padding: '0.85rem', background: 'var(--bg-primary)', borderRadius: '0.6rem', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-primary)' }}>Company Logo Placement &amp; Sizing</span>
+                          {shopProfile.shopLogoUrl && (
+                            <button type="button" onClick={() => setShopProfile(p => ({ ...p, shopLogoUrl: '' }))} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '0.35rem', padding: '0.2rem 0.45rem', color: '#ef4444', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                              <X size={12} /> Remove Logo
+                            </button>
+                          )}
                         </div>
-                        <button onClick={() => setShopProfile(p => ({ ...p, shopLogoUrl: '' }))} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '0.35rem', padding: '0.3rem 0.5rem', color: '#ef4444', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}><X size={12} /> Remove</button>
-                      </div>
-                    ) : (
-                      <div style={{ marginBottom: '0.75rem', padding: '1rem', background: 'var(--bg-primary)', borderRadius: '0.5rem', border: '2px dashed var(--border-subtle)', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>
-                        <Image size={22} style={{ marginBottom: '0.35rem', opacity: 0.4 }} />
-                        <div>No logo uploaded</div>
-                      </div>
-                    )}
-                    {/* Upload Button */}
-                    <input ref={logoFileRef} type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} />
-                    <button onClick={() => logoFileRef.current?.click()}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', border: 'none', color: '#fff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', boxShadow: '0 3px 12px rgba(245,158,11,0.3)', marginBottom: '0.5rem' }}>
-                      <Download size={14} /> Upload Logo File (PNG/JPG/SVG)
-                    </button>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textAlign: 'center', marginBottom: '0.5rem' }}>— or paste URL below —</div>
-                    <input type="text" value={shopProfile.shopLogoUrl?.startsWith('data:') ? '' : (shopProfile.shopLogoUrl || '')} onChange={e => setShopProfile(p => ({ ...p, shopLogoUrl: e.target.value }))} placeholder="https://yourdomain.com/logo.png"
-                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }} />
-                    {/* Accent Colour */}
-                    <div style={{ marginTop: '0.85rem' }}>
-                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Accent Colour</label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                        <input type="color" value={shopProfile.reportHeaderAccentColor || '#3b82f6'} onChange={e => setShopProfile(p => ({ ...p, reportHeaderAccentColor: e.target.value }))}
-                          style={{ width: 40, height: 40, padding: 2, borderRadius: '0.45rem', border: '1px solid var(--border-subtle)', background: 'var(--bg-primary)', cursor: 'pointer' }} />
-                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                          {['#1a56db','#3b82f6','#10b981','#7c3aed','#f59e0b','#ef4444','#0891b2','#064e3b','#be185d','#1e1b4b'].map(c => (
-                            <button key={c} onClick={() => setShopProfile(p => ({ ...p, reportHeaderAccentColor: c }))}
-                              style={{ width: 22, height: 22, borderRadius: '50%', background: c, border: accentColor === c ? '3px solid var(--text-primary)' : '2px solid var(--glass-border)', cursor: 'pointer', transition: 'transform 0.15s', transform: accentColor === c ? 'scale(1.25)' : 'scale(1)' }} />
-                          ))}
+
+                        {shopProfile.shopLogoUrl ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.6rem' }}>
+                            <img src={shopProfile.shopLogoUrl} alt="Logo preview" style={{ height: 42, width: 42, objectFit: 'contain', borderRadius: logoRadius, background: '#fff', border: '1px solid #e2e8f0' }} />
+                            <div style={{ flex: 1, overflow: 'hidden' }}>
+                              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-primary)' }}>Logo Active</div>
+                              <div style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{shopProfile.shopLogoUrl.startsWith('data:') ? 'Base64 Local Image' : shopProfile.shopLogoUrl}</div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <input ref={logoFileRef} type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} />
+                        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                          <button type="button" onClick={() => logoFileRef.current?.click()}
+                            style={{ flex: 1, padding: '0.5rem', borderRadius: '0.45rem', background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', border: 'none', color: '#fff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', boxShadow: '0 2px 8px rgba(245,158,11,0.25)' }}>
+                            <Download size={13} /> Upload Image
+                          </button>
+                          <input type="text" value={shopProfile.shopLogoUrl?.startsWith('data:') ? '' : (shopProfile.shopLogoUrl || '')} onChange={e => setShopProfile(p => ({ ...p, shopLogoUrl: e.target.value }))} placeholder="or paste image URL"
+                            style={{ flex: 1.2, padding: '0.5rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem' }} />
+                        </div>
+
+                        {/* Logo Sizing & Shape Sliders */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.75rem', marginTop: '0.5rem' }}>
+                          <div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>
+                              <span>LOGO HEIGHT</span>
+                              <span style={{ color: accentColor, fontFamily: 'monospace' }}>{logoH}px</span>
+                            </div>
+                            <input
+                              type="range"
+                              min="32"
+                              max="80"
+                              value={logoH}
+                              onChange={e => updateCfg('logoSize', Number(e.target.value))}
+                              style={{ width: '100%', accentColor: accentColor, cursor: 'pointer' }}
+                            />
+                          </div>
+                          <div>
+                            <span style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>LOGO SHAPE</span>
+                            <div style={{ display: 'flex', gap: '0.3rem' }}>
+                              {[
+                                { id: 'square', label: 'Square' },
+                                { id: 'rounded', label: 'Rounded' },
+                                { id: 'circle', label: 'Circle' }
+                              ].map(s => (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() => updateCfg('logoShape', s.id)}
+                                  style={{
+                                    flex: 1,
+                                    padding: '0.25rem 0',
+                                    borderRadius: '0.35rem',
+                                    background: (cfg.logoShape || 'rounded') === s.id ? `${accentColor}20` : 'var(--bg-elevated)',
+                                    border: (cfg.logoShape || 'rounded') === s.id ? `1.5px solid ${accentColor}` : '1px solid var(--border-subtle)',
+                                    fontSize: '0.66rem',
+                                    fontWeight: 700,
+                                    color: (cfg.logoShape || 'rounded') === s.id ? accentColor : 'var(--text-secondary)',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  {s.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                </div>
+                  {/* 3. CONTACT DETAILS & ADDRESS OVERRIDES */}
+                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MapPin size={14} color="#3b82f6" /></div>
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Contact Details &amp; Header Overrides</span>
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.9rem' }}>
+                      Optionally override contact information printed specifically on bills and vouchers without altering your legal master profile.
+                    </div>
 
-                {/* ── COL 2: FIELD VISIBILITY + LICENCES ── */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      {/* Address Override */}
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                          <label style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Printed Address Override</label>
+                          {shopProfile.shopAddress && (
+                            <button type="button" onClick={() => updateCfg('headerAddress', shopProfile.shopAddress)}
+                              style={{ background: 'none', border: 'none', color: '#3b82f6', fontSize: '0.67rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                              Copy Master Address
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={cfg.headerAddress !== undefined ? cfg.headerAddress : ''}
+                          onChange={e => updateCfg('headerAddress', e.target.value)}
+                          placeholder={shopProfile.shopAddress || 'Enter full printed address'}
+                          style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                        />
+                      </div>
 
-                  {/* Core Field Visibility */}
+                      {/* Phone & GSTIN Overrides */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                            <label style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Phone / WhatsApp</label>
+                            {shopProfile.shopPhone && (
+                              <button type="button" onClick={() => updateCfg('headerPhone', shopProfile.shopPhone)}
+                                style={{ background: 'none', border: 'none', color: '#3b82f6', fontSize: '0.67rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                                Copy
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={cfg.headerPhone !== undefined ? cfg.headerPhone : ''}
+                            onChange={e => updateCfg('headerPhone', e.target.value)}
+                            placeholder={shopProfile.shopPhone || 'Enter phone number'}
+                            style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.25rem', textTransform: 'uppercase' }}>GSTIN Override</label>
+                          <input
+                            type="text"
+                            value={cfg.headerGstin !== undefined ? cfg.headerGstin : ''}
+                            onChange={e => updateCfg('headerGstin', e.target.value)}
+                            placeholder={shopProfile.shopGstin || 'Enter GSTIN'}
+                            style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Email & Website */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.25rem', textTransform: 'uppercase' }}>Email Address</label>
+                          <input
+                            type="email"
+                            value={cfg.headerEmail !== undefined ? cfg.headerEmail : ''}
+                            onChange={e => updateCfg('headerEmail', e.target.value)}
+                            placeholder={shopProfile.shopEmail || 'contact@company.com'}
+                            style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                            <label style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Website URL</label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.67rem', color: 'var(--text-tertiary)', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={cfg.showWebsite !== false}
+                                onChange={e => updateCfg('showWebsite', e.target.checked)}
+                                style={{ accentColor: '#3b82f6', width: 13, height: 13 }}
+                              />
+                              Show
+                            </label>
+                          </div>
+                          <input
+                            type="text"
+                            value={cfg.headerWebsite !== undefined ? cfg.headerWebsite : ''}
+                            onChange={e => updateCfg('headerWebsite', e.target.value)}
+                            placeholder="e.g. www.business.com"
+                            style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '0.45rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4. STATUTORY LICENCES & CUSTOM FIELDS */}
                   <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(16,185,129,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Shield size={14} color="#10b981" /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Core Fields</span>
+                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(16,185,129,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><ShieldCheck size={14} color="#10b981" /></div>
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Field Visibility &amp; Licences</span>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
                       <DesignerToggleRow fieldKey="reportHeaderShowLogo"    label="Company Logo"     icon={<Image size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
                       <DesignerToggleRow fieldKey="reportHeaderShowAddress" label="Address"          icon={<MapPin size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
                       <DesignerToggleRow fieldKey="reportHeaderShowPhone"   label="Phone / WhatsApp" icon={<Phone size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
                       <DesignerToggleRow fieldKey="reportHeaderShowGstin"   label="GSTIN Number"     icon={<Hash size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
                       <DesignerToggleRow fieldKey="reportHeaderShowEmail"   label="Email Address"    icon={<Mail size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
+                      <DesignerToggleRow fieldKey="reportHeaderShowLicences" label="Licences Section" icon={<Shield size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
                     </div>
-                  </div>
 
-                  {/* Licences & IDs Visibility */}
-                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem', flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Shield size={14} color="#7c3aed" /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                        {allProfiles[activeInd]?.shortLabel || activeInd} Licences &amp; IDs
-                      </span>
-                      <span style={{ fontSize: '0.68rem', marginLeft: 'auto', color: 'var(--text-tertiary)' }}>Shown on header</span>
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                      <DesignerToggleRow fieldKey="reportHeaderShowLicences" label="Show Licences Section" icon={<Shield size={13} />} shopProfile={shopProfile} setShopProfile={setShopProfile} />
-                      {shopProfile.reportHeaderShowLicences !== false && (<>
-                        <div style={{ height: 1, background: 'var(--border-subtle)', margin: '0.25rem 0' }} />
-                        {(currentIndObj?.licenses || []).map(lic => (
-                          <div key={lic.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.25rem 0' }}>
-                            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <Hash size={13} /> {lic.label}
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={lic.show !== false}
-                              onChange={e => updateIndustryLicense(activeInd, lic.id, 'show', e.target.checked)}
-                              style={{ accentColor: '#7c3aed', cursor: 'pointer', width: 15, height: 15 }}
-                            />
-                          </div>
-                        ))}
-                        {(normLics.customLicenses || []).filter(cl => (!cl.industryCode || cl.industryCode === activeInd)).map(cl => (
-                          <div key={cl.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.25rem 0' }}>
-                            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <Hash size={13} /> {cl.label}
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={cl.show !== false}
-                              onChange={e => updateCustomLicense(cl.id, 'show', e.target.checked)}
-                              style={{ accentColor: '#7c3aed', cursor: 'pointer', width: 15, height: 15 }}
-                            />
-                          </div>
-                        ))}
-                      </>)}
-                    </div>
-                    {/* Quick-edit licence values */}
+                    {/* Licences Section */}
                     {shopProfile.reportHeaderShowLicences !== false && (
-                      <div style={{ marginTop: '0.85rem', padding: '0.85rem', background: 'var(--bg-primary)', borderRadius: '0.6rem', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.2rem' }}>
-                          Quick-Edit {allProfiles[activeInd]?.shortLabel || activeInd} Licences
+                      <div style={{ padding: '0.85rem', background: 'var(--bg-primary)', borderRadius: '0.6rem', border: '1px solid var(--border-subtle)', marginBottom: '1rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>
+                          Active {allProfiles[activeInd]?.shortLabel || activeInd} Statutory Licences
                         </div>
-                        {(currentIndObj?.licenses || []).filter(l => l.show !== false).map(lic => (
-                          <div key={lic.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.35rem', paddingBottom: '0.35rem', borderBottom: '1px dashed var(--border-subtle)' }}>
-                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                          {(currentIndObj?.licenses || []).filter(l => l.show !== false).map(lic => (
+                            <div key={lic.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
                               <input
                                 type="text"
-                                value={lic.label || ''}
-                                onChange={e => updateIndustryLicense(activeInd, lic.id, 'label', e.target.value)}
-                                placeholder="Licence Title"
-                                title="Edit Licence Title"
-                                style={{ flex: 1, padding: '0.3rem 0.5rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.74rem', fontWeight: 700 }}
-                              />
-                              <input
-                                type="text"
-                                value={lic.shortLabel || ''}
+                                value={lic.shortLabel || lic.label || ''}
                                 onChange={e => updateIndustryLicense(activeInd, lic.id, 'shortLabel', e.target.value)}
                                 placeholder="TAG"
-                                title="Edit Header Tag (short prefix printed on reports & bills)"
-                                style={{ width: '85px', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: '#7c3aed', fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', fontFamily: 'monospace' }}
-                              />
-                            </div>
-                            <input
-                              type="text"
-                              value={lic.value || ''}
-                              onChange={e => updateIndustryLicense(activeInd, lic.id, 'value', e.target.value)}
-                              placeholder={lic.placeholder || `Enter ${lic.label || 'licence number'}`}
-                              style={{ width: '100%', padding: '0.38rem 0.55rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem', boxSizing: 'border-box' }}
-                            />
-                          </div>
-                        ))}
-                        {(normLics.customLicenses || []).filter(cl => (!cl.industryCode || cl.industryCode === activeInd) && cl.show !== false).map(cl => (
-                          <div key={cl.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.35rem', paddingBottom: '0.35rem', borderBottom: '1px dashed var(--border-subtle)' }}>
-                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                              <input
-                                type="text"
-                                value={cl.label || ''}
-                                onChange={e => updateCustomLicense(cl.id, 'label', e.target.value)}
-                                placeholder="Licence Title"
-                                title="Edit Licence Title"
-                                style={{ flex: 1, padding: '0.3rem 0.5rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.74rem', fontWeight: 700 }}
+                                style={{ width: '85px', padding: '0.35rem 0.5rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: '#7c3aed', fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', fontFamily: 'monospace' }}
                               />
                               <input
                                 type="text"
-                                value={cl.shortLabel || ''}
-                                onChange={e => updateCustomLicense(cl.id, 'shortLabel', e.target.value)}
-                                placeholder="TAG"
-                                title="Edit Header Tag"
-                                style={{ width: '85px', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: '#7c3aed', fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', fontFamily: 'monospace' }}
+                                value={lic.value || ''}
+                                onChange={e => updateIndustryLicense(activeInd, lic.id, 'value', e.target.value)}
+                                placeholder={lic.placeholder || `Enter ${lic.label || 'number'}`}
+                                style={{ flex: 1, padding: '0.35rem 0.55rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem' }}
                               />
                             </div>
-                            <input
-                              type="text"
-                              value={cl.value || ''}
-                              onChange={e => updateCustomLicense(cl.id, 'value', e.target.value)}
-                              placeholder="Licence Number"
-                              style={{ width: '100%', padding: '0.38rem 0.55rem', borderRadius: '0.35rem', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem', boxSizing: 'border-box' }}
-                            />
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
                     )}
+
+                    {/* Custom Fields Manager */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Custom Key-Value Header Rows</span>
+                        <button type="button" onClick={addCustomField} style={{ padding: '0.28rem 0.6rem', borderRadius: '0.4rem', background: 'linear-gradient(135deg, #3b82f6, #2563eb)', border: 'none', color: '#fff', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <Plus size={12} /> Add Row
+                        </button>
+                      </div>
+                      {customFields.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--text-tertiary)', fontSize: '0.75rem', background: 'var(--bg-primary)', borderRadius: '0.5rem', border: '1px dashed var(--border-subtle)' }}>
+                          No extra custom fields. Click "+ Add Row" for Bank A/C, Proprietor, PAN, etc.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                          {customFields.map(f => (
+                            <div key={f.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                              <input type="text" value={f.label} onChange={e => updateCustomField(f.id, 'label', e.target.value)} placeholder="Label (e.g. Bank A/C)" style={{ width: '38%', padding: '0.38rem 0.55rem', borderRadius: '0.35rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem' }} />
+                              <input type="text" value={f.value} onChange={e => updateCustomField(f.id, 'value', e.target.value)} placeholder="Value" style={{ flex: 1, padding: '0.38rem 0.55rem', borderRadius: '0.35rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.76rem' }} />
+                              <button type="button" onClick={() => removeCustomField(f.id)} style={{ padding: '0.35rem', borderRadius: '0.35rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><X size={12} /></button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                </>
+              ) : (
+                <>
+                  {/* 0. DOCUMENT TYPE SWITCHER + GLOBAL LANGUAGE PACK */}
+                  <div className="content-card" style={{ padding: '1.1rem 1.25rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.85rem' }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Select PDF Document to Customize</div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Configure header mode, paper format, sections, regional titles, stamps &amp; columns per document</div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Apply Language to All:</span>
+                        {[
+                          { code: 'EN', label: 'EN' },
+                          { code: 'MR', label: 'मराठी' },
+                          { code: 'HI', label: 'हिंदी' }
+                        ].map(l => (
+                          <button
+                            key={l.code}
+                            type="button"
+                            onClick={() => applyLocaleToAll(l.code)}
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border-subtle)',
+                              background: 'var(--bg-primary)',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {l.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      {DOCUMENT_PROFILES.map(prof => {
+                        const isActive = activeDocKey === prof.key;
+                        const docAccent = getDocConfigForKey(cfg, prof.key).accentColorOverride || accentColor;
+                        const isCustomized = Boolean(cfg.documents?.[prof.key]);
+                        return (
+                          <button
+                            key={prof.key}
+                            type="button"
+                            onClick={() => {
+                              setActiveDocKey(prof.key);
+                              setDesignerPreviewMode('voucher');
+                            }}
+                            style={{
+                              padding: '0.45rem 0.8rem',
+                              borderRadius: '0.6rem',
+                              border: `1.5px solid ${isActive ? docAccent : 'var(--border-subtle)'}`,
+                              background: isActive ? docAccent : 'var(--bg-primary)',
+                              color: isActive ? '#ffffff' : 'var(--text-primary)',
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              transition: 'all 0.12s ease'
+                            }}
+                          >
+                            <span>{prof.icon}</span>
+                            <span>{prof.shortLabel}</span>
+                            {isCustomized && !isActive && (
+                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: docAccent, display: 'inline-block' }} />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 1. PER-DOCUMENT SETTINGS EDITOR */}
+                  <div className="content-card" style={{ padding: '1.25rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <DocumentSettingsEditor
+                      docKey={activeDocKey}
+                      docCfg={activeDocCfg}
+                      globalAccent={accentColor}
+                      onChangeSetting={(key, val) => updateDocumentSetting(activeDocKey, key, val)}
+                      onApplyLocale={applyLocaleToDocument}
+                      onUploadStamp={handleStampUpload}
+                      onApplyStampAll={applyStampToAllDocs}
+                      onResetDoc={resetDocumentConfig}
+                      onTestPdf={handleTestDocumentPdf}
+                      testingPdf={testingDocPdf}
+                    />
+                  </div>
+
+                  {/* 2. PER-DOCUMENT COLUMN-LEVEL CUSTOMIZER */}
+                  <div className="content-card" style={{ padding: '1.25rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
+                    <DocumentColumnEditor
+                      columns={activeDocCfg.columns || []}
+                      defaultColumns={DOCUMENT_DEFAULTS_MAP[activeDocKey]?.columns || DEFAULT_VOUCHER_COLUMNS}
+                      toggles={activeDocCfg}
+                      onChangeColumns={(cols) => updateDocumentColumns(activeDocKey, cols)}
+                      onResetColumns={() => resetDocumentColumns(activeDocKey)}
+                      accentColor={activeDocCfg.accentColorOverride || accentColor}
+                      docLabel={activeDocProfile.shortLabel}
+                    />
+                  </div>
+                </>
+              )}
 
                 </div>
 
-                {/* ── COL 3: CUSTOM FIELDS + LIVE PREVIEW ── */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                {/* ── RIGHT WORKSPACE: STICKY LIVE WYSIWYG A4 CANVAS ── */}
+                <div style={{ position: 'sticky', top: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
 
-                  {/* Custom Fields Manager */}
-                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Hash size={14} color="#3b82f6" /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Custom Fields</span>
-                      <button onClick={addCustomField} style={{ marginLeft: 'auto', padding: '0.3rem 0.65rem', borderRadius: '0.4rem', background: 'linear-gradient(135deg, #3b82f6, #2563eb)', border: 'none', color: '#fff', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                        + Add Field
+                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem', boxShadow: 'none' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: `${accentColor}20`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layout size={14} color={accentColor} /></div>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-primary)' }}>Live WYSIWYG A4 Sheet</div>
+                        <div style={{ fontSize: '0.67rem', color: 'var(--text-tertiary)' }}>Pixel-perfect live representation of your PDF document</div>
+                      </div>
+                      <span style={{ marginLeft: 'auto', fontSize: '0.68rem', padding: '0.15rem 0.55rem', background: `${accentColor}18`, border: `1px solid ${accentColor}40`, borderRadius: '0.35rem', fontWeight: 800, color: accentColor }}>100% SCALE</span>
+                    </div>
+
+                    {/* Preview Scale & Mode Switcher */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', background: 'var(--bg-primary)', padding: '0.4rem 0.6rem', borderRadius: '0.6rem', border: '1px solid var(--border-subtle)' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Preview Document Mode:</span>
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setDesignerPreviewMode('header')}
+                          style={{
+                            padding: '0.35rem 0.75rem',
+                            borderRadius: '0.45rem',
+                            background: !isVoucherPreview ? accentColor : 'transparent',
+                            color: !isVoucherPreview ? '#ffffff' : 'var(--text-secondary)',
+                            border: 'none',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          Header Only
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDesignerPreviewMode('voucher')}
+                          style={{
+                            padding: '0.35rem 0.75rem',
+                            borderRadius: '0.45rem',
+                            background: isVoucherPreview ? accentColor : 'transparent',
+                            color: isVoucherPreview ? '#ffffff' : 'var(--text-secondary)',
+                            border: 'none',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          Full {isVoucherPreview ? activeDocProfile.shortLabel : 'Document'} PDF
+                        </button>
+                      </div>
+                    </div>
+
+                    {isVoucherPreview ? (
+                      <DocumentLivePreview
+                        docKey={activeDocKey}
+                        docCfg={activeDocCfg}
+                        headerHtml={renderedHeaderCanvas}
+                        shopProfile={shopProfile}
+                        cfg={cfg}
+                      />
+                    ) : (
+                      <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', boxShadow: 'none' }}>
+                        {renderedHeaderCanvas}
+
+                        {/* SIMULATED INVOICE BODY (Spatial Context) */}
+                        <div style={{ marginTop: '0.85rem', background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '0.45rem', padding: '0.75rem', opacity: 0.75 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.35rem', marginBottom: '0.5rem' }}>
+                            <span style={{ fontSize: '0.65rem', fontWeight: 800, color: accentColor, textTransform: 'uppercase' }}>TAX INVOICE / STATEMENT PREVIEW</span>
+                            <span style={{ fontSize: '0.58rem', color: '#94a3b8' }}>INVOICE #: INV-2026-0842</span>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr 50px 40px 55px', gap: '0.3rem', fontSize: '0.56rem', color: '#64748b', fontWeight: 700, borderBottom: '1px solid #f1f5f9', paddingBottom: '0.25rem' }}>
+                            <span>#</span>
+                            <span>Item Description</span>
+                            <span>HSN</span>
+                            <span>Qty</span>
+                            <span style={{ textAlign: 'right' }}>Amount</span>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr 50px 40px 55px', gap: '0.3rem', fontSize: '0.56rem', color: '#334155', padding: '0.25rem 0' }}>
+                            <span>1</span>
+                            <span>Standard Commercial Billing Item</span>
+                            <span>3102</span>
+                            <span>10 Bags</span>
+                            <span style={{ textAlign: 'right', fontWeight: 700 }}>₹ 14,500.00</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ marginTop: '0.85rem', padding: '0.55rem 0.75rem', background: `${accentColor}0d`, borderRadius: '0.5rem', border: `1px solid ${accentColor}30`, fontSize: '0.71rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'flex-start', gap: '0.45rem' }}>
+                      <FileText size={13} color={accentColor} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>This preview updates instantaneously. Click <strong style={{ color: 'var(--text-primary)' }}>Save Header Design</strong> to write directly to your billing database.</span>
+                    </div>
+
+                    <div data-setting-card="header-designer" style={{ marginTop: '0.85rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={resetToDefaults}
+                        className="btn btn-secondary"
+                        style={{ padding: '0.85rem 1rem', borderRadius: '0.65rem', fontWeight: 700, fontSize: '0.84rem' }}
+                      >
+                        <RotateCcw size={15} /> Reset Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveShopProfile}
+                        disabled={savingShopProfile}
+                        style={{
+                          flex: 1, padding: '0.85rem', borderRadius: '0.65rem',
+                          background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none', color: '#fff',
+                          fontWeight: 800, fontSize: '0.9rem', cursor: savingShopProfile ? 'not-allowed' : 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
+                          boxShadow: '0 4px 14px rgba(16,185,129,0.3)', opacity: savingShopProfile ? 0.7 : 1
+                        }}
+                      >
+                        <CheckCircle2 size={18} className={savingShopProfile ? 'spin' : ''} />
+                        {savingShopProfile ? 'Saving Header Design...' : 'Save Header Design'}
                       </button>
                     </div>
-                    {customFields.length === 0 ? (
-                      <div style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-tertiary)', fontSize: '0.78rem', background: 'var(--bg-primary)', borderRadius: '0.5rem', border: '2px dashed var(--border-subtle)' }}>
-                        <Hash size={20} style={{ opacity: 0.3, marginBottom: '0.35rem' }} />
-                        <div>No custom fields yet.</div>
-                        <div style={{ fontSize: '0.68rem', marginTop: '0.2rem' }}>Click "+ Add Field" to add extra info rows to your report header (e.g. Proprietor Name, Bank A/C, etc.)</div>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                        {customFields.map(f => (
-                          <div key={f.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                            <input type="text" value={f.label} onChange={e => updateCustomField(f.id, 'label', e.target.value)} placeholder="Label" style={{ width: '38%', padding: '0.42rem 0.55rem', borderRadius: '0.4rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.78rem' }} />
-                            <input type="text" value={f.value} onChange={e => updateCustomField(f.id, 'value', e.target.value)} placeholder="Value" style={{ flex: 1, padding: '0.42rem 0.55rem', borderRadius: '0.4rem', background: 'var(--bg-primary)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '0.78rem' }} />
-                            <button onClick={() => removeCustomField(f.id)} style={{ padding: '0.38rem', borderRadius: '0.35rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><X size={12} /></button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Live Preview */}
-                  <div className="content-card" style={{ padding: '1.4rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1rem', flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-                      <div style={{ width: 28, height: 28, borderRadius: '0.45rem', background: `${accentColor}20`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layout size={14} color={accentColor} /></div>
-                      <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Live Preview</span>
-                      <span style={{ marginLeft: 'auto', fontSize: '0.68rem', padding: '0.12rem 0.45rem', background: `${accentColor}18`, border: `1px solid ${accentColor}40`, borderRadius: '0.3rem', fontWeight: 800, color: accentColor }}>WYSIWYG</span>
-                    </div>
-
-                    <div style={{ border: `2px solid ${accentColor}40`, borderRadius: '0.65rem', padding: '0.85rem 1rem', background: '#fff', boxShadow: `0 4px 14px ${accentColor}14`, fontSize: '0', overflowX: 'auto' }}>
-
-                      {/* ── CENTERED ── */}
-                      {layout === 'centered' && (
-                        <div style={{ textAlign: 'center', fontFamily: 'serif' }}>
-                          {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: 44, marginBottom: 4, objectFit: 'contain', display: 'block', margin: '0 auto 6px' }} />}
-                          <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#111', textTransform: 'uppercase', letterSpacing: '0.04em', borderBottom: `2px solid ${accentColor}`, paddingBottom: 3, marginBottom: 3, display: 'inline-block' }}>{previewName}</div>
-                          {previewTagline && <div style={{ fontSize: '0.65rem', color: accentColor, fontWeight: 700, marginBottom: 3 }}>{previewTagline}</div>}
-                          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.4rem 0.9rem', fontSize: '0.62rem', color: '#555', marginTop: 3 }}>
-                            {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                            {shopProfile.reportHeaderShowPhone !== false && <span>📞 {previewPhone}</span>}
-                            {shopProfile.reportHeaderShowGstin !== false && previewGstin && <span>GSTIN: {previewGstin}</span>}
-                            {shopProfile.reportHeaderShowEmail !== false && previewEmail && <span>✉ {previewEmail}</span>}
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
-                            <div style={{ marginTop: 5, paddingTop: 4, borderTop: '1px solid #eee', display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.8rem', justifyContent: 'center', fontSize: '0.58rem', color: '#666' }}>
-                              {previewLicences.map((l, i) => <span key={i}>{l}</span>)}
-                            </div>
-                          )}
-                          {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.6rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                        </div>
-                      )}
-
-                      {/* ── LOGO + INFO ── */}
-                      {layout === 'left-logo' && (
-                        <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start', fontFamily: 'serif' }}>
-                          {shopProfile.reportHeaderShowLogo !== false && (
-                            <div style={{ width: 48, height: 48, borderRadius: '0.45rem', background: `${accentColor}18`, border: `1px solid ${accentColor}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
-                              {shopProfile.shopLogoUrl ? <img src={shopProfile.shopLogoUrl} alt="L" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <Building2 size={22} color={accentColor} />}
-                            </div>
-                          )}
-                          <div style={{ flex: 1, borderLeft: `3px solid ${accentColor}`, paddingLeft: '0.6rem' }}>
-                            <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#111', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{previewName}</div>
-                            {previewTagline && <div style={{ fontSize: '0.62rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.7rem', fontSize: '0.59rem', color: '#555', marginTop: 2 }}>
-                              {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                              {shopProfile.reportHeaderShowPhone !== false && <span>📞 {previewPhone}</span>}
-                              {shopProfile.reportHeaderShowGstin !== false && previewGstin && <span>GSTIN: {previewGstin}</span>}
-                              {shopProfile.reportHeaderShowEmail !== false && previewEmail && <span>✉ {previewEmail}</span>}
-                            </div>
-                            {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
-                              <div style={{ marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.6rem', fontSize: '0.56rem', color: '#666' }}>{previewLicences.map((l, i) => <span key={i}>{l}</span>)}</div>
-                            )}
-                            {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.56rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* ── COMPACT ── */}
-                      {layout === 'compact' && (
-                        <div style={{ fontFamily: 'serif' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem', borderBottom: `2px solid ${accentColor}`, paddingBottom: 4, marginBottom: 4 }}>
-                            <div>
-                              <div style={{ fontSize: '0.85rem', fontWeight: 900, color: '#111', textTransform: 'uppercase' }}>{previewName}</div>
-                              {previewTagline && <div style={{ fontSize: '0.6rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
-                            </div>
-                            <div style={{ fontSize: '0.6rem', color: '#555', textAlign: 'right' }}>
-                              {shopProfile.reportHeaderShowPhone !== false && <div>📞 {previewPhone}</div>}
-                              {shopProfile.reportHeaderShowGstin !== false && previewGstin && <div>GSTIN: {previewGstin}</div>}
-                            </div>
-                          </div>
-                          {shopProfile.reportHeaderShowAddress !== false && previewAddr && <div style={{ fontSize: '0.58rem', color: '#555' }}>📍 {previewAddr}</div>}
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.6rem', fontSize: '0.55rem', color: '#666', marginTop: 3 }}>{previewLicences.map((l, i) => <span key={i}>{l}</span>)}</div>}
-                          {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.56rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                        </div>
-                      )}
-
-                      {/* ── BOXED ── */}
-                      {layout === 'boxed' && (
-                        <div style={{ border: `2px solid ${accentColor}`, borderRadius: '0.5rem', padding: '0.65rem', textAlign: 'center', fontFamily: 'serif' }}>
-                          {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && <img src={shopProfile.shopLogoUrl} alt="L" style={{ height: 36, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />}
-                          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#111', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>{previewName}</div>
-                          {previewTagline && <div style={{ fontSize: '0.62rem', color: accentColor, fontWeight: 700, marginBottom: 3 }}>{previewTagline}</div>}
-                          <div style={{ height: 1, background: accentColor, margin: '4px 0', opacity: 0.4 }} />
-                          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.3rem 0.75rem', fontSize: '0.59rem', color: '#555' }}>
-                            {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                            {shopProfile.reportHeaderShowPhone !== false && <span>📞 {previewPhone}</span>}
-                            {shopProfile.reportHeaderShowGstin !== false && previewGstin && <span>GSTIN: {previewGstin}</span>}
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.6rem', justifyContent: 'center', fontSize: '0.55rem', color: '#666' }}>{previewLicences.map((l, i) => <span key={i}>{l}</span>)}</div>}
-                          {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.58rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                        </div>
-                      )}
-
-                      {/* ── BANNER ── */}
-                      {layout === 'banner' && (
-                        <div style={{ background: `linear-gradient(135deg, ${accentColor}18 0%, ${accentColor}06 100%)`, border: `1px solid ${accentColor}40`, borderRadius: '0.5rem', padding: '0.65rem 0.85rem', fontFamily: 'serif' }}>
-                          <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: 4 }}>
-                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: accentColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
-                              {shopProfile.shopLogoUrl ? <img src={shopProfile.shopLogoUrl} alt="L" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={18} color="#fff" />}
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#111', textTransform: 'uppercase' }}>{previewName}</div>
-                              {previewTagline && <div style={{ fontSize: '0.62rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.7rem', fontSize: '0.59rem', color: '#555' }}>
-                            {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                            {shopProfile.reportHeaderShowPhone !== false && <span>📞 {previewPhone}</span>}
-                            {shopProfile.reportHeaderShowGstin !== false && previewGstin && <span>GSTIN: {previewGstin}</span>}
-                            {shopProfile.reportHeaderShowEmail !== false && previewEmail && <span>✉ {previewEmail}</span>}
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.5rem', fontSize: '0.55rem', color: '#666' }}>{previewLicences.map((l, i) => <span key={i}>{l}</span>)}</div>}
-                          {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.57rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                        </div>
-                      )}
-
-                      {/* ── TWO COLUMN ── */}
-                      {layout === 'two-col' && (
-                        <div style={{ fontFamily: 'serif', borderBottom: `2px solid ${accentColor}`, paddingBottom: 5, marginBottom: 4 }}>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignItems: 'start' }}>
-                            <div>
-                              {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl && <img src={shopProfile.shopLogoUrl} alt="L" style={{ height: 30, objectFit: 'contain', marginBottom: 3 }} />}
-                              <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#111', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{previewName}</div>
-                              {previewTagline && <div style={{ fontSize: '0.6rem', color: accentColor, fontWeight: 700 }}>{previewTagline}</div>}
-                              {shopProfile.reportHeaderShowAddress !== false && previewAddr && <div style={{ fontSize: '0.57rem', color: '#555', marginTop: 2 }}>📍 {previewAddr}</div>}
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                              {shopProfile.reportHeaderShowPhone !== false && <div style={{ fontSize: '0.62rem', color: '#444', fontWeight: 700 }}>📞 {previewPhone}</div>}
-                              {shopProfile.reportHeaderShowGstin !== false && previewGstin && <div style={{ fontSize: '0.59rem', color: '#555' }}>GSTIN: {previewGstin}</div>}
-                              {shopProfile.reportHeaderShowEmail !== false && previewEmail && <div style={{ fontSize: '0.57rem', color: '#555' }}>✉ {previewEmail}</div>}
-                              {customFields.filter(f => f.value).map(f => <div key={f.id} style={{ fontSize: '0.57rem', color: '#555' }}><strong>{f.label}:</strong> {f.value}</div>)}
-                            </div>
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.5rem', fontSize: '0.55rem', color: '#666', marginTop: 5, borderTop: `1px dashed ${accentColor}40`, paddingTop: 3 }}>{previewLicences.map((l, i) => <span key={i}>{l}</span>)}</div>}
-                        </div>
-                      )}
-
-                      {/* ── MINIMAL (WITH LOGO) ── */}
-                      {(layout === 'minimal-logo' || layout === 'minimal') && (
-                        <div style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', padding: '0.2rem 0' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', borderBottom: `1.5px solid ${accentColor}`, paddingBottom: '0.45rem', marginBottom: '0.4rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                              {shopProfile.reportHeaderShowLogo !== false && shopProfile.shopLogoUrl ? (
-                                <img src={shopProfile.shopLogoUrl} alt="Logo" style={{ height: 36, width: 36, objectFit: 'contain', borderRadius: '0.35rem' }} />
-                              ) : (
-                                shopProfile.reportHeaderShowLogo !== false && (
-                                  <div style={{ width: 32, height: 32, borderRadius: '0.35rem', background: `${accentColor}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                    <Building2 size={16} color={accentColor} />
-                                  </div>
-                                )
-                              )}
-                              <div>
-                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em', lineHeight: 1.2 }}>{previewName}</div>
-                                {previewTagline && <div style={{ fontSize: '0.6rem', color: accentColor, fontWeight: 600, marginTop: 1 }}>{previewTagline}</div>}
-                              </div>
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                              {shopProfile.reportHeaderShowGstin !== false && previewGstin && <div style={{ fontSize: '0.6rem', fontWeight: 700, color: '#334155' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{previewGstin}</span></div>}
-                              {shopProfile.reportHeaderShowPhone !== false && <div style={{ fontSize: '0.58rem', color: '#64748b', fontWeight: 600 }}>📞 {previewPhone}</div>}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 0.55rem', fontSize: '0.58rem', color: '#64748b' }}>
-                            {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                            {shopProfile.reportHeaderShowEmail !== false && previewEmail && <span>• ✉ {previewEmail}</span>}
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.45rem', fontSize: '0.53rem', color: '#475569', marginTop: 4, paddingTop: 3, borderTop: '1px dashed #e2e8f0' }}>
-                              {previewLicences.map((l, i) => (
-                                <span key={i} style={{ background: '#f1f5f9', padding: '1px 5px', borderRadius: '3px', fontFamily: 'monospace' }}>{l}</span>
-                              ))}
-                            </div>
-                          )}
-                          {customFields.filter(f => f.value).map(f => (
-                            <div key={f.id} style={{ fontSize: '0.56rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* ── MINIMAL (WITHOUT LOGO / PURE TEXT) ── */}
-                      {layout === 'minimal-text' && (
-                        <div style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', padding: '0.2rem 0' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: `1.5px solid ${accentColor}`, paddingBottom: '0.45rem', marginBottom: '0.4rem' }}>
-                            <div>
-                              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a', letterSpacing: '0.02em', textTransform: 'uppercase' }}>{previewName}</div>
-                              {previewTagline && <div style={{ fontSize: '0.6rem', color: accentColor, fontWeight: 600, marginTop: 1 }}>{previewTagline}</div>}
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                              {shopProfile.reportHeaderShowGstin !== false && previewGstin && <div style={{ fontSize: '0.6rem', fontWeight: 700, color: '#334155' }}>GSTIN: <span style={{ fontFamily: 'monospace' }}>{previewGstin}</span></div>}
-                              {shopProfile.reportHeaderShowPhone !== false && <div style={{ fontSize: '0.58rem', color: '#64748b', fontWeight: 600 }}>📞 {previewPhone}</div>}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 0.55rem', fontSize: '0.58rem', color: '#64748b' }}>
-                            {shopProfile.reportHeaderShowAddress !== false && previewAddr && <span>📍 {previewAddr}</span>}
-                            {shopProfile.reportHeaderShowEmail !== false && previewEmail && <span>• ✉ {previewEmail}</span>}
-                          </div>
-                          {shopProfile.reportHeaderShowLicences !== false && previewLicences.length > 0 && (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.45rem', fontSize: '0.53rem', color: '#475569', marginTop: 4, paddingTop: 3, borderTop: '1px dashed #e2e8f0' }}>
-                              {previewLicences.map((l, i) => (
-                                <span key={i} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '1px 5px', borderRadius: '3px', fontFamily: 'monospace' }}>{l}</span>
-                              ))}
-                            </div>
-                          )}
-                          {customFields.filter(f => f.value).map(f => (
-                            <div key={f.id} style={{ fontSize: '0.56rem', color: '#64748b', marginTop: 2 }}><strong>{f.label}:</strong> {f.value}</div>
-                          ))}
-                        </div>
-                      )}
-
-                      {shopProfile.reportHeaderCustomNote && <div style={{ fontSize: '0.55rem', color: '#888', marginTop: 5, textAlign: 'center', fontStyle: 'italic' }}>{shopProfile.reportHeaderCustomNote}</div>}
-                    </div>
-
-                    <div style={{ marginTop: '0.75rem', padding: '0.55rem 0.75rem', background: `${accentColor}0d`, borderRadius: '0.5rem', border: `1px solid ${accentColor}30`, fontSize: '0.71rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'flex-start', gap: '0.45rem' }}>
-                      <FileText size={12} color={accentColor} style={{ flexShrink: 0, marginTop: 1 }} />
-                      <span>This preview updates in real-time. Changes are applied when you click <strong style={{ color: 'var(--text-primary)' }}>Save Header Design</strong>.</span>
-                    </div>
-
-                    <button
-                      onClick={handleSaveShopProfile}
-                      disabled={savingShopProfile}
-                      style={{
-                        marginTop: '1rem', width: '100%', padding: '0.85rem', borderRadius: '0.65rem',
-                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none', color: '#fff',
-                        fontWeight: 800, fontSize: '0.9rem', cursor: savingShopProfile ? 'not-allowed' : 'pointer',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                        boxShadow: '0 4px 14px rgba(16,185,129,0.3)', opacity: savingShopProfile ? 0.7 : 1
-                      }}
-                    >
-                      <CheckCircle2 size={18} className={savingShopProfile ? 'spin' : ''} />
-                      {savingShopProfile ? 'Saving Header Design...' : 'Save Header Design'}
-                    </button>
                   </div>
 
                 </div>
+
               </div>
             </div>
           );
         })()}
 
 
-        {/* ── TAB: WHATSAPP SETTINGS (RELOCATED TO WHATSAPP SUITE) ── */}
-        {activeSettingsTab === 'whatsapp' && (
-          <div className="content-card" style={{ textAlign: 'center', padding: '3.5rem 2rem', maxWidth: '720px', margin: '1.5rem auto' }}>
-            <div style={{ width: '68px', height: '68px', borderRadius: '50%', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid rgba(34, 197, 94, 0.25)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem' }}>
-              <Smartphone size={32} color="#22c55e" />
-            </div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.6rem' }}>
-              WhatsApp Settings Have Moved!
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6, marginBottom: '1.75rem' }}>
-              All WhatsApp configurations, Anti-Ban throttling controls, Message Customization studios, and Diagnostic loggers are now managed directly inside the dedicated <strong>WhatsApp Suite</strong>.
-            </p>
-            <button
-              onClick={() => window.location.href = '/whatsapp-suite/settings'}
-              style={{
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '0.6rem',
-                padding: '0.75rem 1.75rem',
-                fontSize: '0.95rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
-              }}
-            >
-              Open WhatsApp Suite Settings &rarr;
-            </button>
-          </div>
-        )}
-
         {/* ═══════════════════════════════════════════════════════════════ */}
-        {/* ── UNIFIED TAB: ALL BUSY SETTINGS (BUSY ERP SUITE) ── */}
+        {/* ── UNIFIED TAB: ALL BUSY SETTINGS (ERP SUITE) ── */}
         {/* ═══════════════════════════════════════════════════════════════ */}
         {(activeSettingsTab === 'busy' || activeSettingsTab === 'sync' || activeSettingsTab === 'audit-doctor' || activeSettingsTab === 'resources' || activeSettingsTab === 'integration') && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', width: '100%' }}>
             
-            {/* ── Sub-Navigation Pill Header for Busy ERP ── */}
+            {/* ── Flattened Single-Row ERP Connectors & Tools Bar ── */}
             <div style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '0.75rem',
+              gap: '0.65rem',
               background: 'var(--bg-secondary)',
-              padding: '0.85rem 1.15rem',
+              padding: '0.8rem 1rem',
               borderRadius: 'var(--radius-lg)',
               border: '1px solid var(--border-subtle)',
               flexWrap: 'wrap',
               boxShadow: 'var(--shadow-sm)'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <span style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  color: 'var(--text-secondary)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  marginRight: '0.35rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.4rem'
-                }}>
-                  <Layers size={15} style={{ color: '#10b981' }} /> ERP Suite:
-                </span>
-                {[
-                  { id: 'busy', label: 'Busy', icon: Database, badge: 'Live BDS' },
-                  { id: 'tally', label: 'Tally', icon: Server, badge: 'Port 9000' },
-                  { id: 'adv', label: 'Adv', icon: FolderOpen, badge: 'PFA 9.1' },
-                  { id: 'all', label: 'View All', icon: Layers },
-                ].map(sub => {
-                  const isSubActive = busySubTab === sub.id || (sub.id === 'busy' && (busySubTab === 'sync' || busySubTab === 'mapping' || busySubTab === 'audit' || busySubTab === 'resources' || busySubTab === 'integration'));
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {allowedErpSubTabs.map(sub => {
+                  const isSubActive = busySubTab === sub.id || (sub.id === 'busy' && busySubTab === 'sync');
                   const SubIcon = sub.icon;
                   return (
                     <button
@@ -3767,369 +5061,123 @@ const SettingsDashboard = () => {
                       onClick={() => setBusySubTab(sub.id)}
                       className={`btn btn-sm ${isSubActive ? 'btn-primary' : 'btn-ghost'}`}
                       style={{
-                        fontSize: '0.8rem',
-                        padding: '0.42rem 0.9rem',
+                        fontSize: '0.78rem',
+                        padding: '0.38rem 0.78rem',
                         borderRadius: 'var(--radius-md)',
-                        fontWeight: isSubActive ? 800 : 500,
+                        fontWeight: isSubActive ? 700 : 500,
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '0.45rem',
-                        boxShadow: isSubActive ? '0 2px 8px rgba(16, 185, 129, 0.25)' : 'none'
+                        gap: '0.4rem'
                       }}
                     >
-                      <SubIcon size={14} />
+                      <SubIcon size={13} />
                       <span>{sub.label}</span>
-                      {sub.badge && (
-                        <span style={{
-                          fontSize: '0.66rem',
-                          padding: '0.1rem 0.4rem',
-                          borderRadius: '999px',
-                          background: isSubActive ? 'rgba(255, 255, 255, 0.25)' : 'var(--bg-subtle)',
-                          color: isSubActive ? '#fff' : 'var(--text-tertiary)',
-                          fontWeight: 700
-                        }}>
-                          {sub.badge}
-                        </span>
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '999px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  color: '#10b981',
-                  border: '1px solid rgba(16, 185, 129, 0.25)'
-                }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                  {bdsWatcher?.status === 'ACTIVE' ? 'Live BDS Sync Active' : 'ERP Suite Connected'}
-                </span>
-              </div>
-            </div>
-
-            {/* Inner Busy Tools Filter Pills (Shown when Busy tab is active) */}
-            {(busySubTab === 'busy' || busySubTab === 'sync' || busySubTab === 'mapping' || busySubTab === 'audit' || busySubTab === 'resources' || busySubTab === 'integration') && (
-              <div style={{
-                display: 'flex',
+              <span style={{
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                flexWrap: 'wrap',
-                padding: '0.4rem 0.85rem',
-                background: 'var(--bg-elevated)',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--border-subtle)',
-                fontSize: '0.74rem'
+                padding: '0.24rem 0.65rem',
+                borderRadius: '999px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                background: 'rgba(16, 185, 129, 0.12)',
+                color: '#10b981',
+                border: '1px solid rgba(16, 185, 129, 0.25)'
               }}>
-                <span style={{ fontWeight: 700, color: 'var(--text-tertiary)', marginRight: '0.25rem' }}>
-                  Busy Tools & Data:
-                </span>
-                {[
-                  { id: 'busy', label: 'All Busy Data & Sync' },
-                  { id: 'sync', label: 'Sync & BDS Watcher' },
-                  { id: 'mapping', label: 'Item Master Mapping' },
-                  { id: 'audit', label: 'Ledger Audit Doctor' },
-                  { id: 'resources', label: 'Format Resources' },
-                  ...(!isDemoSession ? [{ id: 'integration', label: 'API & Integration' }] : [])
-                ].map(tool => (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => setBusySubTab(tool.id)}
-                    style={{
-                      padding: '0.22rem 0.6rem',
-                      borderRadius: '4px',
-                      border: 'none',
-                      background: busySubTab === tool.id ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
-                      color: busySubTab === tool.id ? '#10b981' : 'var(--text-secondary)',
-                      fontWeight: busySubTab === tool.id ? 700 : 500,
-                      cursor: 'pointer',
-                      fontSize: '0.73rem',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {tool.label}
-                  </button>
-                ))}
-              </div>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+                {activeSoftwareKey === 'BUSY'
+                  ? (bdsWatcher?.status === 'ACTIVE' ? 'Live BDS Sync Active' : 'Busy ERP Connected')
+                  : activeSoftwareKey === 'TALLY'
+                    ? 'TallyPrime XML Gateway'
+                    : activeSoftwareKey === 'ADV'
+                      ? 'AdvPACK / PFA 9.1 Live'
+                      : `${activeSoftwareMeta?.shortLabel || 'ERP'} Connected`}
+              </span>
+            </div>
+
+            {/* ── SUB-SECTION: CONNECTORS CENTRAL HUB ── */}
+            {busySubTab === 'hub' && (
+              <SyncConnectorsHub onSelectConnector={(id) => setBusySubTab(id)} />
             )}
 
             {/* ── SUB-SECTION: TALLYPRIME CONNECTOR ── */}
-            {(busySubTab === 'tally' || busySubTab === 'all') && (
+            {busySubTab === 'tally' && (
               <TallyConnectorPanel initialTab="tally" />
             )}
 
             {/* ── SUB-SECTION: ADVPACK / PFA 9.1 CONNECTOR ── */}
-            {(busySubTab === 'adv' || busySubTab === 'all') && (
+            {busySubTab === 'adv' && (
               <AdvConnectorPanel />
             )}
 
+            {/* ── SUB-SECTION: VYAPAR CONNECTOR ── */}
+            {busySubTab === 'vyapar' && (
+              <VyaparConnectorPanel />
+            )}
+
+            {/* ── SUB-SECTION: MARG ERP 9+ CONNECTOR ── */}
+            {busySubTab === 'marg' && (
+              <MargConnectorPanel />
+            )}
+
+            {/* ── SUB-SECTION: MYBILLBOOK CONNECTOR ── */}
+            {busySubTab === 'mybillbook' && (
+              <MyBillBookConnectorPanel />
+            )}
+
+            {/* ── SUB-SECTION: UNIVERSAL / CLOUD ERP CONNECTOR ── */}
+            {busySubTab === 'universal' && (
+              <UniversalConnectorPanel />
+            )}
+
             {/* ── SUB-SECTION: SYNC & BDS WATCHER (BUSY) ── */}
-            {(busySubTab === 'busy' || busySubTab === 'sync' || busySubTab === 'all') && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
+            {(busySubTab === 'busy' || busySubTab === 'sync') && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }} data-setting-card="erp-sync-root">
                 {busySubTab === 'busy' && (
                   <TallyConnectorPanel initialTab="busy" />
                 )}
-            {/* ── TARGET SOFTWARE DATA DIRECTORY CONFIGURATION CARD ── */}
-            <div className="content-card" style={{ width: '100%', padding: '1.75rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxSizing: 'border-box' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                  <div style={{
-                    width: '44px', height: '44px', borderRadius: '12px',
-                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(217, 119, 6, 0.2) 100%)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#f59e0b'
-                  }}>
-                    <Folder size={22} />
-                  </div>
+
+                {/* Compact Data Folder Summary (Machine setup lives on Login Hub) */}
+                <div className="content-card" style={{ padding: '1.15rem 1.35rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.85rem' }}>
                   <div>
-                    <h2 className="content-card-title" style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700 }}>
-                      Target Software Data Directory
-                    </h2>
-                    <p style={{ margin: '0.25rem 0 0 0', color: 'var(--text-tertiary)', fontSize: '0.84rem' }}>
-                      Change and configure where Busy ERP stores company databases on this machine or across LAN
-                    </p>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
+                      Configured ERP Data Directory
+                    </div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace', marginTop: '0.15rem' }}>
+                      {folderPath || 'Not configured'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleAutoRegisterCompanies()}
+                      disabled={autoRegisteringCompanies}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      {autoRegisteringCompanies ? <RefreshCw size={14} className="spin" /> : <Sparkles size={14} />}
+                      <span>{autoRegisteringCompanies ? 'Registering…' : 'Auto-Register Disk Companies'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openBrowser(folderPath)}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <FolderOpen size={14} /> Browse Folder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent('busysync:open-datapath'))}
+                      className="btn btn-primary btn-sm"
+                    >
+                      <Building2 size={14} /> Manage Companies (Alt+D)
+                    </button>
                   </div>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleAutoRegisterCompanies()}
-                    disabled={autoRegisteringCompanies}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      padding: '0.5rem 0.95rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(16, 185, 129, 0.12)',
-                      border: '1px solid rgba(16, 185, 129, 0.4)',
-                      color: '#10b981',
-                      borderRadius: '0.65rem',
-                      cursor: autoRegisteringCompanies ? 'wait' : 'pointer',
-                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.15)'
-                    }}
-                    title="Auto-detect all COMPXXXX company folders from disk and synchronize their Financial Years"
-                  >
-                    {autoRegisteringCompanies ? <RefreshCw size={14} className="spin" /> : <Sparkles size={14} />}
-                    <span>{autoRegisteringCompanies ? 'Registering…' : 'Auto-Register Disk Companies'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('busysync:open-datapath'))}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      padding: '0.5rem 0.85rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(245, 158, 11, 0.1)',
-                      border: '1px solid rgba(245, 158, 11, 0.35)',
-                      color: '#f59e0b',
-                      borderRadius: '0.65rem',
-                      cursor: 'pointer'
-                    }}
-                    title="Open Software Data Directory & Company Manager Modal (Alt+D)"
-                  >
-                    <Building2 size={14} />
-                    <span>Company Manager (Alt+D)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openBrowser(folderPath)}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      padding: '0.5rem 0.85rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: 'rgba(59, 130, 246, 0.1)',
-                      border: '1px solid rgba(59, 130, 246, 0.35)',
-                      color: '#3b82f6',
-                      borderRadius: '0.65rem',
-                      cursor: 'pointer'
-                    }}
-                    title="Open in-app directory explorer"
-                  >
-                    <FolderOpen size={14} />
-                    <span>Browse</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => pickFolderNative(folderPath)}
-                    disabled={pickingFolder}
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      padding: '0.5rem 0.85rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      background: pickingFolder ? 'rgba(59,130,246,0.05)' : 'var(--glass-bg-subtle)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                      borderRadius: '0.65rem',
-                      cursor: pickingFolder ? 'wait' : 'pointer',
-                      opacity: pickingFolder ? 0.7 : 1
-                    }}
-                    title="Open native Windows folder picker dialog"
-                  >
-                    {pickingFolder ? <RefreshCw size={14} className="spin" /> : <HardDrive size={14} />}
-                    <span>{pickingFolder ? 'Opening…' : 'Windows Picker'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Path Input Row */}
-              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                <div style={{ position: 'relative', flex: 1, minWidth: '280px' }}>
-                  <input
-                    type="text"
-                    value={folderPath}
-                    onChange={(e) => setFolderPath(e.target.value)}
-                    placeholder="e.g. C:\Busy Data or D:\BUSY\DATA"
-                    style={{
-                      width: '100%',
-                      padding: '0.75rem 1rem',
-                      borderRadius: '0.65rem',
-                      background: 'var(--bg-primary)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.9rem',
-                      fontFamily: 'monospace'
-                    }}
-                  />
-                </div>
-
-                {/* Open in Windows File Explorer */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenExplorer(folderPath)}
-                  style={{
-                    background: 'var(--glass-bg-subtle)',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                    borderRadius: '0.65rem',
-                    padding: '0.75rem 1rem',
-                    fontSize: '0.86rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.45rem',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title="Open this folder in Windows File Explorer"
-                >
-                  <ExternalLink size={15} style={{ color: '#3b82f6' }} />
-                  <span>Explorer</span>
-                </button>
-
-                {/* In-App Browser Button */}
-                <button
-                  type="button"
-                  onClick={() => openBrowser(folderPath)}
-                  style={{
-                    background: 'var(--glass-bg-subtle)',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                    borderRadius: '0.65rem',
-                    padding: '0.75rem 1.25rem',
-                    fontSize: '0.86rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    boxShadow: 'var(--shadow-sm)',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title="Browse drives and folders (Select Data Directory)"
-                >
-                  <FolderOpen size={16} style={{ color: 'var(--accent-primary)' }} />
-                  <span>Browse…</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveTargetDataDirectory}
-                  disabled={savingFolderPath}
-                  style={{
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                    border: 'none',
-                    borderRadius: '0.65rem',
-                    padding: '0.75rem 1.4rem',
-                    color: '#ffffff',
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    cursor: savingFolderPath ? 'not-allowed' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
-                    opacity: savingFolderPath ? 0.7 : 1
-                  }}
-                >
-                  {savingFolderPath ? <RefreshCw size={15} className="spin" /> : <Check size={15} />}
-                  <span>{savingFolderPath ? 'Saving…' : 'Save Target Data Directory'}</span>
-                </button>
-              </div>
-
-              {/* Quick Presets */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                  Common Paths:
-                </span>
-                {['C:\\Busy Data', 'C:\\BusyData', 'C:\\BUSY\\DATA', 'D:\\Busy Data'].map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => {
-                      setFolderPath(p);
-                      fetch(`/api/dashboards/settings/select-data-path`, {
-                        method: 'POST',
-                        headers: getAuthHeaders(),
-                        body: JSON.stringify({ folderPath: p })
-                      }).then(res => res.json()).then(data => {
-                        if (data.success) {
-                          toast.success(data.message || `Switched to "${p}"`);
-                          if (typeof fetchPreferences === 'function') fetchPreferences();
-                          if (typeof fetchBdsWatcherStatus === 'function') fetchBdsWatcherStatus();
-                          handleScanWithParam(p);
-                        }
-                      }).catch(() => {});
-                    }}
-                    style={{
-                      background: folderPath === p ? 'rgba(59, 130, 246, 0.2)' : 'var(--glass-bg-subtle)',
-                      border: folderPath === p ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
-                      color: folderPath === p ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                      borderRadius: '0.45rem',
-                      padding: '0.25rem 0.6rem',
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
-                      fontWeight: 500
-                    }}
-                    title={`Click to switch immediately to "${p}"`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
             
             {/* ── REAL-TIME BDS FILE WATCHER CARD ── */}
             <div className="content-card" style={{ width: '100%', padding: '1.75rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxSizing: 'border-box' }}>
@@ -4237,7 +5285,7 @@ const SettingsDashboard = () => {
                     Watched Directory Path
                   </div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', wordBreak: 'break-all', fontFamily: 'monospace' }}>
-                    {bdsWatcher?.watchedPath || 'C:\\Busy Data\\COMP0001'}
+                    {bdsWatcher?.watchedPath || 'Not configured yet'}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: '#10b981', marginTop: '0.3rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                     <CheckCircle2 size={12} /> Auto-detects db*.bds updates
@@ -4273,7 +5321,7 @@ const SettingsDashboard = () => {
                     Last Triggered File &amp; Time
                   </div>
                   <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
-                    {bdsWatcher?.lastFileChanged || 'db12026.bds'}
+                    {bdsWatcher?.lastFileChanged || 'Pending sync'}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
                     {bdsWatcher?.lastTriggeredAt ? formatSafeTime(bdsWatcher.lastTriggeredAt, 'Just now') : 'Waiting for next bill...'}
@@ -4294,10 +5342,10 @@ const SettingsDashboard = () => {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
                 <div>
                   <h2 className="content-card-title" style={{ margin: '0 0 0.3rem 0', display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '1.2rem' }}>
-                    <Zap size={22} color="#eab308" /> Sync Health Monitor &amp; Performance Telemetry
+                    <Zap size={22} color="#eab308" /> Sync Status &amp; Speed Check
                   </h2>
                   <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '0.84rem' }}>
-                    Real-time MDB file diagnostics, sync execution speed telemetry, and fast incremental delta engine
+                    Live data file check, update speed, and quick sync for new bills
                   </p>
                 </div>
 
@@ -4308,7 +5356,7 @@ const SettingsDashboard = () => {
                     style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none', borderRadius: '0.65rem', padding: '0.5rem 1rem', color: '#fff', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem', boxShadow: '0 4px 14px rgba(16,185,129,0.3)' }}
                   >
                     {syncingMode === 'incremental' ? <RefreshCw size={15} className="spin" /> : <Zap size={15} />}
-                    ⚡ Fast Incremental Sync (&lt;2s)
+                    ⚡ Quick Sync (New Bills)
                   </button>
 
                   <button
@@ -4317,7 +5365,7 @@ const SettingsDashboard = () => {
                     style={{ background: 'var(--glass-bg-subtle)', border: '1px solid var(--glass-border)', borderRadius: '0.65rem', padding: '0.5rem 1rem', color: 'var(--text-primary)', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
                   >
                     {syncingMode === 'full' ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}
-                    🔄 Force Full Re-Sync
+                    🔄 Full Reload Sync
                   </button>
                 </div>
               </div>
@@ -4347,7 +5395,7 @@ const SettingsDashboard = () => {
                     {((syncHealth?.settings?.lastSyncDurationMs || 1500) / 1000).toFixed(2)}s
                   </div>
                   <div style={{ fontSize: '0.74rem', color: '#10b981', marginTop: '0.35rem' }}>
-                    ⚡ {syncHealth?.settings?.lastSyncMode === 'INCREMENTAL' ? 'Fast Delta Mode' : 'Full Sync Mode'}
+                    ⚡ {syncHealth?.settings?.lastSyncMode === 'INCREMENTAL' ? 'Quick Update (New Bills Only)' : 'Full Reload Mode'}
                   </div>
                 </div>
 
@@ -4399,7 +5447,7 @@ const SettingsDashboard = () => {
                             <td style={{ padding: '0.55rem 0.9rem', color: 'var(--text-primary)' }}>
                               {formatSafeTime(log?.createdAt, '—')}
                             </td>
-                            <td style={{ padding: '0.55rem 0.9rem', color: 'var(--text-secondary)' }}>{log.companyName || log.companyCode || 'COMP0001'}</td>
+                            <td style={{ padding: '0.55rem 0.9rem', color: 'var(--text-secondary)' }}>{log.companyName || log.companyCode || '—'}</td>
                             <td style={{ padding: '0.55rem 0.9rem' }}>
                               <span style={{ fontSize: '0.7rem', padding: '0.12rem 0.45rem', borderRadius: '0.3rem', background: log.mode === 'INCREMENTAL' ? 'rgba(16,185,129,0.12)' : 'rgba(59,130,246,0.12)', color: log.mode === 'INCREMENTAL' ? '#10b981' : '#3b82f6', fontWeight: 600 }}>
                                 {log.mode || 'FULL'}
@@ -4517,7 +5565,7 @@ const SettingsDashboard = () => {
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <div>
                         <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Enable Automatic Background Sync</div>
-                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Automatically run the Sync Engine in the background based on a recurring timer.</div>
+                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Automatically update your shop data in the background on a set schedule.</div>
                       </div>
                       <label style={{ position: 'relative', display: 'inline-block', width: '50px', height: '26px' }}>
                         <input type="checkbox" checked={autoSyncEnabled} onChange={(e) => setAutoSyncEnabled(e.target.checked)} style={{ opacity: 0, width: 0, height: 0 }} />
@@ -4680,7 +5728,7 @@ const SettingsDashboard = () => {
         )}
 
             {/* ── SUB-SECTION: ITEM MASTER MAPPING ── */}
-            {(busySubTab === 'busy' || busySubTab === 'mapping' || busySubTab === 'all') && (
+            {busySubTab === 'mapping' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
             {/* ── ITEM MASTER FIELD MAPPING (BRAND & CATEGORY) CARD ── */}
             <div className="content-card" style={{ width: '100%', padding: '1.75rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxSizing: 'border-box' }}>
@@ -5156,7 +6204,7 @@ const SettingsDashboard = () => {
             )}
 
             {/* ── SUB-SECTION: LEDGER AUDIT DOCTOR ── */}
-            {(busySubTab === 'busy' || busySubTab === 'audit' || busySubTab === 'all') && (
+            {busySubTab === 'audit' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
             {/* Hero Header & Diagnostics Card */}
             <div className="content-card" style={{ width: '100%', padding: '1.75rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxSizing: 'border-box' }}>
@@ -5191,11 +6239,11 @@ const SettingsDashboard = () => {
                           background: (auditDoctorData?.health?.score ?? 100) === 100 ? '#10b981' : '#f59e0b',
                           boxShadow: (auditDoctorData?.health?.score ?? 100) === 100 ? '0 0 8px #10b981' : '0 0 8px #f59e0b'
                         }} />
-                        {(auditDoctorData?.health?.score ?? 100) === 100 ? '100% IN MATHEMATICAL SYNC' : `${auditDoctorData?.health?.score || 0}% INTEGRITY SCORE`}
+                        {(auditDoctorData?.health?.score ?? 100) === 100 ? '100% MATCHED & ACCURATE' : `${auditDoctorData?.health?.score || 0}% MATCH SCORE`}
                       </span>
                     </div>
                     <p style={{ margin: '0.35rem 0 0 0', color: 'var(--text-tertiary)', fontSize: '0.86rem' }}>
-                      Deep 360° reconciliation engine comparing raw Busy ERP disk database (<code>{auditDoctorData?.target?.bdsFile || 'db12026.bds'}</code>) directly against BusySync SQLite
+                      Compares your original Busy data file (<code>{auditDoctorData?.target?.bdsFile || 'db*.bds'}</code>) directly against BusySync&apos;s saved copy
                     </p>
                   </div>
                 </div>
@@ -5204,7 +6252,7 @@ const SettingsDashboard = () => {
                   {/* Company Switcher Pill if multiple exist */}
                   {Array.isArray(companies) && companies.length > 1 && (
                     <select
-                      value={selectedCompany || 'COMP0001'}
+                      value={selectedCompany || companies[0]?.companyCode || ''}
                       onChange={(e) => {
                         setSelectedCompany(e.target.value);
                         setTimeout(() => fetchAuditDoctor(false), 100);
@@ -5298,7 +6346,7 @@ const SettingsDashboard = () => {
                     {(auditDoctorData?.busyTotalVouchers || 5850).toLocaleString('en-IN')}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                    {auditDoctorData?.target?.bdsFile || 'db12026.bds'} ({auditDoctorData?.target?.financialYear || 'FY 12026'})
+                    {auditDoctorData?.target?.bdsFile || 'db*.bds'} ({auditDoctorData?.target?.financialYear || 'Active FY'})
                   </div>
                 </div>
 
@@ -5455,8 +6503,8 @@ const SettingsDashboard = () => {
                     <thead>
                       <tr style={{ background: 'var(--glass-bg-subtle)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600 }}>Category / Ledger Type</th>
-                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Busy ERP Source (BDS)</th>
-                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>BusySync Local (SQLite)</th>
+                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Busy Data (Original File)</th>
+                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>BusySync Copy</th>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Difference / Variance</th>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'center' }}>Audit Status</th>
                       </tr>
@@ -5530,8 +6578,8 @@ const SettingsDashboard = () => {
                       <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600 }}>Account Name</th>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600 }}>Category / Ledger Type</th>
-                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Busy ERP Source (BDS)</th>
-                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>BusySync Local (SQLite)</th>
+                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Busy Data (Original File)</th>
+                        <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>BusySync Copy</th>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'right' }}>Difference / Variance</th>
                         <th style={{ padding: '0.85rem 1rem', fontWeight: 600, textAlign: 'center' }}>Audit Status</th>
                       </tr>
@@ -5556,11 +6604,8 @@ const SettingsDashboard = () => {
                             >
                               {/* Account Name */}
                               <td style={{ padding: '0.75rem 1rem' }}>
-                                <div style={{ fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                                   {acc.name}
-                                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', fontFamily: 'monospace', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'var(--glass-bg-subtle)' }}>
-                                    #{acc.code}
-                                  </span>
                                 </div>
                               </td>
 
@@ -5634,7 +6679,7 @@ const SettingsDashboard = () => {
               <div style={{ marginTop: '1.25rem', padding: '0.9rem 1.15rem', borderRadius: '0.75rem', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <Scale size={18} color="#8b5cf6" style={{ flexShrink: 0 }} />
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--text-secondary)' }}>How Auto-Heal Works:</strong> Auto-Heal performs a deep integrity scan across all financial years, recalculates debit/credit ledger sums from origin bills, resets memory caches, and aligns Outstanding Payables &amp; Receivables with 100% mathematical precision.
+                  <strong style={{ color: 'var(--text-secondary)' }}>How Auto-Fix Works:</strong> Auto-Fix checks all financial years, recalculates bill-by-bill party totals from your original bills, clears old temporary data, and matches Payables &amp; Receivables accurately.
                 </span>
               </div>
             </div>
@@ -5642,14 +6687,14 @@ const SettingsDashboard = () => {
         )}
 
             {/* ── SUB-SECTION: BUSY FORMAT RESOURCES ── */}
-            {(busySubTab === 'busy' || busySubTab === 'resources' || busySubTab === 'all') && (
+            {busySubTab === 'resources' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
                 <BusyFormatResourcesPanel />
               </div>
             )}
 
             {/* ── SUB-SECTION: API & INTEGRATION ── */}
-            {!isDemoSession && (busySubTab === 'busy' || busySubTab === 'integration' || busySubTab === 'all') && (
+            {busySubTab === 'integration' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
                 {/* ── NATIVE BUSY SMS & WHATSAPP INTEGRATION STUDIO ── */}
                 <BusySmsIntegrationPanel
@@ -5683,16 +6728,16 @@ const SettingsDashboard = () => {
                   <button onClick={() => setShowApiKey(!showApiKey)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex' }} title={showApiKey ? "Hide Key" : "Show Key"}>
                     {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
-                  <button onClick={copyApiKey} style={{ background: 'none', border: 'none', color: copiedKey ? '#10b981' : 'var(--accent-primary)', cursor: 'pointer', display: 'flex' }} title="Copy API Key">
+                  <button onClick={copyApiKey} style={{ background: 'none', border: 'none', color: copiedKey ? '#10b981' : 'var(--accent-primary)', cursor: 'pointer', display: 'flex' }} title="Copy Security Key">
                     {copiedKey ? <Check size={16} /> : <Copy size={16} />}
                   </button>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    🔑 Parameter Value == <strong>Busy API Key</strong> generated here (automatically linked as the <strong>authToken</strong> Parameter Value in Busy ERP WhatsApp/SMS Configuration above).
+                    🔑 Parameter Value == <strong>Busy Security Key</strong> generated here (automatically used as the <strong>authToken</strong> in Busy WhatsApp/SMS setup above).
                   </span>
                   <button onClick={regenerateApiKey} style={{ background: 'none', border: 'none', color: 'var(--accent-warning)', fontSize: '0.785rem', fontWeight: 600, cursor: 'pointer' }}>
-                    🔄 Regenerate API Key
+                    🔄 Create New Security Key
                   </button>
                 </div>
               </div>
@@ -5785,10 +6830,10 @@ const SettingsDashboard = () => {
 
                 <div style={{ padding: '1rem 1.1rem', borderRadius: '0.85rem', background: 'var(--glass-bg-subtle)', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
-                    Web Push Telemetry
+                    Live Updates
                   </div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#a78bfa', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Activity size={16} color="#a78bfa" /> Push Telemetry Enabled
+                    <Activity size={16} color="#a78bfa" /> Live Auto-Update Enabled
                   </div>
                 </div>
               </div>
@@ -5801,7 +6846,7 @@ const SettingsDashboard = () => {
 
         {/* ── TAB 5: SYSTEM & APPEARANCE ── */}
         {activeSettingsTab === 'system' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', width: '100%' }} data-setting-card="system-appearance">
             {/* Appearance Settings */}
             <div className="content-card" style={{ width: '100%', padding: '1.75rem', boxSizing: 'border-box' }}>
               <h3 style={{ marginBottom: '1.25rem', color: 'var(--text-primary)', fontSize: '1.2rem' }}>
@@ -5929,21 +6974,14 @@ const SettingsDashboard = () => {
               </div>
             </div>
 
-            {/* System Log Register & Demo Session Auditing */}
-            {!isDemoSession && <SystemLogRegisterCard />}
-
-            {/* Over-The-Air (OTA) Updates & Master Sync */}
-            {!isDemoSession && <OtaUpdateClientCard />}
-
             {/* Danger Zone */}
-            {!isDemoSession && (
             <div style={{
               borderRadius: 'var(--radius-xl)',
               border: '1px solid rgba(239, 68, 68, 0.25)',
               background: 'var(--bg-secondary)',
               boxShadow: 'var(--shadow-sm)',
               overflow: 'hidden'
-            }}>
+            }} data-setting-card="danger-zone">
               <div style={{
                 background: 'linear-gradient(135deg, rgba(239,68,68,0.08) 0%, rgba(220,38,38,0.02) 100%)',
                 padding: '1rem 1.5rem',
@@ -5984,7 +7022,7 @@ const SettingsDashboard = () => {
                     </span>
                   </div>
                   <div style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.55, maxWidth: '580px' }}>
-                    Clears local database records and initiates a fresh background re-sync from your BUSY files. You can choose to wipe only the active company (<strong>{activeAuthCompany?.name || activeAuthCompany?.companyCode || selectedCompany || 'Selected Company'}</strong>) or all workspace companies.
+                    Clears saved app data and starts a fresh background reload from your accounting files. You can choose to clear only the active company (<strong>{activeAuthCompany?.name || activeAuthCompany?.companyCode || selectedCompany || 'Selected Company'}</strong>) or all companies.
                   </div>
                   {clearStatus === 'success' && (
                     <div style={{ marginTop: '0.75rem', color: 'var(--accent-success)', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 600 }}>
@@ -6003,7 +7041,7 @@ const SettingsDashboard = () => {
                     setClearConfirmText('');
                     setClearStatus(null);
                     setClearScope('selected');
-                    setClearTargetCompanyCode(activeAuthCompany?.companyCode || selectedCompany || (allSelectableCompanies[0]?.companyCode || 'COMP0001'));
+                    setClearTargetCompanyCode(activeAuthCompany?.companyCode || selectedCompany || (allSelectableCompanies[0]?.companyCode || ''));
                   }}
                   style={{
                     display: 'flex',
@@ -6035,55 +7073,62 @@ const SettingsDashboard = () => {
                 </button>
               </div>
             </div>
-            )}
           </div>
         )}
 
-
-
-        {/* ── TAB 7: TERMINAL & SERVER LOG CONSOLE (MOVED TO REMOTE ONLINE DIAGNOSTICS & ERROR SENTINEL) ── */}
-        {activeSettingsTab === 'terminal' && (
-          <div className="content-card" style={{ width: '100%', padding: '3rem 2rem', background: '#070a12', border: '1px solid rgba(59, 130, 246, 0.35)', borderRadius: '1.25rem', boxSizing: 'border-box', boxShadow: '0 10px 30px rgba(0,0,0,0.5)', textAlign: 'center' }}>
-            <div style={{ width: '64px', height: '64px', margin: '0 auto 1.25rem', borderRadius: '1rem', background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.25) 0%, rgba(16, 185, 129, 0.25) 100%)', border: '1px solid rgba(59, 130, 246, 0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Terminal size={32} color="#60a5fa" />
-            </div>
-            
-            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.4rem', fontWeight: 800, color: '#f8fafc' }}>
-              Live Terminal &amp; Server Console
-            </h2>
-            <p style={{ margin: '0 auto 1.5rem', maxWidth: '580px', fontSize: '0.9rem', color: '#94a3b8', lineHeight: 1.6 }}>
-              The Live Terminal &amp; Server Console has been moved into the unified <strong>Remote Online Diagnostics &amp; Error Sentinel</strong> center for 24/7 global cloud monitoring, error telemetry, and server management.
-            </p>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => {
-                  window.dispatchEvent(new CustomEvent('busysync:open-diagnostics', { detail: { tab: 'logs' } }));
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.6rem',
-                  padding: '0.75rem 1.6rem',
-                  fontSize: '0.92rem',
-                  fontWeight: 700,
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '0.75rem',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 18px rgba(59, 130, 246, 0.4)',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <Terminal size={18} />
-                <span>Open Live Terminal &amp; Server Console (Alt + O)</span>
-              </button>
-            </div>
+        {activeSettingsTab === 'feedback' && (
+          <div id="developer-feedback" style={{ paddingTop: '0.25rem' }}>
+            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>Loading Developer Feedback &amp; Error Dispatch…</div>}>
+              <DeveloperFeedbackModule />
+            </Suspense>
           </div>
         )}
 
       </div>
+      </div>
+
+      {/* Floating Sticky Unsaved Changes Prompt */}
+      {hasUnsavedChanges && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '1.25rem',
+            right: '1.5rem',
+            left: 'auto',
+            zIndex: 1050,
+            background: 'var(--bg-secondary)',
+            border: '1px solid rgba(40, 120, 240, 0.45)',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.35)',
+            borderRadius: '0.85rem',
+            padding: '0.7rem 1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            flexWrap: 'wrap'
+          }}
+        >
+          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Unsaved changes in {isProfileDirty && isUpiDirty ? 'Profile & UPI' : isProfileDirty ? 'Shop Profile / Header' : 'UPI Gateway'}
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleDiscardUnsaved}
+            disabled={savingShopProfile || savingUpi}
+          >
+            <RotateCcw size={13} /> Discard
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleSaveAllDirty}
+            disabled={savingShopProfile || savingUpi}
+          >
+            <Save size={13} /> {(savingShopProfile || savingUpi) ? 'Saving…' : 'Save Changes'}
+          </button>
+        </div>
+      )}
 
       {/* Browser Modal */}
       {showBrowser && (
@@ -6448,7 +7493,7 @@ const SettingsDashboard = () => {
                     {clearScope === 'selected' ? 'Clear Selected Company Data' : 'Clear All Companies Data'}
                   </div>
                   <div style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)' }}>
-                    {clearScope === 'selected' ? 'Reset company local database cache & auto re-sync' : 'Full workspace database reset & global re-sync'}
+                    {clearScope === 'selected' ? 'Clear this company saved copy & reload fresh data' : 'Clear all companies saved data & reload fresh'}
                   </div>
                 </div>
               </div>
@@ -6707,189 +7752,6 @@ const SettingsDashboard = () => {
           </div>
         </div>
       )}
-
-        {activeSettingsTab === 'ship' && !isDemoSession && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
-            <ShippingSuiteCard />
-            {isMaster && <ShipManagerPanel />}
-          </div>
-        )}
-
-        {/* ── TAB: MULTI-INDUSTRY OPERATIONAL ARCHITECTURE ── */}
-        {activeSettingsTab === 'industry' && (
-          <div className="content-card" style={{ width: '100%', padding: '1.75rem', background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)', borderRadius: '1.25rem', boxSizing: 'border-box' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-              <div>
-                <h2 className="content-card-title" style={{ margin: '0 0 0.3rem 0', display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '1.2rem' }}>
-                  <span>🏭</span> Multi-Industry Operational Blueprints &amp; Compliance
-                </h2>
-                <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '0.84rem' }}>
-                  Configure specialized workflows for Agriculture, Liquor Suite, Jewellery &amp; Bullion, and Hardware &amp; Sanitary
-                </p>
-              </div>
-              {activeAuthCompany && (
-                <div style={{
-                  padding: '0.45rem 1rem',
-                  borderRadius: '999px',
-                  background: currentIndustryProfile.bgTint,
-                  border: `1.5px solid ${currentIndustryProfile.themeColor}`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.55rem'
-                }}>
-                  <span style={{ fontSize: '1.2rem' }}>{currentIndustryProfile.icon}</span>
-                  <div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: currentIndustryProfile.themeColor }}>
-                      Active: {currentIndustryProfile.label}
-                    </div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
-                      Workspace: {activeAuthCompany.name || activeAuthCompany.companyCode} ({activeAuthCompany.companyCode})
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 4 Industry Profile Cards Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
-              {Object.values(allProfiles).map((prof) => {
-                const isActive = currentIndustryProfile.code === prof.code;
-                return (
-                  <div
-                    key={prof.code}
-                    style={{
-                      borderRadius: '1rem',
-                      padding: '1.25rem',
-                      background: prof.bgTint,
-                      border: isActive ? `2px solid ${prof.themeColor}` : `1px solid ${prof.borderColor}`,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.85rem',
-                      position: 'relative',
-                      boxShadow: isActive ? `0 8px 24px ${prof.themeColor}25` : 'none'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <div style={{
-                          width: '42px',
-                          height: '42px',
-                          borderRadius: '10px',
-                          background: `${prof.themeColor}22`,
-                          border: `1px solid ${prof.themeColor}55`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '1.35rem'
-                        }}>
-                          {prof.icon}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '0.95rem', fontWeight: 800, color: prof.themeColor }}>
-                            {prof.label}
-                          </div>
-                          <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>
-                            CODE: {prof.code}
-                          </span>
-                        </div>
-                      </div>
-                      {isActive && (
-                        <span style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 800,
-                          background: prof.themeColor,
-                          color: '#fff',
-                          padding: '0.15rem 0.5rem',
-                          borderRadius: '999px'
-                        }}>
-                          ACTIVE NOW
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{
-                      fontSize: '0.78rem',
-                      color: 'var(--text-secondary)',
-                      lineHeight: 1.4,
-                      fontWeight: 600,
-                      borderLeft: `3px solid ${prof.themeColor}`,
-                      paddingLeft: '0.6rem'
-                    }}>
-                      {prof.tagline}
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                      <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        Signature Modules &amp; Compliance
-                      </div>
-                      {prof.signatureFeatures.map((feat, fIdx) => (
-                        <div
-                          key={fIdx}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: '0.45rem',
-                            fontSize: '0.75rem',
-                            color: 'var(--text-primary)',
-                            background: 'var(--glass-bg-subtle)',
-                            padding: '0.4rem 0.6rem',
-                            borderRadius: '6px',
-                            border: '1px solid var(--border-subtle)'
-                          }}
-                        >
-                          <span style={{ fontSize: '0.95rem' }}>{feat.icon}</span>
-                          <div>
-                            <div style={{ fontWeight: 700, color: prof.themeColor }}>{feat.name}</div>
-                            <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '0.1rem' }}>{feat.desc}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div style={{ marginTop: 'auto', paddingTop: '0.5rem' }}>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await handleIndustrySelectChange(prof.code);
-                        }}
-                        disabled={isActive}
-                        style={{
-                          width: '100%',
-                          padding: '0.6rem',
-                          borderRadius: '8px',
-                          background: isActive ? `${prof.themeColor}33` : prof.themeColor,
-                          border: 'none',
-                          color: '#fff',
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          cursor: isActive ? 'default' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.4rem',
-                          opacity: isActive ? 0.75 : 1,
-                          transition: 'all 0.2s ease'
-                        }}
-                      >
-                        {isActive ? `✓ Active Profile for ${activeAuthCompany?.companyCode || 'Workspace'}` : `Set Active Workspace to ${prof.shortLabel}`}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB: DEVELOPER FEEDBACK & ERROR LOGS DISPATCH ── */}
-        {activeSettingsTab === 'feedback' && !isDemoSession && (
-          <DeveloperFeedbackModule />
-        )}
-
-        {/* ── TAB: DEMO LEADS REGISTER & WHATSAPP FOLLOW-UP ── */}
-        {activeSettingsTab === 'demo-leads' && !isDemoSession && (
-          <DemoLeadsRegisterModule />
-        )}
     </div>
   );
 };

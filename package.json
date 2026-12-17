@@ -1,0 +1,22 @@
+{
+  "name": "busysync-erp",
+  "version": "1.3.1",
+  "description": "BusySync ERP Suite - Automated Process Supervision & Packaging",
+  "main": "watchdog.js",
+  "scripts": {
+    "start": "node watchdog.js",
+    "build": "node package_app.js",
+    "build:frontend": "cd frontend && npm run build",
+    "compile:launcher": "call compile_launcher.bat"
+  },
+  "keywords": [
+    "busysync",
+    "erp",
+    "accounting",
+    "busy",
+    "whatsapp"
+  ],
+  "author": "BusySync Systems Pvt Ltd",
+  "license": "Commercial"
+}
+

@@ -164,17 +164,31 @@ router.post('/generate', requireMasterAuthority, (req, res) => {
 // 6. Build one-click ship package (.zip) with license details text file
 router.post('/ship-package', requireMasterAuthority, async (req, res) => {
   try {
-    const { targetHwid, clientName, expiryDate, disabledFeatures, notes } = req.body;
-    if (!clientName) {
-      return res.status(400).json({ error: 'Client / Shop Name is required.' });
-    }
-
-    const result = await licenseService.buildShipPackage({
+    const {
       targetHwid,
       clientName,
       expiryDate,
       disabledFeatures,
-      notes
+      notes,
+      erpFocus,
+      publicHubUrl,
+      tunnelMode,
+      cloudflareTunnelToken,
+      publicTunnelUrl,
+      autoStartTunnel
+    } = req.body;
+    const result = await licenseService.buildShipPackage({
+      targetHwid,
+      clientName: clientName || 'BusySync',
+      expiryDate,
+      disabledFeatures,
+      notes,
+      erpFocus,
+      publicHubUrl,
+      tunnelMode,
+      cloudflareTunnelToken,
+      publicTunnelUrl,
+      autoStartTunnel
     });
 
     res.json(result);
@@ -186,10 +200,23 @@ router.post('/ship-package', requireMasterAuthority, async (req, res) => {
 // 6b. Build Standalone Inno Setup Executable (.exe)
 router.post('/build-installer', requireMasterAuthority, async (req, res) => {
   try {
-    const { clientName, licenseKey, targetHwid, expiryDate, disabledFeatures, notes } = req.body;
+    const {
+      clientName,
+      licenseKey,
+      targetHwid,
+      expiryDate,
+      disabledFeatures,
+      notes,
+      erpFocus,
+      publicHubUrl,
+      rebuildFrontend,
+      tunnelMode,
+      cloudflareTunnelToken,
+      publicTunnelUrl,
+      autoStartTunnel
+    } = req.body;
     let effectiveKey = licenseKey;
 
-    // If clientName is provided and licenseKey is missing, auto-generate key for this client
     if (clientName && !effectiveKey) {
       const gen = licenseService.generateLicense({
         clientName,
@@ -204,12 +231,64 @@ router.post('/build-installer', requireMasterAuthority, async (req, res) => {
     const { buildInstallerExe } = require('../services/installerBuilder');
     const result = await buildInstallerExe({
       clientName,
-      licenseKey: effectiveKey
+      licenseKey: effectiveKey,
+      targetHwid,
+      erpFocus,
+      publicHubUrl,
+      rebuildFrontend: Boolean(rebuildFrontend),
+      tunnelMode,
+      cloudflareTunnelToken,
+      publicTunnelUrl,
+      autoStartTunnel
     });
 
-    res.json(result);
+    res.json({
+      ...result,
+      licenseKey: effectiveKey || null,
+      targetHwid: targetHwid || null
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// 6c. Inspect Offline Installer Suite pre-build toolchain readiness
+router.get('/installer-readiness', requireMasterAuthority, (req, res) => {
+  try {
+    const { inspectInstallerReadiness } = require('../services/installerBuilder');
+    res.json(inspectInstallerReadiness());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 6d. Rebuild clean schema-current empty template DB (never copies live customer DB)
+router.post('/rebuild-clean-db', requireMasterAuthority, (req, res) => {
+  try {
+    const { rebuildCleanTemplateDb } = require('../services/installerBuilder');
+    res.json(rebuildCleanTemplateDb());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 6e. List compiled installer .EXE & portable .ZIP artifacts
+router.get('/builds', requireMasterAuthority, (req, res) => {
+  try {
+    const { listBuiltInstallers } = require('../services/installerBuilder');
+    res.json({ success: true, builds: listBuiltInstallers() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 6f. Delete compiled installer artifact
+router.delete('/builds/:filename', requireMasterAuthority, (req, res) => {
+  try {
+    const { deleteBuiltInstaller } = require('../services/installerBuilder');
+    res.json(deleteBuiltInstaller(req.params.filename));
+  } catch (err) {
+    res.status(404).json({ error: err.message });
   }
 });
 
@@ -578,14 +657,18 @@ _For support & renewal assistance, contact your authorized software provider._`;
   }
 });
 
-// 7. Download ship package or license_details.txt
+// 7. Download ship package (.zip), setup (.exe), or license_details.txt
 router.get('/download/:filename', (req, res) => {
   try {
     const filename = path.basename(req.params.filename); // sanitize
-    const filePath = path.join(licenseService.releasesDir, filename);
+    const candidates = [
+      path.join(licenseService.releasesDir, filename),
+      path.join(licenseService.rootDir, 'dist_installer', filename)
+    ];
+    const filePath = candidates.find(p => fs.existsSync(p));
 
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ error: `File '${filename}' not found in releases directory.` });
+    if (!filePath) {
+      return res.status(404).json({ error: `File '${filename}' not found in releases or dist_installer directory.` });
     }
 
     res.download(filePath, filename);

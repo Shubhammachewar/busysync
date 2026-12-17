@@ -386,7 +386,7 @@ class CommunityBuilderService {
     }
 
     // 2. Check WhatsApp service connection
-    if (!whatsappService.client || whatsappService.status !== 'CONNECTED') return 'WA_NOT_READY';
+    if (!whatsappService.isConnected) return 'WA_NOT_READY';
 
     // 3. Pre-check: Are they physically in ANY of the selected groups on WhatsApp?
     const groupParticipantsMap = {};
@@ -509,8 +509,8 @@ class CommunityBuilderService {
       .replace(/\{\{name\}\}/gi, customer.partyName || 'Customer')
       .replace(/\{\{groupName\}\}/gi, targetGroup.name || 'Community Group')
       .replace(/\{\{inviteLink\}\}/gi, inviteLink || '')
-      .replace(/\{\{shopName\}\}/gi, shopInfo.shopName || 'Shubham Krushi Kendra')
-      .replace(/\{\{shopPhone\}\}/gi, shopInfo.shopPhone || '7020954451')
+      .replace(/\{\{shopName\}\}/gi, shopInfo.shopName || 'Store')
+      .replace(/\{\{shopPhone\}\}/gi, shopInfo.shopPhone || '')
       .replace(/\{\{village\}\}/gi, customer.village || '');
   }
 
@@ -523,8 +523,9 @@ class CommunityBuilderService {
       }
 
       const globalSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
-      const shopName = globalSetting?.busyShopName || 'Shubham Krushi Kendra';
-      const shopPhone = globalSetting?.busyShopPhone || '7020954451';
+      const fallbackComp = await prisma.company.findFirst().catch(() => null);
+      const shopName = globalSetting?.busyShopName || fallbackComp?.name || 'Our Store';
+      const shopPhone = globalSetting?.busyShopPhone || fallbackComp?.phone || '';
 
       const defaultTemplate = `Namaskar {{partyName}} ji 🙏\n\nYou are invited to join the official *{{shopName}}* Farmer WhatsApp Community ({{groupName}}).\n\n🌱 Daily Mandi Bhav (Market Rates)\n🌦️ Weather & Crop Advisory\n📦 Fertilizer & Seed Stock Updates\n\n👉 Click the link below to join now:\n{{inviteLink}}\n\nFor inquiries, call {{shopPhone}}.`;
 
@@ -543,8 +544,9 @@ class CommunityBuilderService {
   async sendWelcomeDm(customer, targetGroup) {
     try {
       const globalSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
-      const shopName = globalSetting?.busyShopName || 'Shubham Krushi Kendra';
-      const shopPhone = globalSetting?.busyShopPhone || '7020954451';
+      const fallbackComp = await prisma.company.findFirst().catch(() => null);
+      const shopName = globalSetting?.busyShopName || fallbackComp?.name || 'Our Store';
+      const shopPhone = globalSetting?.busyShopPhone || fallbackComp?.phone || '';
 
       const defaultTemplate = `Namaskar {{partyName}} ji 🙏\n\nWelcome to the official *{{shopName}}* Farmer Community ({{groupName}})! 🌾\n\nYou will now receive:\n✅ Real-time Mandi Bhav & Fertilizer availability\n✅ Expert crop advisory & disease management\n✅ Special seasonal farmer discounts\n\n🌾 Helpline: {{shopPhone}}`;
 
@@ -699,7 +701,7 @@ class CommunityBuilderService {
       throw new Error('Broadcast message cannot be empty');
     }
 
-    let shopName = 'Shubham Krushi Kendra';
+    let shopName = 'Our Store';
     let shopPhone = '';
     try {
       const co = await prisma.company.findFirst();
@@ -870,7 +872,7 @@ class CommunityBuilderService {
       if (meta && (meta.name || meta.subject)) groupName = meta.name || meta.subject;
     } catch (e) {}
 
-    let shopName = 'Shubham Krushi Kendra';
+    let shopName = 'Our Store';
     let shopPhone = '';
     try {
       const co = await prisma.company.findFirst();
@@ -932,7 +934,7 @@ class CommunityBuilderService {
       targetGid = this.selectedGroupIds[0];
     }
 
-    let groupName = 'Shubham Krushi Kendra Farmer Community';
+    let groupName = 'Customer Community';
     let inviteLink = '';
 
     if (targetGid) {
@@ -945,9 +947,9 @@ class CommunityBuilderService {
       }
     }
 
-    let shopName = 'Shubham Krushi Kendra';
-    let shopPhone = '+91 94221 58242';
-    let shopAddress = 'Main Market, Bus Stand Road, Near Krushi Utpanna Bajar Samiti';
+    let shopName = 'Our Store';
+    let shopPhone = '';
+    let shopAddress = 'Main Market';
     try {
       const co = await prisma.company.findFirst();
       if (co) {

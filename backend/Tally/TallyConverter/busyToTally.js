@@ -113,7 +113,7 @@ class BusyToTallyConverter {
    * @returns {object} { mastersXml, vouchersXml, completeXml, stats }
    */
   convert(busyData) {
-    const companyName = busyData.companyName || busyData.Name || 'SHUBHAM KRUSHI KENDRA';
+    const companyName = busyData.companyName || busyData.Name || 'BusySync Business';
     const accounts = busyData.accounts || [];
     const items = busyData.items || [];
     const vouchers = busyData.vouchers || [];
@@ -310,7 +310,7 @@ class BusyToTallyConverter {
         });
         const hasBank = entries.some(e => {
           const name = String(e.accountName || accountLookup[String(e.accountCode)] || '').toLowerCase();
-          return name.includes('bank') || name.includes('sbi') || name.includes('paytm') || ['1386', '1702', '1703', '1704', '1939'].includes(String(e.accountCode));
+          return name.includes('bank') || name.includes('sbi') || name.includes('paytm') || name.includes('hdfc') || name.includes('icici');
         });
 
         if (hasCash && hasBank) {

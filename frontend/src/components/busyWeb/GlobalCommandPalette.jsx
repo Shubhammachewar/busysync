@@ -465,9 +465,6 @@ export default function GlobalCommandPalette({
                             <Eye size={12} /> Peek Ledger
                           </button>
                         )}
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                          #{p.masterCode}
-                        </span>
                       </div>
                     </div>
                   );
@@ -528,7 +525,7 @@ export default function GlobalCommandPalette({
                             {it.name}
                           </div>
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                            Code: <code>{it.itemCode}</code> &bull; Unit: {it.mainUnit || 'PCS'} &bull; Group: {it.parentGrp || 'General'}
+                            Unit: {it.mainUnit || 'PCS'} &bull; Group: {it.parentGrp || 'General'}
                           </div>
                         </div>
                       </div>

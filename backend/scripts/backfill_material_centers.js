@@ -1,5 +1,6 @@
 const { PrismaClient } = require('../backend/node_modules/@prisma/client');
 const BusyReaderService = require('../backend/src/services/busyReader');
+const { getDefaultBusyDataFolder, getDefaultBusyPassword } = require('../backend/src/config/appConfig');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,7 +13,9 @@ async function backfill() {
   const companies = await prisma.company.findMany();
   console.log(`[Backfill] Found ${companies.length} companies.`);
 
-  const reader = new BusyReaderService('C:\\Busy Data');
+  const dataFolder = getDefaultBusyDataFolder();
+  const busyPassword = getDefaultBusyPassword();
+  const reader = new BusyReaderService(dataFolder);
 
   for (const comp of companies) {
     const compCode = comp.companyCode;
@@ -20,18 +23,22 @@ async function backfill() {
 
     // Try reading live BDS first
     let mcs = [];
-    const bds2026 = `C:\\Busy Data\\${compCode}\\db12026.bds`;
-    const bdsMaster = `C:\\Busy Data\\${compCode}\\db.bds`;
+    const compDir = path.join(dataFolder, compCode);
+    const fyFiles = fs.existsSync(compDir)
+      ? fs.readdirSync(compDir).filter(f => /^db\d+\.(bds|mdb)$/i.test(f)).sort((a, b) => (parseInt(b.replace(/\D/g, ''), 10) || 0) - (parseInt(a.replace(/\D/g, ''), 10) || 0))
+      : [];
+    const bdsLatest = fyFiles.length > 0 ? path.join(compDir, fyFiles[0]) : null;
+    const bdsMaster = path.join(compDir, 'db.bds');
 
-    const targetDb = fs.existsSync(bds2026) ? bds2026 : (fs.existsSync(bdsMaster) ? bdsMaster : null);
+    const targetDb = (bdsLatest && fs.existsSync(bdsLatest)) ? bdsLatest : (fs.existsSync(bdsMaster) ? bdsMaster : null);
 
     if (targetDb) {
       try {
         let groupMap = new Map();
-        const grpRows = await reader.queryMdb(targetDb, `SELECT Code, Name FROM Master1 WHERE MasterType = 10`, 'ILoveMyINDIA', true).catch(() => []);
+        const grpRows = await reader.queryMdb(targetDb, `SELECT Code, Name FROM Master1 WHERE MasterType = 10`, busyPassword, true).catch(() => []);
         grpRows.forEach(g => groupMap.set(g.Code?.toString(), g.Name));
 
-        const mcRows = await reader.queryMdb(targetDb, `SELECT Code, Name, PrintName, ParentGrp FROM Master1 WHERE MasterType = 11`, 'ILoveMyINDIA', true).catch(() => []);
+        const mcRows = await reader.queryMdb(targetDb, `SELECT Code, Name, PrintName, ParentGrp FROM Master1 WHERE MasterType = 11`, busyPassword, true).catch(() => []);
         for (const r of mcRows) {
           const code = r.Code?.toString();
           if (!code) continue;
@@ -53,11 +60,10 @@ async function backfill() {
       }
     }
 
-    // Fallback: If no material centres synced yet, populate standard defaults from Data/masters.json or defaults
+    // Fallback: If no material centres synced yet, populate standard default store
     if (mcs.length === 0) {
       const defaultMcs = [
-        { code: '201', name: compCode === 'COMP0001' ? 'Main Store' : 'COUNTER', printName: compCode === 'COMP0001' ? 'Main Store' : 'COUNTER', parentGrp: 'Stores' },
-        ...(compCode === 'COMP0002' ? [{ code: '1315', name: 'GODOWN', printName: 'GODOWN', parentGrp: 'Stores' }] : [])
+        { code: '201', name: 'Main Store', printName: 'Main Store', parentGrp: 'Stores' }
       ];
       for (const d of defaultMcs) {
         await prisma.materialCenter.upsert({
@@ -73,7 +79,7 @@ async function backfill() {
     // 2. Sync Tran4 Opening Stock per Material Centre
     if (targetDb) {
       try {
-        const t4Rows = await reader.queryMdb(targetDb, `SELECT MasterCode1, MasterCode2, D1, D3 FROM Tran4 WHERE D1 > 0`, 'ILoveMyINDIA', true).catch(() => []);
+        const t4Rows = await reader.queryMdb(targetDb, `SELECT MasterCode1, MasterCode2, D1, D3 FROM Tran4 WHERE D1 > 0`, busyPassword, true).catch(() => []);
         let opCount = 0;
         for (const r of t4Rows) {
           const itemCode = r.MasterCode1?.toString();

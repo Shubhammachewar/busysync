@@ -1,6 +1,6 @@
-const { PrismaClient } = require('@prisma/client');
+const { getSharedPrisma } = require('../utils/prismaClient');
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
-const prisma = new PrismaClient();
+const prisma = getSharedPrisma();
 const fs = require('fs');
 const path = require('path');
 

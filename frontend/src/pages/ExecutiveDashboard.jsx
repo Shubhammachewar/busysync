@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useLedger } from '../contexts/LedgerContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
+import { useAuth } from '../contexts/AuthContext';
 import useStore from '../store/useStore';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -12,7 +13,7 @@ import {
 import {
   ArrowUpRight, TrendingUp, ShieldCheck, Activity, Package,
   CheckCircle2, XCircle, AlertTriangle, ShoppingCart, CreditCard,
-  ReceiptText, AlertCircle, Landmark, Sparkles, Wallet
+  ReceiptText, AlertCircle, Landmark, Sparkles, Wallet, RefreshCw
 } from 'lucide-react';
 
 // ─── Executive Score Ring SVG ──────────────────────────────────────────────────
@@ -157,13 +158,15 @@ const ExecutiveDashboard = () => {
     return '/sales';
   };
 
-  const selectedFyId = localStorage.getItem('selectedFyId') || 'all';
+  const { selectedCompany } = useAuth();
+  const selectedCompanyId = selectedCompany?.id || (typeof window !== 'undefined' ? (sessionStorage.getItem('selectedCompanyId') || localStorage.getItem('selectedCompanyId')) : null) || 'all';
+  const selectedFyId = (typeof window !== 'undefined' ? (sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId')) : null) || 'all';
 
-  const { data: queryData, isLoading: loading, error, refetch } = useQuery({
-    queryKey: ['executiveDashboard', selectedFyId, selectedDashboardPeriod],
+  const { data: queryData, isLoading: loading, error, refetch, isFetching } = useQuery({
+    queryKey: ['executiveDashboard', selectedCompanyId, selectedFyId, selectedDashboardPeriod],
     queryFn: async () => {
       const base = `/api/dashboards`;
-      const queryParams = (selectedFyId && selectedFyId !== 'all') ? `?financialYearId=${selectedFyId}&fyId=${selectedFyId}` : '';
+      const queryParams = (selectedFyId && selectedFyId !== 'all' && selectedFyId !== 'ALL') ? `?financialYearId=${selectedFyId}&fyId=${selectedFyId}` : '';
 
       const [exec, hlth, sathi] = await Promise.all([
         fetch(`${base}/executive${queryParams}`)
@@ -216,6 +219,7 @@ const ExecutiveDashboard = () => {
 
   const fmt = v => isAllHidden ? '₹ ••••••' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0);
   const fmtSale = v => (isSaleHidden || isAllHidden) ? '₹ ••••••' : fmt(v);
+  const fmtBank = v => isAllHidden ? '₹ ••••••' : fmt(v);
 
   if (loading && !data) return (
     <div className="page-wrapper animate-fade-in">
@@ -237,13 +241,24 @@ const ExecutiveDashboard = () => {
     <div className="page-wrapper animate-fade-in">
       
       {/* Page Header */}
-      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
+      <div className="page-header" style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div className="page-header-left">
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <Activity size={26} color="var(--accent-primary)" />
-            Executive Business Intelligence
+            Business Overview
           </h1>
-          <p className="page-subtitle">High-level executive metrics, company health score, financial liquidity, and profitability trends.</p>
+          <p className="page-subtitle">Shop summary, business health score, cash &amp; bank strength, and profit trends.</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <button
+            onClick={() => refetch()}
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 600, padding: '0.4rem 0.85rem' }}
+            title="Refresh Executive Intelligence metrics"
+          >
+            <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} />
+            Refresh
+          </button>
         </div>
       </div>
 
@@ -363,8 +378,8 @@ const ExecutiveDashboard = () => {
               <span className="stat-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 Bank Accounts Balance <ArrowUpRight size={14} color="var(--text-tertiary)" />
               </span>
-              <span className="stat-value" style={{ color: '#0284c7' }}>{fmt(data?.totalBank)}</span>
-              <span className="stat-meta">Reconciled Banks Net</span>
+              <span className="stat-value" style={{ color: '#0284c7' }}>{fmtBank(data?.totalBank)}</span>
+              <span className="stat-meta">Total Bank Balance</span>
             </div>
           </div>
         </div>
@@ -448,10 +463,10 @@ const ExecutiveDashboard = () => {
 
             <div>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                Company Health Score &amp; Financial Audit
+                Business Health Score &amp; Checkup
               </h3>
               <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-tertiary)' }}>
-                Quantitative financial audit across receivables, liquidity ratio, inventory efficiency &amp; revenue consistency.
+                Full checkup across pending collections, cash strength, stock speed &amp; sales consistency.
               </p>
             </div>
           </div>

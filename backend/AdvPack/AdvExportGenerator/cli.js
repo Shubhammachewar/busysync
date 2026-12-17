@@ -3,10 +3,12 @@
 
 const path = require('path');
 const AdvExportGenerator = require('./advExportGenerator');
+const { resolvePrimaryCompanyCode } = require('../../src/utils/companyHelper');
+const { getSharedPrisma } = require('../../src/utils/prismaClient');
 
 const args = process.argv.slice(2);
 const command = args[0] || 'export';
-const companyCode = args[1] || 'COMP0001';
+const companyCodeArg = args[1] || '';
 const customOutputDir = args[2] || null;
 
 console.log('================================================================');
@@ -15,6 +17,7 @@ console.log('       Converts BUSY ERP Records to Excel, CSV & XML           ');
 console.log('================================================================\n');
 
 async function main() {
+  const companyCode = await resolvePrimaryCompanyCode(getSharedPrisma(), companyCodeArg);
   switch (command.toLowerCase()) {
     case 'export': {
       console.log(`[Target Company] : ${companyCode}`);

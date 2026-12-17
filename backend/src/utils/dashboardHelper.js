@@ -1,40 +1,83 @@
+const { resolveCleanAddress } = require('./addressHelper');
+
 function parseDateRangeFilter(reqQuery, resolved = null) {
   const { duration, startDate, endDate } = reqQuery || {};
   const filter = {};
   const now = new Date();
+  const dUpper = String(duration || '').toUpperCase();
   
-  if (duration === 'TODAY') {
+  if (dUpper === 'TODAY') {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'YESTERDAY') {
+  } else if (dUpper === 'YESTERDAY') {
     const yest = new Date(now);
     yest.setDate(now.getDate() - 1);
     const start = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 0, 0, 0, 0);
     const end = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'LAST_7_DAYS') {
+  } else if (dUpper === 'LAST_7_DAYS' || dUpper === 'LAST_7') {
     const start = new Date(now);
     start.setDate(now.getDate() - 6);
     start.setHours(0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'LAST_30_DAYS') {
+  } else if (dUpper === 'LAST_30_DAYS' || dUpper === 'LAST_30') {
     const start = new Date(now);
     start.setDate(now.getDate() - 29);
     start.setHours(0, 0, 0, 0);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     filter.date = { gte: start, lte: end };
-  } else if (duration === 'CUSTOM' && (startDate || endDate)) {
+  } else if (dUpper === 'THIS_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_3M' || dUpper === 'LAST_3_MONTHS') {
+    const start = new Date(now);
+    start.setMonth(now.getMonth() - 3);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'LAST_6M' || dUpper === 'LAST_6_MONTHS') {
+    const start = new Date(now);
+    start.setMonth(now.getMonth() - 6);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if (dUpper === 'THIS_YEAR' || dUpper === 'THIS_FY') {
+    const curYr = now.getFullYear();
+    const startYr = now.getMonth() >= 3 ? curYr : curYr - 1;
+    const start = new Date(startYr, 3, 1, 0, 0, 0, 0);
+    const end = new Date(startYr + 1, 2, 31, 23, 59, 59, 999);
+    filter.date = { gte: start, lte: end };
+  } else if ((dUpper === 'CUSTOM' || !duration || dUpper === '') && (startDate || endDate)) {
     const dateRange = {};
     if (startDate && typeof startDate === 'string' && startDate.trim()) {
-      const sDate = new Date(`${startDate.trim()}T00:00:00.000Z`);
+      const cleanStart = startDate.trim();
+      let sDate;
+      if (cleanStart.length === 10 && cleanStart.includes('-')) {
+        const [y, m, d] = cleanStart.split('-').map(Number);
+        sDate = new Date(y, m - 1, d, 0, 0, 0, 0);
+      } else {
+        sDate = new Date(cleanStart);
+      }
       if (!isNaN(sDate.getTime())) {
         dateRange.gte = sDate;
       }
     }
     if (endDate && typeof endDate === 'string' && endDate.trim()) {
-      const eDate = new Date(`${endDate.trim()}T23:59:59.999Z`);
+      const cleanEnd = endDate.trim();
+      let eDate;
+      if (cleanEnd.length === 10 && cleanEnd.includes('-')) {
+        const [y, m, d] = cleanEnd.split('-').map(Number);
+        eDate = new Date(y, m - 1, d, 23, 59, 59, 999);
+      } else {
+        eDate = new Date(cleanEnd);
+      }
       if (!isNaN(eDate.getTime())) {
         dateRange.lte = eDate;
       }
@@ -44,9 +87,14 @@ function parseDateRangeFilter(reqQuery, resolved = null) {
     }
   }
 
-  const fyId = (reqQuery && (reqQuery.financialYearId || reqQuery.fyId)) || (resolved && resolved.financialYearId);
   const compId = (resolved && resolved.companyId) || (reqQuery && (reqQuery.companyId || reqQuery.companyCode));
   const compFyIds = (resolved && resolved.companyFyIds) || [];
+  let fyId = (reqQuery && (reqQuery.financialYearId || reqQuery.fyId)) || (resolved && resolved.financialYearId);
+
+  // Validate that requested fyId actually belongs to this company
+  if (fyId && compFyIds.length > 0 && !compFyIds.includes(fyId)) {
+    fyId = null;
+  }
 
   if (fyId && fyId !== 'all' && fyId !== 'ALL') {
     filter.financialYearId = fyId;
@@ -54,6 +102,8 @@ function parseDateRangeFilter(reqQuery, resolved = null) {
     filter.financialYearId = { in: compFyIds };
   } else if (compId) {
     filter.financialYear = { companyId: compId };
+  } else {
+    filter.financialYearId = 'NO_COMPANY_MATCH';
   }
 
   return filter;
@@ -134,7 +184,12 @@ function resolveParty(vch, accountMap) {
   }
 
   const mobile  = (vch.mobileNo && vch.mobileNo.trim()) || (partyAcc?.mobileNo && partyAcc.mobileNo.trim()) || '';
-  const address = (vch.address  && vch.address.trim())  || (partyAcc?.address  && partyAcc.address.trim())  || '';
+  const isCashPartyAcc = partyAcc?.masterCode === '1' || (partyAcc?.parentGrp || '').toLowerCase().includes('cash');
+  const address = resolveCleanAddress({
+    accountAddress: !isCashPartyAcc ? partyAcc?.address : null,
+    voucherAddress: vch.address,
+    partyName: name
+  });
   const parentGrp = partyAcc?.parentGrp || partyAcc?.group || (name.toLowerCase().includes('cash') ? 'Cash-in-hand' : 'General Account');
   return { name, mobileNo: mobile, address, accountCode: partyAcc?.masterCode || vch.accountCode || vch.accountCode2 || null, parentGrp };
 }

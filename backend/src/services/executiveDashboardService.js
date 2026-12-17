@@ -1,15 +1,20 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
 const { calculateCashAndBankBalances } = require('../utils/cashHelper');
 const cfoRoutes = require('../routes/cfoDashboardRoutes');
 
 const executiveDashboardCache = new Map();
 const executiveDashboardInFlight = new Map();
-const EXEC_CACHE_TTL = 5000;
+const EXEC_CACHE_TTL = 120000;
+
+function clearExecutiveCache() {
+  executiveDashboardCache.clear();
+}
 
 class ExecutiveDashboardService {
   async getExecutiveDashboard(fyId, compId, rawFyWhere, cumulativeFyIds) {
+    const safeRawFyWhere = (rawFyWhere && rawFyWhere !== 'undefined') ? rawFyWhere : '1=1';
     const cacheKey = `${compId || 'all'}_${fyId || 'all'}`;
 
     const cached = executiveDashboardCache.get(cacheKey);
@@ -26,7 +31,7 @@ class ExecutiveDashboardService {
       const aggs = await prisma.$queryRawUnsafe(`
         SELECT type, CAST(SUM(totalAmt) AS REAL) as total
         FROM Voucher v
-        WHERE ${rawFyWhere}
+        WHERE ${safeRawFyWhere}
           AND type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN','RECEIPT','PAYMENT')
         GROUP BY type
       `);
@@ -48,7 +53,7 @@ class ExecutiveDashboardService {
           CAST(SUM(CASE WHEN v.type IN ('PURCHASE','SALES_RETURN') THEN vi.amount ELSE 0.0 END) AS REAL) as amountIn
         FROM VoucherItem vi
         JOIN Voucher v ON v.id = vi.voucherId
-        WHERE ${rawFyWhere}
+        WHERE ${safeRawFyWhere}
           AND vi.itemCode IS NOT NULL
           AND v.type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN')
         GROUP BY vi.itemCode
@@ -69,13 +74,13 @@ class ExecutiveDashboardService {
       if (fyId && fyId !== 'all') {
         outstandingFyIds = [fyId];
       } else {
-        const allFys = await prisma.financialYear.findMany({ orderBy: { folderName: 'asc' } });
-        if (compId && compId !== 'all') {
-          const companyFys = allFys.filter(f => f.companyId === compId);
-          if (companyFys.length > 0) outstandingFyIds = [companyFys[companyFys.length - 1].id];
-        } else {
-          if (allFys.length > 0) outstandingFyIds = [allFys[allFys.length - 1].id];
-        }
+        const whereClause = (compId && compId !== 'all') ? { companyId: compId } : {};
+        const fys = await prisma.financialYear.findMany({
+          where: whereClause,
+          orderBy: { folderName: 'asc' },
+          select: { id: true }
+        });
+        if (fys.length > 0) outstandingFyIds = [fys[fys.length - 1].id];
       }
       const allPartiesMap = await calculateOutstandingBalances(prisma, compId === 'all' ? null : compId, outstandingFyIds);
 
@@ -97,7 +102,7 @@ class ExecutiveDashboardService {
       const trendRows = await prisma.$queryRawUnsafe(`
         SELECT type, date, CAST(totalAmt AS REAL) as totalAmt
         FROM Voucher v
-        WHERE ${rawFyWhere}
+        WHERE ${safeRawFyWhere}
           AND type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN')
         ORDER BY date ASC
       `);
@@ -139,11 +144,12 @@ class ExecutiveDashboardService {
   }
 
   async getExecutiveHealth(fyId, compId, rawFyWhere, cumulativeFyIds) {
+    const safeRawFyWhere = (rawFyWhere && rawFyWhere !== 'undefined') ? rawFyWhere : '1=1';
     // 1. Raw Aggregates
     const aggs = await prisma.$queryRawUnsafe(`
       SELECT type, CAST(SUM(totalAmt) AS REAL) as total, CAST(COUNT(*) AS INTEGER) as cnt
       FROM Voucher v
-      WHERE ${rawFyWhere}
+      WHERE ${safeRawFyWhere}
         AND type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN','RECEIPT','PAYMENT')
       GROUP BY type
     `);
@@ -163,7 +169,7 @@ class ExecutiveDashboardService {
         CAST(SUM(CASE WHEN v.type IN ('PURCHASE','SALES_RETURN') THEN vi.amount ELSE 0.0 END) AS REAL) as amountIn
       FROM VoucherItem vi
       JOIN Voucher v ON v.id = vi.voucherId
-      WHERE ${rawFyWhere}
+      WHERE ${safeRawFyWhere}
         AND vi.itemCode IS NOT NULL
         AND v.type IN ('SALES','SALES_RETURN','PURCHASE','PURCHASE_RETURN')
       GROUP BY vi.itemCode
@@ -212,12 +218,19 @@ class ExecutiveDashboardService {
       }
     }
 
-    // 4. Monthly trend for consistency
+    // 4. Monthly trend for consistency (handle epoch ms integer & text dates in SQLite)
+    const sixMonthsAgoEpoch = Date.now() - (180 * 24 * 60 * 60 * 1000);
     const trendRows = await prisma.$queryRawUnsafe(`
-      SELECT strftime('%Y-%m', date) as month, CAST(SUM(totalAmt) AS REAL) as total
+      SELECT 
+        strftime('%Y-%m', CASE WHEN typeof(v.date) = 'integer' THEN datetime(v.date / 1000, 'unixepoch', '+5.5 hours') ELSE v.date END) as month, 
+        CAST(SUM(v.totalAmt) AS REAL) as total
       FROM Voucher v
-      WHERE ${rawFyWhere} AND type = 'SALES'
-        AND date >= date('now', '-6 months')
+      WHERE ${safeRawFyWhere} AND UPPER(v.type) = 'SALES'
+        AND (
+          (typeof(v.date) = 'integer' AND v.date >= ${sixMonthsAgoEpoch})
+          OR (typeof(v.date) = 'text' AND (v.date >= date('now', '-6 months') OR DATE(v.date) >= date('now', '-6 months')))
+          OR (DATE(v.date / 1000, 'unixepoch', '+5.5 hours') >= date('now', '-6 months'))
+        )
       GROUP BY month ORDER BY month ASC
     `);
     const monthlySales = trendRows.map(r => Number(r.total) || 0);
@@ -387,4 +400,6 @@ class ExecutiveDashboardService {
   }
 }
 
-module.exports = new ExecutiveDashboardService();
+const instance = new ExecutiveDashboardService();
+instance.clearExecutiveCache = clearExecutiveCache;
+module.exports = instance;

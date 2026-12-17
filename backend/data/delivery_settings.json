@@ -1,8 +1,8 @@
 {
   "defaultOriginPincode": "441806",
-  "warehouseName": "SOUNDAD",
-  "warehousePhone": "9876543210",
-  "warehouseAddress": "Plot No. 12, MIDC Industrial Area, Akola, Maharashtra",
+  "warehouseName": "Central Distribution Warehouse",
+  "warehousePhone": "",
+  "warehouseAddress": "",
   "activePartners": {
     "DELHIVERY": {
       "enabled": true,

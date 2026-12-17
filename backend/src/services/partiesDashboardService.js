@@ -1,10 +1,18 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const { resolveParty, isNonCustomerLedger, parseDateRangeFilter } = require('../utils/dashboardHelper');
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
 const { generatePassbookToken } = require('./passbookService');
+const { getOrCompute } = require('../utils/dashboardCache');
 const yieldEventLoop = () => new Promise(resolve => setImmediate(resolve));
+
+const customersCache = new Map();
+const CUSTOMERS_CACHE_TTL = 120000;
+
+function clearPartiesCache() {
+  customersCache.clear();
+}
 
 function extractTown(name, address) {
   if (name && name.includes(',')) {
@@ -31,6 +39,12 @@ class PartiesDashboardService {
     const resolvedComp = resolved || await resolveCompanyAndFy(prisma, query);
     const targetCompanyId = resolvedComp.companyId;
     const targetFyId = query.financialYearId || null;
+    const cacheKey = `${targetCompanyId || 'all'}:::${targetFyId || 'all'}`;
+
+    const cached = customersCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CUSTOMERS_CACHE_TTL) {
+      return cached.data;
+    }
 
     let filter = { type: { in: ['SALES', 'SALES_RETURN'] } };
     if (targetFyId) {
@@ -42,23 +56,44 @@ class PartiesDashboardService {
     const [salesVouchers, outstandingMap] = await Promise.all([
       prisma.voucher.findMany({
         where: filter,
-        orderBy: { date: 'asc' }
+        orderBy: { date: 'asc' },
+        select: {
+          id: true,
+          type: true,
+          accountCode: true,
+          accountCode2: true,
+          partyName: true,
+          mobileNo: true,
+          address: true,
+          date: true,
+          totalAmt: true
+        }
       }),
-      calculateOutstandingBalances(prisma, targetCompanyId).catch(() => ({}))
+      calculateOutstandingBalances(prisma, targetCompanyId, targetFyId ? [targetFyId] : null).catch(() => ({}))
     ]);
 
     let accountFilter = {};
     if (targetCompanyId) accountFilter = { companyId: targetCompanyId };
-    const allAccounts = await prisma.account.findMany({ where: accountFilter });
+    const allAccounts = await prisma.account.findMany({
+      where: accountFilter,
+      select: {
+        id: true,
+        masterCode: true,
+        name: true,
+        mobileNo: true,
+        address: true,
+        parentGrp: true
+      }
+    });
     const accountMap = new Map(allAccounts.map(a => [a.masterCode, a]));
 
     const customerMap = {};
 
     const debtorAccounts = allAccounts.filter(a => {
-      if (isNonCustomerLedger(a.name, a.group, a.parentGrp)) return false;
-      const g = (a.group || '').toLowerCase();
+      if (isNonCustomerLedger(a.name, a.parentGrp, a.parentGrp)) return false;
+      const g = (a.parentGrp || '').toLowerCase();
       const p = (a.parentGrp || '').toString();
-      return p === '2308' || g.includes('debtor') || g.includes('customer');
+      return p === '2308' || p === '116' || p === '2268' || p === '2428' || g.includes('debtor') || g.includes('customer') || g.includes('farmer') || g.includes('employee');
     });
 
     debtorAccounts.forEach(a => {
@@ -134,7 +169,7 @@ class PartiesDashboardService {
         cust.returns += amt;
         cust.totalSales -= amt;
       }
-      
+
       if (vch.date && (!cust.lastPurchaseDate || new Date(vch.date) >= new Date(cust.lastPurchaseDate))) {
         cust.lastPurchaseDate = vch.date;
         if (vch.mobileNo || party.mobileNo) cust.mobileNo = vch.mobileNo || party.mobileNo;
@@ -236,7 +271,7 @@ class PartiesDashboardService {
       .filter(c => c.totalSales > 0 && c.name.toLowerCase() !== 'cash' && c.name.toLowerCase() !== 'cash sales')
       .slice(0, 10);
 
-    return {
+    const result = {
       kpis: {
         totalActiveCustomers,
         totalRevenue: Math.round(totalRevenue),
@@ -256,25 +291,50 @@ class PartiesDashboardService {
       atRiskCustomers,
       customerDirectory
     };
+
+    customersCache.set(cacheKey, { timestamp: Date.now(), data: result });
+    return result;
   }
 
   async getSuppliers(query, resolved) {
     const resolvedComp = resolved || await resolveCompanyAndFy(prisma, query);
     const targetCompanyId = resolvedComp.companyId;
+    const targetFyId = query?.financialYearId || resolvedComp?.fyId || resolvedComp?.financialYearId || null;
     const filter = parseDateRangeFilter(query, resolvedComp);
     filter.type = { in: ['PURCHASE', 'PURCHASE_RETURN', 'PAYMENT'] };
 
     const [vouchers, outMap] = await Promise.all([
       prisma.voucher.findMany({
         where: filter,
-        orderBy: { date: 'asc' }
+        orderBy: { date: 'asc' },
+        select: {
+          id: true,
+          type: true,
+          accountCode: true,
+          accountCode2: true,
+          partyName: true,
+          mobileNo: true,
+          address: true,
+          date: true,
+          totalAmt: true
+        }
       }),
-      calculateOutstandingBalances(prisma, targetCompanyId).catch(() => ({}))
+      calculateOutstandingBalances(prisma, targetCompanyId, targetFyId ? [targetFyId] : null).catch(() => ({}))
     ]);
 
     let accountFilter = {};
     if (targetCompanyId) accountFilter = { companyId: targetCompanyId };
-    const allAccounts = await prisma.account.findMany({ where: accountFilter });
+    const allAccounts = await prisma.account.findMany({
+      where: accountFilter,
+      select: {
+        id: true,
+        masterCode: true,
+        name: true,
+        mobileNo: true,
+        address: true,
+        parentGrp: true
+      }
+    });
     const accountMap = new Map(allAccounts.map(a => [a.masterCode, a]));
 
     const isTaxOrExpenseAccount = (acc) => {
@@ -361,7 +421,7 @@ class PartiesDashboardService {
       }
 
       supp.netPurchases = Math.max(0, supp.grossPurchases - supp.returns);
-      supp.totalPurchases = supp.netPurchases; 
+      supp.totalPurchases = supp.netPurchases;
     }
 
     const allSuppliers = Object.values(supplierMap)
@@ -489,23 +549,25 @@ class PartiesDashboardService {
   }
 
   async getAccounts(resolved) {
-    const where = {};
-    if (resolved?.companyId) {
-      where.companyId = resolved.companyId;
-    }
-    const accounts = await prisma.account.findMany({
-      where,
-      select: {
-        id: true,
-        masterCode: true,
-        name: true,
-        mobileNo: true,
-        address: true,
-        parentGrp: true
-      },
-      orderBy: { name: 'asc' }
-    });
-    return accounts;
+    const compKey = resolved?.companyId || 'all';
+    return getOrCompute('accountsList', compKey, async () => {
+      const where = {};
+      if (resolved?.companyId) {
+        where.companyId = resolved.companyId;
+      }
+      return prisma.account.findMany({
+        where,
+        select: {
+          id: true,
+          masterCode: true,
+          name: true,
+          mobileNo: true,
+          address: true,
+          parentGrp: true
+        },
+        orderBy: { name: 'asc' }
+      });
+    }, 120000);
   }
 
   async getPartyAnalytics(query, resolved) {
@@ -535,21 +597,59 @@ class PartiesDashboardService {
     // 2. Build date/duration filter
     const now = new Date();
     let dateFilter = {};
-    if (duration === 'THIS_MONTH') {
+    const dUpper = String(duration || '').toUpperCase();
+
+    if (dUpper === 'TODAY') {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      dateFilter = { gte: start, lte: end };
+    } else if (dUpper === 'YESTERDAY') {
+      const yest = new Date(now);
+      yest.setDate(now.getDate() - 1);
+      const start = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 0, 0, 0, 0);
+      const end = new Date(yest.getFullYear(), yest.getMonth(), yest.getDate(), 23, 59, 59, 999);
+      dateFilter = { gte: start, lte: end };
+    } else if (dUpper === 'LAST_7_DAYS' || dUpper === 'LAST_7') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      dateFilter = { gte: start, lte: end };
+    } else if (dUpper === 'THIS_MONTH') {
       const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
       const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
       dateFilter = { gte: start, lte: end };
-    } else if (duration === 'LAST_30_DAYS') {
+    } else if (dUpper === 'LAST_MONTH') {
+      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+      const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+      dateFilter = { gte: start, lte: end };
+    } else if (dUpper === 'LAST_30_DAYS' || dUpper === 'LAST_30') {
       const start = new Date(now);
       start.setDate(now.getDate() - 29);
       start.setHours(0, 0, 0, 0);
       const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
       dateFilter = { gte: start, lte: end };
-    } else if (duration === 'CUSTOM' && (startDate || endDate)) {
+    } else if (dUpper === 'THIS_FY' || dUpper === 'THIS_YEAR') {
+      const curYr = now.getFullYear();
+      const startYr = now.getMonth() >= 3 ? curYr : curYr - 1;
+      const start = new Date(startYr, 3, 1, 0, 0, 0, 0);
+      const end = new Date(startYr + 1, 2, 31, 23, 59, 59, 999);
+      dateFilter = { gte: start, lte: end };
+    } else if ((dUpper === 'CUSTOM' || !duration || dUpper === '') && (startDate || endDate)) {
       const range = {};
-      if (startDate) range.gte = new Date(`${startDate}T00:00:00.000Z`);
-      if (endDate) range.lte = new Date(`${endDate}T23:59:59.999Z`);
-      dateFilter = range;
+      if (startDate) {
+        const sStr = String(startDate).trim().slice(0, 10);
+        const sDate = new Date(`${sStr}T00:00:00+05:30`);
+        if (!isNaN(sDate.getTime())) range.gte = sDate;
+      }
+      if (endDate) {
+        const eStr = String(endDate).trim().slice(0, 10);
+        const eDate = new Date(`${eStr}T23:59:59.999+05:30`);
+        if (!isNaN(eDate.getTime())) range.lte = eDate;
+      }
+      if (Object.keys(range).length > 0) {
+        dateFilter = range;
+      }
     }
 
     const voucherWhere = {
@@ -591,7 +691,10 @@ class PartiesDashboardService {
     });
 
     const itemMasters = await prisma.item.findMany({
-      where: { itemCode: { in: Array.from(allItemCodes) } },
+      where: {
+        itemCode: { in: Array.from(allItemCodes) },
+        ...(resolved?.companyId ? { companyId: resolved.companyId } : {})
+      },
       select: { itemCode: true, name: true }
     });
     const itemMap = new Map(itemMasters.map(i => [i.itemCode, i.name]));
@@ -631,18 +734,22 @@ class PartiesDashboardService {
 
       const isAccount1 = (v.accountCode === targetCode);
 
+      const settled = Number(v.settledAmt) || 0;
+      const unpaidSalesAmt = Math.max(0, amt - settled);
+
       if (v.type === 'SALES') {
-        debit = amt;
+        debit = unpaidSalesAmt;
         totalSales += amt;
-        runningBalance += amt;
+        runningBalance += unpaidSalesAmt;
       } else if (v.type === 'SALES_RETURN') {
         credit = amt;
         totalSalesReturns += amt;
         runningBalance -= amt;
       } else if (v.type === 'PURCHASE') {
-        credit = amt;
+        const unpaidPurchAmt = Math.max(0, amt - settled);
+        credit = unpaidPurchAmt;
         totalPurchases += amt;
-        runningBalance -= amt;
+        runningBalance -= unpaidPurchAmt;
       } else if (v.type === 'PURCHASE_RETURN') {
         debit = amt;
         totalPurchaseReturns += amt;
@@ -788,7 +895,8 @@ class PartiesDashboardService {
     // Offset sales vouchers chronologically (FIFO)
     const salesVouchers = vouchers.filter(v => v.type === 'SALES');
     for (const sv of salesVouchers) {
-      const billAmt = Number(sv.totalAmt) || 0;
+      const settled = Number(sv.settledAmt || 0);
+      const billAmt = Math.max(0, (Number(sv.totalAmt) || 0) - settled);
       if (billAmt <= 0) continue;
 
       if (availableCredits >= billAmt) {
@@ -833,7 +941,17 @@ class PartiesDashboardService {
     const partyCallLink = cleanPhone ? `tel:+91${cleanPhone}` : null;
     const partyWaLink = cleanPhone ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Hi ${account.name || 'Customer'}, sharing your account statement.`)}` : null;
     const passbookToken = generatePassbookToken(cleanPhone || account.masterCode);
-    const passbookUrl = passbookToken ? `/p/${passbookToken}` : `/p?acc=${encodeURIComponent(account.masterCode)}`;
+
+    // Resolve live public passbook URL (never localhost so shared WhatsApp links open on customer phones)
+    let passbookBase = 'https://passbook.busysync.in';
+    try {
+      const waSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
+      if (waSetting?.busyPassbookBaseUrl && !waSetting.busyPassbookBaseUrl.includes('localhost') && !waSetting.busyPassbookBaseUrl.includes('127.0.0.1')) {
+        passbookBase = waSetting.busyPassbookBaseUrl.trim().replace(/\/+$/, '');
+      }
+    } catch (_) { }
+
+    const passbookUrl = passbookToken ? `${passbookBase}/p/${passbookToken}` : `${passbookBase}/p?acc=${encodeURIComponent(account.masterCode)}`;
 
     return {
       account: {
@@ -845,6 +963,7 @@ class PartiesDashboardService {
         partyWaLink,
         passbookToken,
         passbookUrl,
+        passbookBaseUrl: passbookBase,
         address: account.address || '',
         creditLimit: account.creditLimit || 0,
         creditDays: account.creditDays || null
@@ -881,4 +1000,6 @@ class PartiesDashboardService {
   }
 }
 
-module.exports = new PartiesDashboardService();
+const partiesInstance = new PartiesDashboardService();
+partiesInstance.clearPartiesCache = clearPartiesCache;
+module.exports = partiesInstance;

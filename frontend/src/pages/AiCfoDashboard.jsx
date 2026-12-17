@@ -134,7 +134,7 @@ function HeroBar({ cashPos, cfoHealth, rewards }) {
           <span className="stat-label">Net Cash Position</span>
           <span className="stat-value" style={{ color: isNetSurplus ? '#10b981' : '#ef4444' }}>{fmtCurr(netPos)}</span>
           <span className="stat-meta" style={{ color: isNetSurplus ? 'var(--accent-success)' : 'var(--accent-danger)', fontWeight: 600 }}>
-            {isNetSurplus ? 'Surplus Liquidity' : 'Cash Deficit Caution'}
+            {isNetSurplus ? 'Extra Cash Available' : 'Cash Low — Be Careful'}
           </span>
         </div>
       </div>
@@ -145,7 +145,7 @@ function HeroBar({ cashPos, cfoHealth, rewards }) {
         <div className="stat-icon purple"><Shield size={20} /></div>
         <div className="stat-body" style={{ width: '100%' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="stat-label">CFO Health</span>
+            <span className="stat-label">Cash Health Score</span>
             <span className="badge badge-purple" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>Grade {cfoHealth?.grade || '—'}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem' }}>
@@ -1772,17 +1772,17 @@ export default function AiCfoDashboard() {
         <div className="page-header-left">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', margin: 0 }}>
-              <span style={{ fontSize: '1.4rem' }}>🧠</span> AI CFO Dashboard
+              <span style={{ fontSize: '1.4rem' }}>🧠</span> Smart Purchase &amp; Cash Planner
             </h1>
             <span className="badge badge-purple" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-              <Zap size={11} /> Real-Time Decision Engine
+              <Zap size={11} /> Live Money Advice
             </span>
             <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-              <Activity size={11} /> BDS Cash Flow Sync
+              <Activity size={11} /> Cash Balance Sync
             </span>
           </div>
           <p className="page-subtitle" style={{ marginTop: '0.25rem' }}>
-            Autonomous Cash Flow, Working Capital Optimizer &amp; Discount Management
+            Smart Cash Flow, Purchase Planning &amp; Supplier Discount Tracker
           </p>
         </div>
         <div className="page-header-right">

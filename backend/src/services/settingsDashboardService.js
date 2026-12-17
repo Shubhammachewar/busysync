@@ -4,21 +4,11 @@ const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
 const child_process = require('child_process');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
+const { getDefaultBusyDataFolder } = require('../config/appConfig');
 
-const globalActivationKeys = [
-  {
-    id: 'key-001',
-    key: 'BS-ACT-98A7-44B1-2026-X892-LIFETIME',
-    clientName: 'Shubham Krushi Kendra (Soundad)',
-    hardwareId: 'HWID-98A7-44B1-2026',
-    validityMonths: 999,
-    expiryDate: '2099-12-31',
-    status: 'ACTIVE',
-    createdAt: new Date('2026-01-01').toISOString()
-  }
-];
+const globalActivationKeys = [];
 
 class SettingsDashboardService {
   getLocalIp() {
@@ -35,7 +25,10 @@ class SettingsDashboardService {
       if (localIp !== 'localhost') break;
     }
     
-    return { ip: localIp };
+    return {
+      ip: localIp,
+      port: process.env.PORT ? parseInt(process.env.PORT, 10) : 3001
+    };
   }
 
   getStartupVbsPath() {
@@ -198,13 +191,13 @@ Set WshShell = Nothing
       throw new Error(`Company "${companyCode}" not found.`);
     }
 
+    const backendDataDir = path.resolve(__dirname, '../../data');
+    const targetBaseDir = backendDataDir;
+
     const SyncEngine = require('./syncEngine');
-    const syncEngine = new SyncEngine(path.join(process.cwd(), '..', 'Data'));
+    const syncEngine = new SyncEngine(targetBaseDir);
     await syncEngine.exportCompanyDataSql(company);
 
-    const dataDir = path.join(process.cwd(), '..', 'Data');
-    const fallbackDir = path.join(process.cwd(), 'Data');
-    const targetBaseDir = fs.existsSync(dataDir) ? dataDir : fallbackDir;
     const companyFolder = path.join(targetBaseDir, company.companyCode);
 
     const now = new Date();
@@ -216,6 +209,20 @@ Set WshShell = Nothing
     if (fs.existsSync(mainSqlPath)) {
       fs.copyFileSync(mainSqlPath, timeBackupPath);
     }
+
+    // Auto-prune old timestamped backups, keeping max 5 recent snapshots
+    try {
+      const existingBackups = fs.readdirSync(companyFolder)
+        .filter(f => f.startsWith(`${company.companyCode}_backup_`) && f.endsWith('.sql'))
+        .map(f => ({ name: f, path: path.join(companyFolder, f), mtime: fs.statSync(path.join(companyFolder, f)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime);
+
+      if (existingBackups.length > 5) {
+        existingBackups.slice(5).forEach(b => {
+          try { fs.unlinkSync(b.path); } catch (_) {}
+        });
+      }
+    } catch (_) {}
 
     const backupFiles = fs.readdirSync(companyFolder).filter(f => f.endsWith('.sql') || f.endsWith('.json'));
 
@@ -234,9 +241,8 @@ Set WshShell = Nothing
       throw new Error('companyCode query parameter is required.');
     }
 
-    const dataDir = path.join(process.cwd(), '..', 'Data');
-    const fallbackDir = path.join(process.cwd(), 'Data');
-    const targetBaseDir = fs.existsSync(dataDir) ? dataDir : fallbackDir;
+    const backendDataDir = path.resolve(__dirname, '../../data');
+    const targetBaseDir = backendDataDir;
     const companyFolder = path.join(targetBaseDir, companyCode);
 
     if (!fs.existsSync(companyFolder)) {
@@ -276,9 +282,8 @@ Set WshShell = Nothing
       throw new Error('Valid companyCode and fileName are required.');
     }
 
-    const dataDir = path.join(process.cwd(), '..', 'Data');
-    const fallbackDir = path.join(process.cwd(), 'Data');
-    const targetBaseDir = fs.existsSync(dataDir) ? dataDir : fallbackDir;
+    const backendDataDir = path.resolve(__dirname, '../../data');
+    const targetBaseDir = backendDataDir;
     const targetFile = path.join(targetBaseDir, safeCompanyCode, safeFileName);
 
     if (!fs.existsSync(targetFile)) {
@@ -304,8 +309,9 @@ Set WshShell = Nothing
 
       let defaultFy = await prisma.financialYear.findFirst({ where: { companyId: company.id } });
       if (!defaultFy) {
+        const { getCurrentIndianFy } = require('../utils/fyHelper');
         defaultFy = await prisma.financialYear.create({
-          data: { folderName: 'FY 12026', companyId: company.id }
+          data: { folderName: getCurrentIndianFy().bdsFolderName, companyId: company.id }
         });
       }
 
@@ -403,7 +409,7 @@ Set WshShell = Nothing
       take: 10
     });
 
-    const mdbFolder = settings.targetFolderPath || 'C:\\\\Busy Data';
+    const mdbFolder = settings.targetFolderPath || getDefaultBusyDataFolder();
     let mdbStatus = {
       folderPath: mdbFolder,
       exists: fs.existsSync(mdbFolder),

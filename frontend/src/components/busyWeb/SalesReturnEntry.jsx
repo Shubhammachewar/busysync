@@ -54,7 +54,7 @@ export default function SalesReturnEntry({
     setSearchingBill(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/voucher/search-original-bill?vchNo=${encodeURIComponent(originalBillSearch.trim())}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -171,7 +171,7 @@ export default function SalesReturnEntry({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const payload = {
         partyCode: selectedParty?.masterCode || '',
@@ -643,7 +643,6 @@ export default function SalesReturnEntry({
                       {item.originalQty !== null ? (
                         <div>
                           <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.name}</div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', fontFamily: 'monospace' }}>Code #{item.itemCode}</div>
                         </div>
                       ) : (
                         <select
@@ -654,7 +653,7 @@ export default function SalesReturnEntry({
                           <option value="">Select Item...</option>
                           {masterItems.map(m => (
                             <option key={m.id || m.itemCode} value={m.itemCode}>
-                              {m.name} (Code #{m.itemCode})
+                              {m.name}
                             </option>
                           ))}
                         </select>

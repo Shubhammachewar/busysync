@@ -50,8 +50,8 @@ export default function DailyClosingSettingsPanel() {
     try {
       setLoading(true);
       const [resSettings, resMetrics] = await Promise.all([
-        fetch(`http://${host}:3001/api/crm/daily-closing/settings`).then(r => r.json()).catch(() => null),
-        fetch(`http://${host}:3001/api/crm/daily-closing/metrics`).then(r => r.json()).catch(() => null)
+        fetch(`/api/crm/daily-closing/settings`).then(r => r.json()).catch(() => null),
+        fetch(`/api/crm/daily-closing/metrics`).then(r => r.json()).catch(() => null)
       ]);
 
       if (resSettings && resSettings.success && resSettings.settings) {
@@ -75,7 +75,7 @@ export default function DailyClosingSettingsPanel() {
     try {
       setSaving(true);
       setSaveSuccess(false);
-      const res = await fetch(`http://${host}:3001/api/crm/daily-closing/settings`, {
+      const res = await fetch(`/api/crm/daily-closing/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
@@ -102,7 +102,7 @@ export default function DailyClosingSettingsPanel() {
     try {
       setTesting(true);
       setTestResult(null);
-      const res = await fetch(`http://${host}:3001/api/crm/daily-closing/test-alert`, {
+      const res = await fetch(`/api/crm/daily-closing/test-alert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -154,8 +154,8 @@ export default function DailyClosingSettingsPanel() {
 
     return settings.template
       .replaceAll('{{date}}', m.dateStr)
-      .replaceAll('{{shopName}}', settings.shopName || 'Shubham Krushi Kendra')
-      .replaceAll('{{shopPhone}}', settings.shopPhone || '7020954451')
+      .replaceAll('{{shopName}}', settings.shopName || 'Enterprise Store')
+      .replaceAll('{{shopPhone}}', settings.shopPhone || 'Store Phone')
       .replaceAll('{{totalSales}}', fmt(m.totalSales))
       .replaceAll('{{billCount}}', String(m.billCount))
       .replaceAll('{{cashSales}}', fmt(m.cashSales))
@@ -352,7 +352,7 @@ export default function DailyClosingSettingsPanel() {
               type="text"
               value={settings.recipientPhone}
               onChange={e => setSettings(p => ({ ...p, recipientPhone: e.target.value }))}
-              placeholder="e.g. 7020954451"
+              placeholder="e.g. 9876543210"
               style={{
                 width: '100%', padding: '0.65rem 0.85rem', borderRadius: '0.6rem',
                 background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)',

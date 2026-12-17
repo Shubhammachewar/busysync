@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, Sparkles, KeyRound, ArrowLeft, CheckCircle2, ShieldAlert, PhoneCall, ExternalLink } from 'lucide-react';
 import { useLicense } from '../contexts/LicenseContext';
+import { queryClient } from '../queryClient';
 import { toast } from 'react-hot-toast';
 
 // Descriptive catalog metadata for friendly locked screen presentations
@@ -225,7 +226,7 @@ export default function FeatureGuard({ featureId, children }) {
       const res = await activateKey(inputKey.trim());
       if (res && res.success) {
         toast.success(`🎉 Module unlocked successfully!`);
-        window.location.reload();
+        queryClient.invalidateQueries();
       } else {
         toast.error(res?.message || 'Activation failed. Please check the license key.');
       }

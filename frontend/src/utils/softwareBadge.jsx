@@ -74,6 +74,90 @@ export const getSoftwareMeta = (company) => {
     };
   }
 
+  if (s === 'V' || s === 'VYAPAR' || code.startsWith('VYAPAR_') || code.startsWith('VYAPAR')) {
+    return {
+      key: 'VYAPAR',
+      letter: 'V',
+      name: 'Vyapar Accounting',
+      shortLabel: 'VYAPAR',
+      color: '#06b6d4',
+      bg: 'rgba(6, 182, 212, 0.16)',
+      border: 'rgba(6, 182, 212, 0.45)',
+      badgeGlow: '0 0 8px rgba(6, 182, 212, 0.30)',
+      dotColor: '#06b6d4',
+      iconBg: 'rgba(6, 182, 212, 0.18)',
+      borderColor: 'rgba(6, 182, 212, 0.40)',
+      description: 'Vyapar SQLite & Backup Connector',
+      syncGradient: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)',
+      syncShadow: '0 2px 10px rgba(6, 182, 212, 0.45)',
+      syncHoverShadow: '0 0 16px rgba(6, 182, 212, 0.65)',
+      syncTitle: 'Vyapar Accounting'
+    };
+  }
+
+  if (s === 'M' || s === 'MARG' || s === 'MARGERP' || code.startsWith('MARG_') || code.startsWith('MARG')) {
+    return {
+      key: 'MARG',
+      letter: 'M',
+      name: 'Marg ERP 9+',
+      shortLabel: 'MARG',
+      color: '#f43f5e',
+      bg: 'rgba(244, 63, 94, 0.16)',
+      border: 'rgba(244, 63, 94, 0.45)',
+      badgeGlow: '0 0 8px rgba(244, 63, 94, 0.30)',
+      dotColor: '#f43f5e',
+      iconBg: 'rgba(244, 63, 94, 0.18)',
+      borderColor: 'rgba(244, 63, 94, 0.40)',
+      description: 'Marg ERP FoxPro & Data Connector',
+      syncGradient: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+      syncShadow: '0 2px 10px rgba(244, 63, 94, 0.45)',
+      syncHoverShadow: '0 0 16px rgba(244, 63, 94, 0.65)',
+      syncTitle: 'Marg ERP 9+'
+    };
+  }
+
+  if (s === 'MB' || s === 'MYBILLBOOK' || s === 'FLOBIZ' || code.startsWith('MBB_') || code.startsWith('MYBILLBOOK')) {
+    return {
+      key: 'MYBILLBOOK',
+      letter: 'MB',
+      name: 'myBillBook (FloBiz)',
+      shortLabel: 'myBillBook',
+      color: '#6366f1',
+      bg: 'rgba(99, 102, 241, 0.16)',
+      border: 'rgba(99, 102, 241, 0.45)',
+      badgeGlow: '0 0 8px rgba(99, 102, 241, 0.30)',
+      dotColor: '#6366f1',
+      iconBg: 'rgba(99, 102, 241, 0.18)',
+      borderColor: 'rgba(99, 102, 241, 0.40)',
+      description: 'myBillBook Desktop & Backup Connector',
+      syncGradient: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+      syncShadow: '0 2px 10px rgba(99, 102, 241, 0.45)',
+      syncHoverShadow: '0 0 16px rgba(99, 102, 241, 0.65)',
+      syncTitle: 'myBillBook'
+    };
+  }
+
+  if (s === 'U' || s === 'UNIV' || s === 'UNIVERSAL' || s === 'ZOHO' || code.startsWith('UNIV_') || code.startsWith('ZOHO_')) {
+    return {
+      key: 'UNIVERSAL',
+      letter: 'U',
+      name: 'Universal / Cloud ERP',
+      shortLabel: 'Universal',
+      color: '#0284c7',
+      bg: 'rgba(2, 132, 199, 0.16)',
+      border: 'rgba(2, 132, 199, 0.45)',
+      badgeGlow: '0 0 8px rgba(2, 132, 199, 0.30)',
+      dotColor: '#0284c7',
+      iconBg: 'rgba(2, 132, 199, 0.18)',
+      borderColor: 'rgba(2, 132, 199, 0.40)',
+      description: 'Universal Excel, CSV & REST Webhook Sync',
+      syncGradient: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+      syncShadow: '0 2px 10px rgba(2, 132, 199, 0.45)',
+      syncHoverShadow: '0 0 16px rgba(2, 132, 199, 0.65)',
+      syncTitle: 'Universal Sync'
+    };
+  }
+
   return {
     key: 'BUSY',
     letter: 'B',

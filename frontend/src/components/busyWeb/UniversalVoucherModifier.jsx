@@ -80,7 +80,7 @@ export default function UniversalVoucherModifier({
   const fetchBankCashAccounts = async () => {
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/bank-cash-accounts?companyCode=${compCode}`, {
         headers: { 'Authorization': `Bearer ${token}`, 'x-company-code': compCode }
       });
@@ -101,7 +101,7 @@ export default function UniversalVoucherModifier({
     setSearching(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.append('q', searchQuery.trim());
       if (selectedTypeFilter !== 'ALL') params.append('vchType', selectedTypeFilter);
@@ -129,7 +129,7 @@ export default function UniversalVoucherModifier({
     setLoadingVoucher(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const params = new URLSearchParams();
       if (vchCode) params.append('vchCode', vchCode);
       if (vchNo) params.append('vchNo', vchNo);
@@ -253,7 +253,7 @@ export default function UniversalVoucherModifier({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const payload = {
         vchCode: activeVoucher.vchCode,

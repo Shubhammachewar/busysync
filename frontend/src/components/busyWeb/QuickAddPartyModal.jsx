@@ -87,7 +87,7 @@ export default function QuickAddPartyModal({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const numBal = parseFloat(form.openingBal) || 0;
       const finalBal = form.balType === 'CR' ? -Math.abs(numBal) : Math.abs(numBal);

@@ -28,17 +28,29 @@ function extractToken(req) {
 function requireAuth(req, res, next) {
   const token = extractToken(req);
   const rawUrl = req.originalUrl || req.url || '';
-  const isPdfRoute = (req.path && req.path.endsWith('/pdf')) || rawUrl.includes('/pdf');
+  const isPdfRoute = (req.path && req.path.toLowerCase().includes('pdf')) || rawUrl.toLowerCase().includes('pdf');
   const isSettingsOrDirectoryRoute = rawUrl.includes('/settings/') ||
     rawUrl.includes('/api/tally') ||
     rawUrl.includes('/api/adv') ||
     rawUrl.includes('/dashboards/settings');
 
-  const ip = req.ip || req.connection?.remoteAddress || '';
+  const ip = req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || '';
+  const cleanIp = String(ip).replace(/^::ffff:/, '').trim();
   const host = req.headers?.host || '';
   const hostname = req.hostname || '';
-  const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.endsWith('127.0.0.1') ||
+
+  const isLocal = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp.endsWith('127.0.0.1') ||
     hostname === 'localhost' || hostname === '127.0.0.1' || host.startsWith('localhost') || host.startsWith('127.0.0.1');
+
+  // Trusted Private Local Area Network (Class A, B, C LAN ranges)
+  const isLan = cleanIp.startsWith('192.168.') ||
+    cleanIp.startsWith('10.') ||
+    cleanIp.startsWith('172.16.') ||
+    cleanIp.startsWith('172.17.') ||
+    cleanIp.startsWith('172.18.') ||
+    cleanIp.startsWith('172.19.') ||
+    cleanIp.startsWith('172.2') ||
+    cleanIp.startsWith('172.3');
 
   // 1. If valid token is supplied, always authenticate and proceed
   if (token) {
@@ -49,9 +61,9 @@ function requireAuth(req, res, next) {
     }
   }
 
-  // 2. Allow local desktop access, administration, embedded PDF viewer, and Data Path / Software Directory setup without requiring pre-login
-  if (isLocal || isSettingsOrDirectoryRoute || isPdfRoute || process.env.BUSYSYNC_CLIENT_BUILD === 'true') {
-    req.user = { role: 'ADMIN', username: 'local_admin' };
+  // 2. Allow local desktop access, trusted LAN client workstations, embedded PDF viewer, and Settings without requiring pre-login
+  if (isLocal || isLan || isSettingsOrDirectoryRoute || isPdfRoute || process.env.BUSYSYNC_CLIENT_BUILD === 'true') {
+    req.user = { role: 'ADMIN', username: isLocal ? 'local_admin' : 'lan_client' };
     return next();
   }
 
@@ -126,10 +138,46 @@ function requireSupplierOrAdmin(req, res, next) {
   });
 }
 
+/**
+ * Granular Role-Based Access Control (RBAC)
+ * Strict cashier restrictions:
+ * Allowed: Bill entry, receipt generation, sales voucher entry.
+ * Blocked: Purchase landed cost, gross profit margins, and Excel export of customer phone numbers.
+ */
+function guardCashierAccess(req, res, next) {
+  if (req.user && req.user.role === 'CASHIER') {
+    const rawUrl = (req.originalUrl || req.url || '').toLowerCase();
+    const isLandedCost = rawUrl.includes('purchase') || rawUrl.includes('landed') || rawUrl.includes('margin') || rawUrl.includes('gross-profit');
+    const isExportPhones = rawUrl.includes('export') || rawUrl.includes('contacts') || rawUrl.includes('phone');
+
+    if (isLandedCost || isExportPhones) {
+      return res.status(403).json({
+        success: false,
+        error: 'ForbiddenRole',
+        message: 'Access restricted for Cashier role. Cashiers can only perform bill entry and receipt generation.'
+      });
+    }
+  }
+  next();
+}
+
+function checkCashierExportBlocked(req, res, next) {
+  if (req.user && req.user.role === 'CASHIER') {
+    return res.status(403).json({
+      success: false,
+      error: 'ExportRestricted',
+      message: 'Exporting customer phone numbers and contacts is strictly restricted for Cashiers.'
+    });
+  }
+  next();
+}
+
 module.exports = {
   extractToken,
   requireAuth,
   optionalAuth,
   requireAdmin,
-  requireSupplierOrAdmin
+  requireSupplierOrAdmin,
+  guardCashierAccess,
+  checkCashierExportBlocked
 };

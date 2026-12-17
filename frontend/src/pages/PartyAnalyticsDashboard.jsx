@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
+import {
   Activity, Send, User, Phone, MapPin, FileText, Package, ShoppingBag,
   ExternalLink, MessageCircle, AlertCircle, Clock, Layers, Sparkles,
   CheckCircle2, ChevronRight, Download, Share2, Copy, Check, ShieldCheck,
@@ -44,7 +44,7 @@ const PartyAnalyticsDashboard = () => {
   const toggleTimelineExpand = (vchId) => {
     setExpandedTimeline(prev => ({ ...prev, [vchId]: !prev[vchId] }));
   };
-  
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -59,10 +59,10 @@ const PartyAnalyticsDashboard = () => {
     if (selectedAgingBucket === '90_PLUS') return list.filter(b => b.daysOld > 90);
     return list;
   }, [data?.unpaidBills, selectedAgingBucket]);
-  
+
   const [showLedgerModal, setShowLedgerModal] = useState(false);
   const dashboardRef = useRef(null);
-  
+
   // WhatsApp Share / Statement Modal
   const [showShareModal, setShowShareModal] = useState(false);
   const [modalMode, setModalMode] = useState('STATEMENT'); // 'STATEMENT' | 'DETAILED_LEDGER'
@@ -168,11 +168,11 @@ const PartyAnalyticsDashboard = () => {
         });
         const result = await res.json();
         if (res.ok && result.success) {
-          setToast({ 
+          setToast({
             message: (targetPdfOptions?.includeItems === false)
               ? `Simple Ledger PDF sent successfully to +${targetWhatsApp} via WhatsApp!`
-              : `Detailed Ledger PDF sent successfully to +${targetWhatsApp} via WhatsApp!`, 
-            type: 'success' 
+              : `Detailed Ledger PDF sent successfully to +${targetWhatsApp} via WhatsApp!`,
+            type: 'success'
           });
           setShowShareModal(false);
           setSelectedBillsForReminder(null);
@@ -198,6 +198,7 @@ const PartyAnalyticsDashboard = () => {
     if (url && url.includes('/api/adv/party-ledger-html')) {
       url = null;
     }
+    const liveBase = (data?.account?.passbookBaseUrl || 'https://passbook.busysync.in').replace(/\/+$/, '');
     if (!url && data?.account?.passbookToken) {
       url = `/p/${data.account.passbookToken}`;
     } else if (!url && data?.account?.cleanPhone) {
@@ -206,7 +207,10 @@ const PartyAnalyticsDashboard = () => {
       url = `/p?acc=${encodeURIComponent(data.account.masterCode)}`;
     }
     if (url) {
-      const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url.startsWith('/') ? '' : '/'}${url}`;
+      const cleanPath = url.replace(/^https?:\/\/[^/]+/, '');
+      const fullUrl = (url.startsWith('http') && !url.includes('localhost') && !url.includes('127.0.0.1'))
+        ? url
+        : `${liveBase}${cleanPath.startsWith('/') ? '' : '/'}${cleanPath}`;
       navigator.clipboard.writeText(fullUrl);
       setCopiedLink(true);
       setToast({ message: t('linkCopied'), type: 'success' });
@@ -223,6 +227,9 @@ const PartyAnalyticsDashboard = () => {
     if (codeParam) {
       setSelectedCode(codeParam);
     }
+    if (nameParam) {
+      setSearchTerm(nameParam);
+    }
 
     let accUrl = `/api/dashboards/accounts`;
     const selectedFyId = localStorage.getItem('selectedFyId');
@@ -235,7 +242,14 @@ const PartyAnalyticsDashboard = () => {
       .then(res => {
         const list = Array.isArray(res) ? res : [];
         setAccounts(list);
-        if (!codeParam && nameParam && list.length > 0) {
+        if (codeParam) {
+          const match = list.find(a => String(a.masterCode || a.id) === String(codeParam) || String(a.code) === String(codeParam));
+          if (match && match.name) {
+            setSearchTerm(match.name);
+          } else if (nameParam) {
+            setSearchTerm(nameParam);
+          }
+        } else if (nameParam && list.length > 0) {
           const match = list.find(a => (a.name || '').trim().toLowerCase() === nameParam.trim().toLowerCase());
           if (match) {
             setSelectedCode(match.masterCode || match.id);
@@ -260,7 +274,7 @@ const PartyAnalyticsDashboard = () => {
     }
 
     const abortController = new AbortController();
-    
+
     // Debounce timer
     const timer = setTimeout(() => {
       setLoading(true);
@@ -312,7 +326,7 @@ const PartyAnalyticsDashboard = () => {
       <div className="page-header" style={{ flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
         <div className="page-header-left">
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div 
+            <div
               style={{
                 width: 40,
                 height: 40,
@@ -335,14 +349,14 @@ const PartyAnalyticsDashboard = () => {
         </div>
 
         <div className="page-header-right" style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          
+
           {/* 🌐 System Language Switcher Pill */}
-          <div 
-            style={{ 
-              display: 'flex', 
-              background: 'var(--bg-tertiary)', 
-              padding: '3px', 
-              borderRadius: 'var(--radius-md)', 
+          <div
+            style={{
+              display: 'flex',
+              background: 'var(--bg-tertiary)',
+              padding: '3px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-subtle)',
               alignItems: 'center'
             }}
@@ -384,10 +398,10 @@ const PartyAnalyticsDashboard = () => {
 
           {data && (
             <>
-              <button 
+              <button
                 type="button"
-                className="btn btn-secondary" 
-                onClick={copyPassbookUrl} 
+                className="btn btn-secondary"
+                onClick={copyPassbookUrl}
                 style={{ fontWeight: 600 }}
                 title="Copy secure customer passbook link"
               >
@@ -411,10 +425,10 @@ const PartyAnalyticsDashboard = () => {
                 <FileText size={14} /> {t('sendDetailedLedger')}
               </button>
 
-              <button 
+              <button
                 type="button"
-                className="btn btn-primary" 
-                onClick={() => openPaymentReminderModal()} 
+                className="btn btn-primary"
+                onClick={() => openPaymentReminderModal()}
                 style={{ fontWeight: 600 }}
               >
                 <Send size={14} /> {t('sendStatement')}
@@ -425,7 +439,7 @@ const PartyAnalyticsDashboard = () => {
       </div>
 
       {/* 🔍 SEARCH AND DURATION FILTER */}
-      <PartySearchHeader 
+      <PartySearchHeader
         accounts={accounts}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
@@ -473,31 +487,31 @@ const PartyAnalyticsDashboard = () => {
       {/* DATA VISUALIZATION VIEW */}
       {data && !loading && (
         <div ref={dashboardRef}>
-          
+
           {/* 🌟 PARTY EXECUTIVE HEADER BANNER WITH ACTION HUB 🌟 */}
-          <div 
-            className="content-card" 
-            style={{ 
-              padding: '1.25rem 1.5rem', 
-              marginBottom: '1.5rem', 
-              background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.04) 0%, rgba(139, 92, 246, 0.04) 100%)', 
+          <div
+            className="content-card"
+            style={{
+              padding: '1.25rem 1.5rem',
+              marginBottom: '1.5rem',
+              background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.04) 0%, rgba(139, 92, 246, 0.04) 100%)',
               border: '1px solid var(--border-subtle)'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.25rem' }}>
-              
+
               {/* Left Identity Details */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <div 
-                  style={{ 
-                    width: 52, 
-                    height: 52, 
-                    borderRadius: 'var(--radius-md)', 
-                    background: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%)', 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    color: '#fff', 
+                <div
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 'var(--radius-md)',
+                    background: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fff',
                     boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)',
                     flexShrink: 0
                   }}
@@ -506,7 +520,7 @@ const PartyAnalyticsDashboard = () => {
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <h2 
+                    <h2
                       className="ledger-link"
                       onClick={() => openPartyLedger(data.account.masterCode, data.account.name)}
                       style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, cursor: 'pointer', color: 'var(--text-primary)' }}
@@ -514,8 +528,8 @@ const PartyAnalyticsDashboard = () => {
                     >
                       {data.account.name}
                     </h2>
-                    <span 
-                      className={`badge ${data.kpis.riskLevel === 'Low' ? 'badge-green' : data.kpis.riskLevel === 'Medium' ? 'badge-amber' : 'badge-red'}`} 
+                    <span
+                      className={`badge ${data.kpis.riskLevel === 'Low' ? 'badge-green' : data.kpis.riskLevel === 'Medium' ? 'badge-amber' : 'badge-red'}`}
                       style={{ fontSize: '0.74rem', padding: '0.2rem 0.65rem' }}
                     >
                       {data.kpis.riskLevel === 'Low' ? t('lowRisk') : data.kpis.riskLevel === 'Medium' ? t('mediumRisk') : t('highRisk')} &bull; {t('healthLabel')}: {data.kpis.partyHealth}/100
@@ -583,7 +597,7 @@ const PartyAnalyticsDashboard = () => {
                         </button>
                       </span>
                     ) : (
-                      <span 
+                      <span
                         onClick={() => {
                           setEditAddressVal(data.account.address || '');
                           setIsEditingAddress(true);
@@ -682,11 +696,11 @@ const PartyAnalyticsDashboard = () => {
           <KPIStatsGrid data={data} />
 
           {/* 🌟 VISUAL TREND CHARTS: BILLING VS COLLECTIONS & BASKET AFFINITY 🌟 */}
-          <PartyTrendCharts 
-            monthlyTrend={data.monthlyTrend} 
-            categories={data.categories} 
-            aging={data.aging} 
-            partyName={data.account.name} 
+          <PartyTrendCharts
+            monthlyTrend={data.monthlyTrend}
+            categories={data.categories}
+            aging={data.aging}
+            partyName={data.account.name}
           />
 
           {/* Dynamic Intelligence Tip in Active System Language */}
@@ -746,12 +760,12 @@ const PartyAnalyticsDashboard = () => {
             ];
 
             return (
-              <div 
-                className="content-card" 
-                style={{ 
-                  padding: '1.15rem 1.35rem', 
-                  marginBottom: '1.25rem', 
-                  background: 'var(--bg-secondary)', 
+              <div
+                className="content-card"
+                style={{
+                  padding: '1.15rem 1.35rem',
+                  marginBottom: '1.25rem',
+                  background: 'var(--bg-secondary)',
                   border: '1px solid var(--border-subtle)',
                   borderRadius: 'var(--radius-lg)'
                 }}
@@ -878,16 +892,16 @@ const PartyAnalyticsDashboard = () => {
           })()}
 
           {/* 🌟 3-TAB MULTI-VIEW SECTION IN MODERN V2 SEGMENTED PILL FORMAT 🌟 */}
-          <div 
-            style={{ 
-              display: 'flex', 
-              background: 'var(--bg-tertiary)', 
-              padding: '4px', 
-              borderRadius: 'var(--radius-lg)', 
-              border: '1px solid var(--border-subtle)', 
-              marginBottom: '1.25rem', 
-              gap: '4px', 
-              overflowX: 'auto' 
+          <div
+            style={{
+              display: 'flex',
+              background: 'var(--bg-tertiary)',
+              padding: '4px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--border-subtle)',
+              marginBottom: '1.25rem',
+              gap: '4px',
+              overflowX: 'auto'
             }}
           >
             <button
@@ -912,13 +926,13 @@ const PartyAnalyticsDashboard = () => {
             >
               <FileText size={15} color={activeTab === 'TIMELINE' ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
               <span>{t('tabTimeline')}</span>
-              <span 
-                className="badge" 
-                style={{ 
-                  background: activeTab === 'TIMELINE' ? 'var(--badge-blue-bg)' : 'var(--bg-primary)', 
-                  color: activeTab === 'TIMELINE' ? 'var(--badge-blue-text)' : 'var(--text-tertiary)', 
-                  fontSize: '0.68rem', 
-                  padding: '0.1rem 0.45rem' 
+              <span
+                className="badge"
+                style={{
+                  background: activeTab === 'TIMELINE' ? 'var(--badge-blue-bg)' : 'var(--bg-primary)',
+                  color: activeTab === 'TIMELINE' ? 'var(--badge-blue-text)' : 'var(--text-tertiary)',
+                  fontSize: '0.68rem',
+                  padding: '0.1rem 0.45rem'
                 }}
               >
                 {data.timeline?.length || 0}
@@ -947,13 +961,13 @@ const PartyAnalyticsDashboard = () => {
             >
               <AlertCircle size={15} color={activeTab === 'UNPAID_BILLS' ? 'var(--accent-danger)' : 'var(--text-tertiary)'} />
               <span>{t('tabUnpaidBills')}</span>
-              <span 
-                className="badge" 
-                style={{ 
-                  background: activeTab === 'UNPAID_BILLS' ? 'var(--badge-red-bg)' : 'var(--bg-primary)', 
-                  color: activeTab === 'UNPAID_BILLS' ? 'var(--badge-red-text)' : 'var(--text-tertiary)', 
-                  fontSize: '0.68rem', 
-                  padding: '0.1rem 0.45rem' 
+              <span
+                className="badge"
+                style={{
+                  background: activeTab === 'UNPAID_BILLS' ? 'var(--badge-red-bg)' : 'var(--bg-primary)',
+                  color: activeTab === 'UNPAID_BILLS' ? 'var(--badge-red-text)' : 'var(--text-tertiary)',
+                  fontSize: '0.68rem',
+                  padding: '0.1rem 0.45rem'
                 }}
               >
                 {filteredUnpaidBills.length}
@@ -982,13 +996,13 @@ const PartyAnalyticsDashboard = () => {
             >
               <Package size={15} color={activeTab === 'PRODUCTS' ? 'var(--accent-primary)' : 'var(--text-tertiary)'} />
               <span>{t('tabProducts')}</span>
-              <span 
-                className="badge" 
-                style={{ 
-                  background: activeTab === 'PRODUCTS' ? 'var(--badge-sky-bg)' : 'var(--bg-primary)', 
-                  color: activeTab === 'PRODUCTS' ? 'var(--badge-sky-text)' : 'var(--text-tertiary)', 
-                  fontSize: '0.68rem', 
-                  padding: '0.1rem 0.45rem' 
+              <span
+                className="badge"
+                style={{
+                  background: activeTab === 'PRODUCTS' ? 'var(--badge-sky-bg)' : 'var(--bg-primary)',
+                  color: activeTab === 'PRODUCTS' ? 'var(--badge-sky-text)' : 'var(--text-tertiary)',
+                  fontSize: '0.68rem',
+                  padding: '0.1rem 0.45rem'
                 }}
               >
                 {(data.itemsSold?.length || 0) + (data.itemsBought?.length || 0)}
@@ -998,12 +1012,12 @@ const PartyAnalyticsDashboard = () => {
 
           {/* TAB 1: TRANSACTIONS TIMELINE */}
           {activeTab === 'TIMELINE' && (
-            <TransactionsTimeline 
-              timeline={data.timeline} 
-              expandedTimeline={expandedTimeline} 
-              toggleTimelineExpand={toggleTimelineExpand} 
-              openVoucher={openVoucher} 
-              partyName={data.account.name} 
+            <TransactionsTimeline
+              timeline={data.timeline}
+              expandedTimeline={expandedTimeline}
+              toggleTimelineExpand={toggleTimelineExpand}
+              openVoucher={openVoucher}
+              partyName={data.account.name}
             />
           )}
 
@@ -1031,11 +1045,11 @@ const PartyAnalyticsDashboard = () => {
                   </button>
                 </div>
               )}
-              <UnpaidBillsTable 
-                unpaidBills={filteredUnpaidBills} 
-                openVoucher={openVoucher} 
+              <UnpaidBillsTable
+                unpaidBills={filteredUnpaidBills}
+                openVoucher={openVoucher}
                 onSendBillReminder={(bills) => openPaymentReminderModal(bills)}
-                partyName={data.account.name} 
+                partyName={data.account.name}
               />
             </div>
           )}
@@ -1043,26 +1057,26 @@ const PartyAnalyticsDashboard = () => {
           {/* TAB 3: ITEMS SOLD & PURCHASED */}
           {activeTab === 'PRODUCTS' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '1.25rem', marginBottom: '1.5rem' }}>
-              <ItemsTransactionTable 
-                title="Items Sold To Party" 
-                icon={Package} 
-                items={data.itemsSold} 
-                partyName={data.account.name} 
-                type="sales" 
+              <ItemsTransactionTable
+                title="Items Sold To Party"
+                icon={Package}
+                items={data.itemsSold}
+                partyName={data.account.name}
+                type="sales"
               />
-              <ItemsTransactionTable 
-                title="Items Purchased From Party" 
-                icon={ShoppingBag} 
-                items={data.itemsBought} 
-                partyName={data.account.name} 
-                type="purchases" 
+              <ItemsTransactionTable
+                title="Items Purchased From Party"
+                icon={ShoppingBag}
+                items={data.itemsBought}
+                partyName={data.account.name}
+                type="purchases"
               />
             </div>
           )}
 
           {/* Ledger Modal */}
           {showLedgerModal && data.account && (
-            <PartyLedgerModal 
+            <PartyLedgerModal
               accountCode={data.account.masterCode}
               partyName={data.account.name}
               onClose={() => setShowLedgerModal(false)}

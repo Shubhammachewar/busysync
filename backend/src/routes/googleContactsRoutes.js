@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const googleContactsService = require('../services/googleContactsService');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
@@ -197,7 +198,7 @@ router.post('/sync-single', async (req, res) => {
       aadharNo: aadharNo || '',
       dob: dob || '',
       anniversary: anniversary || '',
-      companyId: companyId || 'COMP0001'
+      companyId: await resolvePrimaryCompanyCode(prisma, companyId)
     });
 
     res.json({ success: true, ...result });

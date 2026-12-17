@@ -1,4 +1,7 @@
+const { getSharedPrisma } = require('./prismaClient');
+const defaultPrisma = getSharedPrisma();
 const { resolveCompanyAndFy } = require('./companyHelper');
+const { roundCurrency } = require('./precisionMath');
 
 const DEFAULT_PARTY_GROUPS = [
   'Farmer', 'Retailer', 'Company', 'Sundry Creditors', 'Company Employee',
@@ -15,7 +18,6 @@ function isCashOrBank(acc) {
   const grp = String(acc.parentGrp || '').trim().toLowerCase();
   return (
     code === '1' ||
-    code === '1386' ||
     name === 'cash' ||
     name === 'cash a/c' ||
     name === 'cash account' ||
@@ -55,7 +57,8 @@ function isExcludedLedger(acc) {
 }
 
 const outstandingCache = new Map();
-const CACHE_TTL_MS = 10000;
+const outstandingInFlight = new Map();
+const CACHE_TTL_MS = 90000;
 const yieldEventLoop = () => new Promise(resolve => setImmediate(resolve));
 
 function clearOutstandingCache() {
@@ -79,6 +82,18 @@ function attachAccountMappings(partiesMap) {
         writable: true,
         configurable: true
       });
+    }
+    if (p.accountCodes && p.accountCodes.size > 0) {
+      for (const code of p.accountCodes) {
+        if (code && code !== key && !partiesMap[code]) {
+          Object.defineProperty(partiesMap, code, {
+            value: p,
+            enumerable: false,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
     }
     const upperKey = String(key || '').toUpperCase().trim();
     if (upperKey && upperKey !== key && !partiesMap[upperKey]) {
@@ -104,32 +119,87 @@ function attachAccountMappings(partiesMap) {
   return partiesMap;
 }
 
-async function calculateOutstandingBalances(prisma, companyId, allowedFyIds, customGroups = DEFAULT_PARTY_GROUPS) {
+async function calculateOutstandingBalances(prismaArg, companyIdArg, allowedFyIdsArg, customGroupsArg = DEFAULT_PARTY_GROUPS) {
+  let prisma = prismaArg;
+  let companyId = companyIdArg;
+  let allowedFyIds = allowedFyIdsArg;
+  let customGroups = customGroupsArg;
+
+  // Support single options object: calculateOutstandingBalances({ prisma, companyId, financialYearId, allowedFyIds, customGroups })
+  if (prismaArg && typeof prismaArg === 'object' && !prismaArg.$connect && !prismaArg.voucher) {
+    const opts = prismaArg;
+    prisma = opts.prisma || defaultPrisma;
+    companyId = opts.companyId;
+    allowedFyIds = opts.allowedFyIds || (opts.financialYearId ? [opts.financialYearId] : (opts.fyId ? [opts.fyId] : []));
+    customGroups = opts.customGroups || DEFAULT_PARTY_GROUPS;
+  } else if (!prisma) {
+    prisma = defaultPrisma;
+  }
+
   const cacheKey = `${companyId || 'all'}_${(allowedFyIds || []).sort().join(',')}_${(customGroups || []).sort().join(',')}`;
   const cached = outstandingCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-    return attachAccountMappings(JSON.parse(JSON.stringify(cached.data)));
+    return cached.data;
   }
+  if (outstandingInFlight.has(cacheKey)) {
+    return outstandingInFlight.get(cacheKey);
+  }
+  const workPromise = (async () => {
 
   const resolved = await resolveCompanyAndFy(prisma, { companyId });
   const targetCompanyId = resolved.companyId;
 
-  let voucherFilter = { type: { in: ['SALES', 'RECEIPT', 'SALES_RETURN', 'PURCHASE', 'PAYMENT', 'PURCHASE_RETURN', 'DEBIT_NOTE', 'CREDIT_NOTE', 'JOURNAL', 'CONTRA'] } };
-  if (allowedFyIds && allowedFyIds.length > 0) {
-    voucherFilter.financialYearId = { in: allowedFyIds };
+  // Validate allowedFyIds strictly against the resolved company's FYs
+  let validFyIds = [];
+  if (Array.isArray(allowedFyIds) && allowedFyIds.length > 0 && resolved.companyFyIds.length > 0) {
+    validFyIds = allowedFyIds.filter(id => resolved.companyFyIds.includes(id));
+  } else if (resolved.financialYearId) {
+    validFyIds = [resolved.financialYearId];
   } else if (resolved.companyFyIds.length > 0) {
-    voucherFilter.financialYearId = { in: resolved.companyFyIds };
+    // When no FY is explicitly requested, default to the latest active FY so that
+    // the single Account.openingBal (which reflects latest FY opening) is not double-counted with historical FY vouchers
+    validFyIds = [resolved.companyFyIds[resolved.companyFyIds.length - 1]];
+  }
+
+  let voucherFilter = { type: { in: ['SALES', 'RECEIPT', 'SALES_RETURN', 'PURCHASE', 'PAYMENT', 'PURCHASE_RETURN', 'DEBIT_NOTE', 'CREDIT_NOTE', 'JOURNAL', 'CONTRA'] } };
+  if (validFyIds.length > 0) {
+    voucherFilter.financialYearId = { in: validFyIds };
   } else if (targetCompanyId) {
     voucherFilter.financialYear = { companyId: targetCompanyId };
+  } else {
+    voucherFilter.financialYearId = 'NO_COMPANY_MATCH';
   }
 
   const vouchers = await prisma.voucher.findMany({ 
     where: voucherFilter, 
     orderBy: { date: 'asc' },
-    include: { posSettlement: true }
+    select: {
+      type: true,
+      accountCode: true,
+      accountCode2: true,
+      partyName: true,
+      mobileNo: true,
+      address: true,
+      totalAmt: true,
+      settledAmt: true,
+      posSettlement: true,
+      date: true,
+      vchNo: true
+    }
   });
-  let accountFilter = targetCompanyId ? { companyId: targetCompanyId } : {};
-  const allAccounts = await prisma.account.findMany({ where: accountFilter });
+  let accountFilter = targetCompanyId ? { companyId: targetCompanyId } : { companyId: 'NO_COMPANY_MATCH' };
+  const allAccounts = await prisma.account.findMany({ 
+    where: accountFilter,
+    select: {
+      id: true,
+      masterCode: true,
+      name: true,
+      parentGrp: true,
+      openingBal: true,
+      mobileNo: true,
+      address: true
+    }
+  });
 
   // Map accounts by masterCode, uppercase name, and id
   const accountMap = new Map();
@@ -163,10 +233,14 @@ async function calculateOutstandingBalances(prisma, companyId, allowedFyIds, cus
         accountCode: partyObj.accountCode || partyObj.masterCode || '', 
         parentGrp: partyObj.parentGrp || 'Sundry Creditors', 
         balance: initialBal || 0,
-        vchs: []
+        vchs: [],
+        accountCodes: new Set()
       };
     }
-    return allPartiesMap[key];
+    const p = allPartiesMap[key];
+    const code = partyObj.accountCode || partyObj.masterCode;
+    if (code) p.accountCodes.add(String(code));
+    return p;
   };
 
   // 1. Initialize all valid party accounts with their opening balances
@@ -217,22 +291,38 @@ async function calculateOutstandingBalances(prisma, companyId, allowedFyIds, cus
     }
 
     for (const { party, isDebit } of partiesToProcess) {
-      const amt = vch.totalAmt || 0;
+      const amt = Number(vch.totalAmt || 0);
       const openBal = (accountMap.get(party.accountCode) || accountMap.get(party.name.toUpperCase().trim()))?.openingBal || 0;
       const p = getParty(party.name, party, openBal);
-      
-      if (isDebit) { 
-        p.balance += amt; 
-        p.vchs.push({ date: vch.date, amt, type: vch.type, vchNo: vch.vchNo });
-      } else { 
-        p.balance -= amt; 
-      }
 
+      // Extract settled amount (cash / counter settlement)
+      let settled = Number(vch.settledAmt || 0);
       if (vch.posSettlement) {
         const pos = vch.posSettlement;
-        const settlementTotal = (pos.cashAmt || 0) + (pos.chequeAmt || 0) + (pos.ccAmt1 || 0) + (pos.ccAmt2 || 0) + (pos.ccAmt3 || 0);
-        if (isDebit) { p.balance -= settlementTotal; }
-        else { p.balance += settlementTotal; }
+        const settlementTotal = (Number(pos.cashAmt) || 0) + (Number(pos.chequeAmt) || 0) + (Number(pos.ccAmt1) || 0) + (Number(pos.ccAmt2) || 0) + (Number(pos.ccAmt3) || 0);
+        settled = Math.max(settled, settlementTotal);
+      }
+
+      // If a sales invoice is settled at the counter (e.g. POS Cash sale),
+      // only the UNSETTLED (credit) portion is added to the customer's outstanding balance!
+      // If fully settled, effective debt added is 0.
+      let effectiveAmt = amt;
+      const isSalesLike = vch.type === 'SALES' || vch.type === 'POS_SETTLEMENT';
+      const isPurchaseLike = vch.type === 'PURCHASE';
+
+      if (isSalesLike && isDebit) {
+        effectiveAmt = Math.max(0, amt - settled);
+      } else if (isPurchaseLike && !isDebit) {
+        effectiveAmt = Math.max(0, amt - settled);
+      }
+      
+      if (isDebit) { 
+        p.balance += effectiveAmt; 
+        if (effectiveAmt > 0) {
+          p.vchs.push({ date: vch.date, amt: effectiveAmt, type: vch.type, vchNo: vch.vchNo });
+        }
+      } else { 
+        p.balance -= effectiveAmt; 
       }
     }
   }
@@ -282,10 +372,27 @@ async function calculateOutstandingBalances(prisma, companyId, allowedFyIds, cus
       }
       p.overdueDays = maxDays;
     }
+
+    p.balance = roundCurrency(p.balance);
+    p.b0_30 = roundCurrency(p.b0_30);
+    p.b31_60 = roundCurrency(p.b31_60);
+    p.b61_90 = roundCurrency(p.b61_90);
+    p.b91_180 = roundCurrency(p.b91_180);
+    p.b180_plus = roundCurrency(p.b180_plus);
+    p.b90_plus = roundCurrency(p.b90_plus);
   }
 
+  attachAccountMappings(allPartiesMap);
   outstandingCache.set(cacheKey, { timestamp: Date.now(), data: allPartiesMap });
-  return attachAccountMappings(allPartiesMap);
+  return allPartiesMap;
+  })();
+
+  outstandingInFlight.set(cacheKey, workPromise);
+  try {
+    return await workPromise;
+  } finally {
+    outstandingInFlight.delete(cacheKey);
+  }
 }
 
 module.exports = { calculateOutstandingBalances, clearOutstandingCache, DEFAULT_PARTY_GROUPS, isCashOrBank, isExcludedLedger };

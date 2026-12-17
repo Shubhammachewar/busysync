@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Download, ChevronDown, ChevronUp, Search, X, Package } from 'lucide-react';
 import { exportToCsv } from '../../utils/exportUtils';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -12,6 +12,7 @@ const ItemsTransactionTable = ({ title, icon: Icon, items = [], partyName, type 
 
   const [sortConfig, setSortConfig] = useState({ key: 'amount', direction: 'desc' });
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(25);
 
   const fmt = (v) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0);
   const fmtQty = (v) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(v || 0);
@@ -51,6 +52,12 @@ const ItemsTransactionTable = ({ title, icon: Icon, items = [], partyName, type 
     }
     return sortableItems;
   }, [filteredItems, sortConfig]);
+
+  useEffect(() => {
+    setVisibleCount(25);
+  }, [partyName, items, searchQuery, sortConfig]);
+
+  const displayedItems = useMemo(() => sortedItems.slice(0, visibleCount), [sortedItems, visibleCount]);
 
   const totals = useMemo(() => {
     return sortedItems.reduce((acc, it) => {
@@ -194,7 +201,7 @@ const ItemsTransactionTable = ({ title, icon: Icon, items = [], partyName, type 
                 </td>
               </tr>
             ) : (
-              sortedItems.map((item, idx) => {
+              displayedItems.map((item, idx) => {
                 const avgRate = item.netQty > 0 ? (item.amount / item.netQty) : 0;
                 return (
                   <tr key={item.itemCode || idx}>
@@ -230,6 +237,45 @@ const ItemsTransactionTable = ({ title, icon: Icon, items = [], partyName, type 
           </tbody>
         </table>
       </div>
+      {sortedItems.length > 0 && (
+        <div style={{ padding: '0.65rem 1.25rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+          <span>Showing {displayedItems.length} of {sortedItems.length} items</span>
+          {sortedItems.length > 25 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              {visibleCount < sortedItems.length && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(v => Math.min(sortedItems.length, v + 25))}
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show 25 More ({Math.min(25, sortedItems.length - visibleCount)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(sortedItems.length)}
+                    className="btn btn-ghost btn-sm"
+                    style={{ fontSize: '0.74rem' }}
+                  >
+                    Show All ({sortedItems.length})
+                  </button>
+                </>
+              )}
+              {visibleCount > 25 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(25)}
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: '0.74rem' }}
+                >
+                  Show First 25
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

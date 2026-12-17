@@ -1,8 +1,9 @@
 /* eslint-disable react-hooks/exhaustive-deps, react-refresh/only-export-components, no-unused-vars */
-import React, { createContext, useContext, useState } from 'react';
-import PartyLedgerModal from '../components/PartyLedgerModal';
-import ItemLedgerModal from '../components/ItemLedgerModal';
-import VoucherModal from '../components/VoucherModal';
+import React, { createContext, useContext, useState, useEffect, lazy, Suspense } from 'react';
+
+const PartyLedgerModal = lazy(() => import('../components/PartyLedgerModal'));
+const ItemLedgerModal = lazy(() => import('../components/ItemLedgerModal'));
+const VoucherModal = lazy(() => import('../components/VoucherModal'));
 
 const defaultLedgerState = {
   openPartyLedger: () => {},
@@ -95,31 +96,33 @@ export const LedgerProvider = ({ children }) => {
   return (
     <LedgerContext.Provider value={{ openPartyLedger, openItemLedger, openVoucher, closeModals }}>
       {children}
-      {party && (
-        <PartyLedgerModal
-          accountCode={party.accountCode}
-          partyName={party.partyName}
-          mobileNo={party.mobileNo}
-          address={party.address}
-          onClose={closePartyLedger}
-          zIndex={getZIndex('party')}
-        />
-      )}
-      {item && (
-        <ItemLedgerModal
-          itemCode={item.itemCode}
-          itemName={item.itemName}
-          onClose={closeItemLedger}
-          zIndex={getZIndex('item')}
-        />
-      )}
-      {voucher && (
-        <VoucherModal
-          voucherId={voucher.id}
-          onClose={closeVoucher}
-          zIndex={getZIndex('voucher')}
-        />
-      )}
+      <Suspense fallback={null}>
+        {party && (
+          <PartyLedgerModal
+            accountCode={party.accountCode}
+            partyName={party.partyName}
+            mobileNo={party.mobileNo}
+            address={party.address}
+            onClose={closePartyLedger}
+            zIndex={getZIndex('party')}
+          />
+        )}
+        {item && (
+          <ItemLedgerModal
+            itemCode={item.itemCode}
+            itemName={item.itemName}
+            onClose={closeItemLedger}
+            zIndex={getZIndex('item')}
+          />
+        )}
+        {voucher && (
+          <VoucherModal
+            voucherId={voucher.id}
+            onClose={closeVoucher}
+            zIndex={getZIndex('voucher')}
+          />
+        )}
+      </Suspense>
     </LedgerContext.Provider>
   );
 };

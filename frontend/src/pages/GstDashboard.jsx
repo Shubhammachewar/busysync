@@ -7,6 +7,7 @@ import {
   Copy, ClipboardCheck, UploadCloud, FileUp, FileCheck, Send
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../contexts/AuthContext';
 
 /* ── Number & Date Formatters ───────────────────────────────────────────────── */
 const fmtCurr = v => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(v || 0);
@@ -30,6 +31,9 @@ const MONTH_NAMES = [
 ];
 
 const GstDashboard = () => {
+  const { selectedCompany } = useAuth();
+  const companyKey = selectedCompany?.id || selectedCompany?.companyCode || '';
+
   // Navigation & Filter State
   const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'gstr1' | 'hsn' | 'gstr3b' | 'audit' | 'exports'
   const [gstr1SubTab, setGstr1SubTab] = useState('b2b'); // 'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'nil' | 'doc'
@@ -65,10 +69,11 @@ const GstDashboard = () => {
 
   // Fetch GST Summary Data from Backend
   const { data, isLoading: loading, error: queryError, refetch } = useQuery({
-    queryKey: ['gst', 'summary', periodType, selectedYear, selectedMonth, selectedQuarter, customStart, customEnd],
+    queryKey: ['gst', 'summary', companyKey, periodType, selectedYear, selectedMonth, selectedQuarter, customStart, customEnd],
     queryFn: async () => {
       const host = window.location.hostname || 'localhost';
       const params = new URLSearchParams();
+      if (companyKey) params.append('companyId', companyKey);
 
       if (periodType === 'month') {
         params.append('month', `${selectedYear}-${selectedMonth}`);
@@ -81,7 +86,7 @@ const GstDashboard = () => {
         params.append('month', `${selectedYear}-${selectedMonth}`);
       }
 
-      const res = await fetch(`http://${host}:3001/api/gst/summary?${params.toString()}`);
+      const res = await fetch(`/api/gst/summary?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
         return json.data;
@@ -101,7 +106,7 @@ const GstDashboard = () => {
     if (periodType === 'month') params.append('month', `${selectedYear}-${selectedMonth}`);
     else if (periodType === 'quarter') params.append('quarter', selectedQuarter);
     else if (customStart && customEnd) { params.append('startDate', customStart); params.append('endDate', customEnd); }
-    window.open(`http://${host}:3001/api/gst/export/json?${params.toString()}`, '_blank');
+    window.open(`/api/gst/export/json?${params.toString()}`, '_blank');
   };
 
   const handleDownloadExcel = () => {
@@ -110,7 +115,7 @@ const GstDashboard = () => {
     if (periodType === 'month') params.append('month', `${selectedYear}-${selectedMonth}`);
     else if (periodType === 'quarter') params.append('quarter', selectedQuarter);
     else if (customStart && customEnd) { params.append('startDate', customStart); params.append('endDate', customEnd); }
-    window.open(`http://${host}:3001/api/gst/export/excel?${params.toString()}`, '_blank');
+    window.open(`/api/gst/export/excel?${params.toString()}`, '_blank');
   };
 
   // Copy Full Executive GST Summary for CA / WhatsApp
@@ -119,8 +124,8 @@ const GstDashboard = () => {
     const gs = data.gstSummary;
     const m = data.metrics || {};
     const text = `*GST Return Filing Summary (${data.period?.label || 'Period'})*
-Shop: ${shop.name || 'Shubham Krushi Kendra'}
-GSTIN: ${shop.gstin || '27BETPM1437B1ZI'} | State: ${shop.stateName || 'Maharashtra'} (${shop.stateCode || '27'})
+Shop: ${shop.name || 'Our Company'}
+GSTIN: ${shop.gstin || 'Not Provided'}${shop.stateName ? ` | State: ${shop.stateName} (${shop.stateCode || ''})` : ''}
 Return Period: ${data.period?.filingMonth || '—'}
 
 *1. Outward Supplies (GSTR-1 / GSTR-3B Table 3.1)*
@@ -159,7 +164,7 @@ Generated via BusySync GST Intelligence Engine.`;
       else if (customStart && customEnd) { params.append('startDate', customStart); params.append('endDate', customEnd); }
       else params.append('month', `${selectedYear}-${selectedMonth}`);
 
-      const res = await fetch(`http://${host}:3001/api/gst/gstr2b/sample?${params.toString()}`);
+      const res = await fetch(`/api/gst/gstr2b/sample?${params.toString()}`);
       const json = await res.json();
       if (json.success) {
         setGstr2bData(json.data);
@@ -187,7 +192,7 @@ Generated via BusySync GST Intelligence Engine.`;
       else if (periodType === 'quarter') formData.append('quarter', selectedQuarter);
       else if (customStart && customEnd) { formData.append('startDate', customStart); formData.append('endDate', customEnd); }
 
-      const res = await fetch(`http://${host}:3001/api/gst/gstr2b/upload`, {
+      const res = await fetch(`/api/gst/gstr2b/upload`, {
         method: 'POST',
         body: formData
       });
@@ -214,7 +219,7 @@ Generated via BusySync GST Intelligence Engine.`;
     setReminderSending(true);
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/gst/gstr2b/send-reminder`, {
+      const res = await fetch(`/api/gst/gstr2b/send-reminder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -246,7 +251,7 @@ Generated via BusySync GST Intelligence Engine.`;
     if (!gstr2bData) return;
     try {
       const host = window.location.hostname || 'localhost';
-      const res = await fetch(`http://${host}:3001/api/gst/gstr2b/export-excel`, {
+      const res = await fetch(`/api/gst/gstr2b/export-excel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(gstr2bData)
@@ -336,7 +341,7 @@ Generated via BusySync GST Intelligence Engine.`;
                 </span>
               </h1>
               <p className="page-subtitle" style={{ margin: '2px 0 0 0', color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>
-                {shop.name || 'Shubham Krushi Kendra'} • GSTIN: <strong style={{ color: 'var(--text-primary)', letterSpacing: '0.5px' }}>{shop.gstin || '27BETPM1437B1ZI'}</strong> ({shop.stateName || 'Maharashtra'})
+                {shop.name || 'Company GST Dashboard'}{shop.gstin ? <> • GSTIN: <strong style={{ color: 'var(--text-primary)', letterSpacing: '0.5px' }}>{shop.gstin}</strong></> : null}{shop.stateName ? ` (${shop.stateName})` : ''}
               </p>
             </div>
           </div>
@@ -2233,7 +2238,7 @@ Generated via BusySync GST Intelligence Engine.`;
                     <div style={{ background: 'var(--bg-secondary)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.8rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', maxHeight: '180px', overflowY: 'auto' }}>
 {`*URGENT: GST Input Tax Credit (ITC) Filing Reminder*
 Dear *${reminderModal.supplierName}*,
-Greetings from *${shop.name || 'Shubham Krushi Kendra'}* (GSTIN: \`${shop.gstin || '27BETPM1437B1ZI'}\`).
+Greetings from *${shop.name || 'Our Company'}*${shop.gstin ? ` (GSTIN: \`${shop.gstin}\`)` : ''}.
 
 During our monthly statutory GSTR-2B reconciliation, we noticed that your invoice has NOT yet been reflected on the GST Portal:
 

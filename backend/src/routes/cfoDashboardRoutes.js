@@ -9,13 +9,15 @@
 const express = require('express');
 const router = express.Router();
 const yieldEventLoop = () => new Promise(resolve => setImmediate(resolve));
-const { PrismaClient } = require('@prisma/client');
+const { getSharedPrisma } = require('../utils/prismaClient');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
-const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
+const { getCurrentIndianFy, getPreviousIndianFy } = require('../utils/fyHelper');
+const { calculateOutstandingBalances, isCashOrBank } = require('../utils/outstandingHelper');
+const { getOrCompute } = require('../utils/dashboardCache');
 const fs = require('fs');
 const path = require('path');
 
-const prisma = new PrismaClient();
+const prisma = getSharedPrisma();
 
 // ─── CONFIG / PERSISTENCE ─────────────────────────────────────────────────────
 const DATA_DIR = path.join(__dirname, '../../../Data');
@@ -23,11 +25,21 @@ const RULES_FILE   = path.join(DATA_DIR, 'cfo_rules.json');
 const ACTIONS_FILE = path.join(DATA_DIR, 'cfo_actions.json');
 const REWARDS_FILE = path.join(DATA_DIR, 'cfo_rewards.json');
 
+const cfoFileCache = new Map();
 function loadJson(fp, fallback) {
-  try { if (fs.existsSync(fp)) return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch  {}
+  const cached = cfoFileCache.get(fp);
+  if (cached && (Date.now() - cached.time < 30000)) return cached.data;
+  try {
+    if (fs.existsSync(fp)) {
+      const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      cfoFileCache.set(fp, { time: Date.now(), data: parsed });
+      return parsed;
+    }
+  } catch {}
   return fallback;
 }
 function saveJson(fp, data) {
+  cfoFileCache.set(fp, { time: Date.now(), data });
   try { fs.mkdirSync(path.dirname(fp), { recursive: true }); fs.writeFileSync(fp, JSON.stringify(data, null, 2), 'utf8'); }
   catch (e) { console.error('[CFO] saveJson error:', e.message); }
 }
@@ -209,7 +221,7 @@ function buildRec({ partyName, amt, discount, daysUntilDue, isOverdue }) {
 
 // ─── MIDDLEWARE ────────────────────────────────────────────────────────────────
 router.use(async (req, res, next) => {
-  try { req.resolved = await resolveCompanyAndFy(prisma, req.query); }
+  try { req.resolved = await resolveCompanyAndFy(prisma, req.query, req); }
   catch  { req.resolved = { companyId: null, financialYearId: null, companyFyIds: [] }; }
   next();
 });
@@ -226,59 +238,64 @@ router.get('/payables', async (req, res) => {
   try {
     const { companyId, financialYearId, companyFyIds } = req.resolved || {};
     const allowedFyIds = financialYearId && financialYearId !== 'all' ? [financialYearId] : companyFyIds;
+    const cacheKey = `${companyId || 'all'}::${(allowedFyIds || []).join(',')}`;
 
-    const allPartiesMap = await calculateOutstandingBalances(prisma, companyId, allowedFyIds);
-    const rules = getRules();
-    const today = todayStart();
+    const result = await getOrCompute('cfoPayables', cacheKey, async () => {
+      const allPartiesMap = await calculateOutstandingBalances(prisma, companyId, allowedFyIds);
+      const rules = getRules();
+      const today = todayStart();
 
-    const payables = [];
-    Object.values(allPartiesMap).forEach(p => {
-      if (p.balance < -0.01) {
-        const amt = Math.abs(p.balance);
-        const lastVch = (p.vchs && p.vchs.length > 0) ? p.vchs[p.vchs.length - 1] : null;
-        const invDate = lastVch ? lastVch.date : null;
-        const daysSince = invDate ? daysDiff(new Date(invDate), today) : (p.overdueDays || 0);
-        const daysUntilDue = Math.max(0, 30 - daysSince);
-        const isOverdue = daysSince > 30;
-        const due = new Date(invDate || today);
-        due.setDate(due.getDate() + 30);
+      const payables = [];
+      Object.values(allPartiesMap).forEach(p => {
+        if (p.balance < -0.01) {
+          const amt = Math.abs(p.balance);
+          const lastVch = (p.vchs && p.vchs.length > 0) ? p.vchs[p.vchs.length - 1] : null;
+          const invDate = lastVch ? lastVch.date : null;
+          const daysSince = invDate ? daysDiff(new Date(invDate), today) : (p.overdueDays || 0);
+          const daysUntilDue = Math.max(0, 30 - daysSince);
+          const isOverdue = daysSince > 30;
+          const due = new Date(invDate || today);
+          due.setDate(due.getDate() + 30);
 
-        const discount = applyDiscountRules(rules, p.name, invDate, amt);
-        const score = computeScore({ discount, daysUntilDue, isOverdue, amt });
-        const priority = priorityClass(score);
+          const discount = applyDiscountRules(rules, p.name, invDate, amt);
+          const score = computeScore({ discount, daysUntilDue, isOverdue, amt });
+          const priority = priorityClass(score);
 
-        payables.push({
-          id: p.accountCode || p.name,
-          voucher: lastVch?.vchNo || '—',
-          party: p.name,
-          mobileNo: p.mobileNo,
-          invoiceDate: invDate,
-          dueDate: due.toISOString(),
-          invoiceAmount: fmt(amt),
-          outstanding: fmt(amt),
-          daysSinceInvoice: daysSince,
-          daysUntilDue,
-          isOverdue,
-          discount,
-          score,
-          priority,
-          recommendation: buildRec({ partyName: p.name, amt, discount, daysUntilDue, isOverdue })
-        });
-      }
-    });
+          payables.push({
+            id: p.accountCode || p.name,
+            voucher: lastVch?.vchNo || '—',
+            party: p.name,
+            mobileNo: p.mobileNo,
+            invoiceDate: invDate,
+            dueDate: due.toISOString(),
+            invoiceAmount: fmt(amt),
+            outstanding: fmt(amt),
+            daysSinceInvoice: daysSince,
+            daysUntilDue,
+            isOverdue,
+            discount,
+            score,
+            priority,
+            recommendation: buildRec({ partyName: p.name, amt, discount, daysUntilDue, isOverdue })
+          });
+        }
+      });
 
-    payables.sort((a, b) => b.score - a.score);
+      payables.sort((a, b) => b.score - a.score);
 
-    res.json({
-      payables,
-      summary: {
-        total: payables.length,
-        totalOutstanding: fmt(payables.reduce((s, r) => s + r.outstanding, 0)),
-        payNow: payables.filter(r => r.score >= 75).length,
-        discountAvailable: payables.filter(r => r.discount).length,
-        totalDiscountSaving: fmt(payables.reduce((s, r) => s + (r.discount?.discountAmount || 0), 0))
-      }
-    });
+      return {
+        payables,
+        summary: {
+          total: payables.length,
+          totalOutstanding: fmt(payables.reduce((s, r) => s + r.outstanding, 0)),
+          payNow: payables.filter(r => r.score >= 75).length,
+          discountAvailable: payables.filter(r => r.discount).length,
+          totalDiscountSaving: fmt(payables.reduce((s, r) => s + (r.discount?.discountAmount || 0), 0))
+        }
+      };
+    }, 90000);
+
+    res.json(result);
   } catch (err) {
     console.error('[CFO] /payables error:', err.message);
     res.status(500).json({ error: err.message });
@@ -290,54 +307,59 @@ router.get('/receivables', async (req, res) => {
   try {
     const { companyId, financialYearId, companyFyIds } = req.resolved || {};
     const allowedFyIds = financialYearId && financialYearId !== 'all' ? [financialYearId] : companyFyIds;
+    const cacheKey = `${companyId || 'all'}::${(allowedFyIds || []).join(',')}`;
 
-    const allPartiesMap = await calculateOutstandingBalances(prisma, companyId, allowedFyIds);
-    const today = todayStart();
+    const result = await getOrCompute('cfoReceivables', cacheKey, async () => {
+      const allPartiesMap = await calculateOutstandingBalances(prisma, companyId, allowedFyIds);
+      const today = todayStart();
 
-    const receivables = [];
-    Object.values(allPartiesMap).forEach(p => {
-      if (p.balance > 0.01) {
-        const amt = p.balance;
-        const lastVch = (p.vchs && p.vchs.length > 0) ? p.vchs[p.vchs.length - 1] : null;
-        const invDate = lastVch ? lastVch.date : null;
-        const daysOutstanding = p.overdueDays || (invDate ? daysDiff(new Date(invDate), today) : 0);
-        const daysOverdue = Math.max(0, daysOutstanding - 30);
-        const isOverdue = daysOutstanding > 30;
-        const due = new Date(invDate || today);
-        due.setDate(due.getDate() + 30);
-        const risk = receivableRisk({ daysOutstanding, amt });
+      const receivables = [];
+      Object.values(allPartiesMap).forEach(p => {
+        if (p.balance > 0.01) {
+          const amt = p.balance;
+          const lastVch = (p.vchs && p.vchs.length > 0) ? p.vchs[p.vchs.length - 1] : null;
+          const invDate = lastVch ? lastVch.date : null;
+          const daysOutstanding = p.overdueDays || (invDate ? daysDiff(new Date(invDate), today) : 0);
+          const daysOverdue = Math.max(0, daysOutstanding - 30);
+          const isOverdue = daysOutstanding > 30;
+          const due = new Date(invDate || today);
+          due.setDate(due.getDate() + 30);
+          const risk = receivableRisk({ daysOutstanding, amt });
 
-        receivables.push({
-          id: p.accountCode || p.name,
-          voucher: lastVch?.vchNo || '—',
-          party: p.name,
-          mobileNo: p.mobileNo,
-          invoiceDate: invDate,
-          dueDate: due.toISOString(),
-          invoiceAmount: fmt(amt),
-          outstanding: fmt(amt),
-          daysOutstanding,
-          daysOverdue,
-          isOverdue,
-          risk,
-          avgPaymentDays: daysOutstanding > 0 ? daysOutstanding : null
-        });
-      }
-    });
+          receivables.push({
+            id: p.accountCode || p.name,
+            voucher: lastVch?.vchNo || '—',
+            party: p.name,
+            mobileNo: p.mobileNo,
+            invoiceDate: invDate,
+            dueDate: due.toISOString(),
+            invoiceAmount: fmt(amt),
+            outstanding: fmt(amt),
+            daysOutstanding,
+            daysOverdue,
+            isOverdue,
+            risk,
+            avgPaymentDays: daysOutstanding > 0 ? daysOutstanding : null
+          });
+        }
+      });
 
-    const riskOrder = { 'COLLECT IMMEDIATELY': 4, 'FOLLOW UP': 3, 'EXPECTED': 2, 'LOW PRIORITY': 1 };
-    receivables.sort((a, b) => (riskOrder[b.risk.label] || 0) - (riskOrder[a.risk.label] || 0) || b.outstanding - a.outstanding);
+      const riskOrder = { 'COLLECT IMMEDIATELY': 4, 'FOLLOW UP': 3, 'EXPECTED': 2, 'LOW PRIORITY': 1 };
+      receivables.sort((a, b) => (riskOrder[b.risk.label] || 0) - (riskOrder[a.risk.label] || 0) || b.outstanding - a.outstanding);
 
-    res.json({
-      receivables,
-      summary: {
-        total: receivables.length,
-        totalOutstanding: fmt(receivables.reduce((s, r) => s + r.outstanding, 0)),
-        collectImmediately: receivables.filter(r => r.risk.label === 'COLLECT IMMEDIATELY').length,
-        followUp: receivables.filter(r => r.risk.label === 'FOLLOW UP').length,
-        totalOverdue: fmt(receivables.filter(r => r.isOverdue).reduce((s, r) => s + r.outstanding, 0))
-      }
-    });
+      return {
+        receivables,
+        summary: {
+          total: receivables.length,
+          totalOutstanding: fmt(receivables.reduce((s, r) => s + r.outstanding, 0)),
+          collectImmediately: receivables.filter(r => r.risk.label === 'COLLECT IMMEDIATELY').length,
+          followUp: receivables.filter(r => r.risk.label === 'FOLLOW UP').length,
+          totalOverdue: fmt(receivables.filter(r => r.isOverdue).reduce((s, r) => s + r.outstanding, 0))
+        }
+      };
+    }, 90000);
+
+    res.json(result);
   } catch (err) {
     console.error('[CFO] /receivables error:', err.message);
     res.status(500).json({ error: err.message });
@@ -353,7 +375,7 @@ async function calculateBillPayables(prisma, { companyId, allowedFyIds, rules, s
   if (allowedFyIds && allowedFyIds.length > 0) vWhere.financialYearId = { in: allowedFyIds };
   else if (companyId) vWhere.financialYear = { companyId };
 
-  const payWhere = { type: { in: ['PAYMENT', 'PURCHASE_RETURN', 'DEBIT_NOTE'] } };
+  const payWhere = { type: { in: ['PAYMENT', 'PURCHASE_RETURN', 'DEBIT_NOTE', 'CREDIT_NOTE'] } };
   if (allowedFyIds && allowedFyIds.length > 0) payWhere.financialYearId = { in: allowedFyIds };
   else if (companyId) payWhere.financialYear = { companyId };
 
@@ -410,6 +432,10 @@ async function calculateBillPayables(prisma, { companyId, allowedFyIds, rules, s
 
   const accMap = new Map(accounts.map(a => [a.masterCode, a]));
   const accByName = new Map(accounts.map(a => [(a.name || '').trim().toLowerCase(), a]));
+  const isPfaCompany = accounts.some(a => String(a.masterCode || '').startsWith('PFA_ACC_'));
+  const pfaPartiesMap = isPfaCompany
+    ? await calculateOutstandingBalances(prisma, companyId, allowedFyIds)
+    : null;
 
   const isSupplier = (code) => {
     const a = accMap.get(code);
@@ -459,15 +485,37 @@ async function calculateBillPayables(prisma, { companyId, allowedFyIds, rules, s
   for (const [key, pList] of Object.entries(partyPurchases)) {
     if (++_pbillCount % 500 === 0) await yieldEventLoop();
     const payInfo = partyPayments[key] || { direct: {}, pool: 0 };
-    let pool = payInfo.pool;
+    const matchedRefs = new Set();
+    for (const bill of pList) {
+      const bNo = (bill.vchNo || '').trim();
+      const ref = (bill.refBillNo || '').trim();
+      if (bNo && payInfo.direct[bNo]) matchedRefs.add(bNo);
+      if (ref && payInfo.direct[ref]) matchedRefs.add(ref);
+    }
+    let unmatchedDirect = 0;
+    for (const [dRef, dAmt] of Object.entries(payInfo.direct)) {
+      if (!matchedRefs.has(dRef)) unmatchedDirect += dAmt;
+    }
+    let pool = payInfo.pool + unmatchedDirect;
     const acc = accMap.get(key) || accByName.get(String(key).toLowerCase()) || null;
     const accCreditDays = acc?.creditDays;
     const dueTermDays = (accCreditDays && accCreditDays > 0) ? accCreditDays : dueDaysDefault;
 
+    if (isPfaCompany && pfaPartiesMap) {
+      // Reconcile PFA supplier bills against exact net ledger balance (openingBal + all Dr/Cr vouchers)
+      const pfaParty = pfaPartiesMap[key]
+        || (acc?.masterCode && pfaPartiesMap[acc.masterCode])
+        || (acc?.name && pfaPartiesMap[acc.name.toUpperCase().trim()]);
+      const netPayable = pfaParty && pfaParty.balance < -0.01 ? Math.abs(pfaParty.balance) : 0;
+      const sumPurchases = pList.reduce((s, b) => s + Math.max(0, Number(b.totalAmt || 0) - Number(b.settledAmt || 0)), 0);
+      pool = Math.max(0, sumPurchases - netPayable);
+      payInfo.direct = {};
+    }
+
     for (const bill of pList) {
       const bNo = (bill.vchNo || '').trim();
       const ref = (bill.refBillNo || '').trim();
-      let directPaid = 0;
+      let directPaid = Number(bill.settledAmt || 0);
       if (bNo && payInfo.direct[bNo]) directPaid += payInfo.direct[bNo];
       if (ref && ref !== bNo && payInfo.direct[ref]) directPaid += payInfo.direct[ref];
 
@@ -621,6 +669,10 @@ async function calculateBillReceivables(prisma, { companyId, allowedFyIds, searc
 
   const accMap = new Map(accounts.map(a => [a.masterCode, a]));
   const accByName = new Map(accounts.map(a => [(a.name || '').trim().toLowerCase(), a]));
+  const isPfaCompany = accounts.some(a => String(a.masterCode || '').startsWith('PFA_ACC_'));
+  const pfaPartiesMap = isPfaCompany
+    ? await calculateOutstandingBalances(prisma, companyId, allowedFyIds)
+    : null;
 
   const getCustomerKey = (vch) => {
     if (vch.accountCode && vch.accountCode !== '1') return vch.accountCode;
@@ -642,6 +694,7 @@ async function calculateBillReceivables(prisma, { companyId, allowedFyIds, searc
   let _sCount = 0;
   for (const s of sales) {
     if (++_sCount % 1000 === 0) await yieldEventLoop();
+    if (isPfaCompany && isCashOrBank(accMap.get(s.accountCode))) continue;
     const key = getCustomerKey(s);
     if (!partySales[key]) partySales[key] = [];
     partySales[key].push(s);
@@ -668,10 +721,35 @@ async function calculateBillReceivables(prisma, { companyId, allowedFyIds, searc
   for (const [key, sList] of Object.entries(partySales)) {
     if (++_sbillCount % 500 === 0) await yieldEventLoop();
     const recInfo = partyReceipts[key] || { direct: {}, pool: 0 };
-    let pool = recInfo.pool;
+    const matchedRefs = new Set();
+    for (const bill of sList) {
+      const bNo = (bill.vchNo || '').trim();
+      const ref = (bill.refBillNo || '').trim();
+      if (bNo && recInfo.direct[bNo]) matchedRefs.add(bNo);
+      if (ref && recInfo.direct[ref]) matchedRefs.add(ref);
+    }
+    let unmatchedDirect = 0;
+    for (const [dRef, dAmt] of Object.entries(recInfo.direct)) {
+      if (!matchedRefs.has(dRef)) unmatchedDirect += dAmt;
+    }
+    let pool = recInfo.pool + unmatchedDirect;
     const acc = accMap.get(key) || accByName.get(String(key).toLowerCase()) || null;
     const accCreditDays = acc?.creditDays;
     const dueTermDays = (accCreditDays && accCreditDays > 0) ? accCreditDays : dueDaysDefault;
+
+    if (isPfaCompany && pfaPartiesMap) {
+      // Reconcile PFA customer credit bills against exact net ledger balance (openingBal + all Dr/Cr vouchers)
+      const pfaParty = pfaPartiesMap[key]
+        || (acc?.masterCode && pfaPartiesMap[acc.masterCode])
+        || (acc?.name && pfaPartiesMap[acc.name.toUpperCase().trim()]);
+      const netReceivable = pfaParty && pfaParty.balance > 0.01 ? pfaParty.balance : 0;
+      const sumCreditSales = sList.reduce((sum, b) => {
+        const settled = Number(b.settledAmt || 0);
+        return sum + Math.max(0, Number(b.totalAmt || 0) - settled);
+      }, 0);
+      pool = Math.max(0, sumCreditSales - netReceivable);
+      recInfo.direct = {};
+    }
 
     for (const bill of sList) {
       const bNo = (bill.vchNo || '').trim();
@@ -680,11 +758,14 @@ async function calculateBillReceivables(prisma, { companyId, allowedFyIds, searc
       if (bNo && recInfo.direct[bNo]) directPaid += recInfo.direct[bNo];
       if (ref && ref !== bNo && recInfo.direct[ref]) directPaid += recInfo.direct[ref];
 
-      // Deduct POS settlement if recorded on retail sales invoice
+      // Deduct POS settlement or settledAmt if recorded on retail sales invoice
+      let settled = Number(bill.settledAmt || 0);
       if (bill.posSettlement) {
         const pos = bill.posSettlement;
-        directPaid += (pos.cashAmt || 0) + (pos.chequeAmt || 0) + (pos.ccAmt1 || 0) + (pos.ccAmt2 || 0) + (pos.ccAmt3 || 0);
+        const posTotal = (Number(pos.cashAmt) || 0) + (Number(pos.chequeAmt) || 0) + (Number(pos.ccAmt1) || 0) + (Number(pos.ccAmt2) || 0) + (Number(pos.ccAmt3) || 0);
+        settled = Math.max(settled, posTotal);
       }
+      directPaid += settled;
 
       let pending = (bill.totalAmt || 0) - directPaid;
       if (pending > 0 && pool > 0) {
@@ -784,15 +865,16 @@ router.get('/bill-payables', async (req, res) => {
     const { companyId, financialYearId, companyFyIds } = req.resolved || {};
     const allowedFyIds = financialYearId && financialYearId !== 'all' ? [financialYearId] : companyFyIds;
     const rules = getRules();
+    const cacheKey = `${companyId || 'all'}::${(allowedFyIds || []).join(',')}::${req.query.search || ''}::${req.query.filter || ''}::${req.query.defaultDueDays || 30}`;
 
-    const result = await calculateBillPayables(prisma, {
+    const result = await getOrCompute('cfoBillPayables', cacheKey, () => calculateBillPayables(prisma, {
       companyId,
       allowedFyIds,
       rules,
       search: req.query.search,
       filter: req.query.filter,
       defaultDueDays: req.query.defaultDueDays || 30
-    });
+    }), 90000);
 
     res.json(result);
   } catch (err) {
@@ -806,14 +888,15 @@ router.get('/bill-receivables', async (req, res) => {
   try {
     const { companyId, financialYearId, companyFyIds } = req.resolved || {};
     const allowedFyIds = financialYearId && financialYearId !== 'all' ? [financialYearId] : companyFyIds;
+    const cacheKey = `${companyId || 'all'}::${(allowedFyIds || []).join(',')}::${req.query.search || ''}::${req.query.filter || ''}::${req.query.defaultDueDays || 30}`;
 
-    const result = await calculateBillReceivables(prisma, {
+    const result = await getOrCompute('cfoBillReceivables', cacheKey, () => calculateBillReceivables(prisma, {
       companyId,
       allowedFyIds,
       search: req.query.search,
       filter: req.query.filter,
       defaultDueDays: req.query.defaultDueDays || 30
-    });
+    }), 90000);
 
     res.json(result);
   } catch (err) {
@@ -1169,7 +1252,9 @@ router.get('/supplier-negotiation-advisor', async (req, res) => {
 
       const potentialSavings = fmt((targetAmount * targetRebatePct) / 100);
 
-      const periodLabel = period === 'LAST_FY' ? 'FY 2025-26 (Last Financial Year)' : period === 'CURRENT_FY' ? 'FY 2026-27 (Current Financial Year)' : 'the last 2 Financial Years combined';
+      const curFy = getCurrentIndianFy();
+      const prevFy = getPreviousIndianFy();
+      const periodLabel = period === 'LAST_FY' ? `${prevFy.label} (Last Financial Year)` : period === 'CURRENT_FY' ? `${curFy.label} (Current Financial Year)` : 'the last 2 Financial Years combined';
       const pitchText = `Respected ASM / Territory Manager (${name}),\n\nHope you are doing well.\n\nAs you know, our business has maintained a strong partnership with ${name}. During ${periodLabel}, our total purchase turnover with your esteemed company was ₹${Math.round(targetAmount).toLocaleString('en-IN')} across ${invoiceCount} invoices${yoyGrowth !== null ? ` (YoY growth: ${yoyGrowth > 0 ? '+' : ''}${yoyGrowth}%)` : ''}.\n\nGiven our substantial volume and strong payment track record, we request you to support our dealership with:\n1. Target credit term of ${targetCreditDays} days (or an equivalent ${targetRebatePct}% early-settlement incentive).\n2. Special pre-season advance booking rebate on seasonal lines.\n\nThis will enable us to significantly expand our sales volume for your products in our market.\n\nLooking forward to your positive approval.\n\nWarm regards,\nManagement`;
 
       suppliers.push({
@@ -1434,6 +1519,7 @@ router.get('/annual-purchase-planner', async (req, res) => {
 
 router.calculateBillPayables = calculateBillPayables;
 router.calculateBillReceivables = calculateBillReceivables;
+router.clearCfoCache = () => cfoFileCache.clear();
 
 module.exports = router;
 

@@ -5,6 +5,7 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { calculateOutstandingBalances } = require('../utils/outstandingHelper');
 const whatsappService = require('./whatsappService');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 const dataDir = path.join(__dirname, '..', '..', 'data');
 const configPath = path.join(dataDir, 'interest_config.json');
@@ -27,8 +28,8 @@ function getConfig() {
       { minDays: 61, maxDays: 90, rate: 2.0, label: 'Overdue Penalty' },
       { minDays: 91, maxDays: 9999, rate: 2.5, label: 'High-Risk Penalty' }
     ],
-    ownerPhone: '919876543210',
-    shopName: 'Kisan Agro Center',
+    ownerPhone: '',
+    shopName: '',
     autoCronEnabled: true
   };
 }
@@ -91,14 +92,34 @@ function calculateTieredInterestForBill(amount, daysSinceBill, slabs) {
 /**
  * Core engine for executing Monthly Vyaaj Closing Run
  */
-async function runMonthlyVyaajClosing({ manual = false, triggerBy = 'SYSTEM' } = {}) {
+async function runMonthlyVyaajClosing({ manual = false, triggerBy = 'SYSTEM', companyId = null } = {}) {
   const cfg = getConfig();
   console.log(`[VyaajCron] Starting ${manual ? 'Manual' : 'Scheduled'} Monthly Closing Run...`);
 
   try {
-    const allFys = await prisma.financialYear.findMany({ orderBy: { folderName: 'asc' } });
-    const allowedFyIds = allFys.length > 0 ? [allFys[allFys.length - 1].id] : [];
-    const outstandingMap = await calculateOutstandingBalances(prisma, null, allowedFyIds);
+    let targetCompany = null;
+    if (companyId) {
+      targetCompany = await prisma.company.findFirst({
+        where: {
+          OR: [
+            { id: String(companyId) },
+            { companyCode: String(companyId).trim().toUpperCase() }
+          ]
+        }
+      });
+    }
+    if (!targetCompany) {
+      targetCompany = await prisma.company.findFirst();
+    }
+
+    const compId = targetCompany ? targetCompany.id : null;
+    const fyWhere = compId ? { companyId: compId } : {};
+    const activeFy = await prisma.financialYear.findFirst({
+      where: fyWhere,
+      orderBy: { startDate: 'desc' }
+    });
+    const allowedFyIds = activeFy ? [activeFy.id] : [];
+    const outstandingMap = await calculateOutstandingBalances(prisma, compId, allowedFyIds);
 
     const slabs = cfg.slabs || [
       { minDays: 0, maxDays: 30, rate: 0, label: 'Grace Period' },
@@ -202,6 +223,8 @@ async function runMonthlyVyaajClosing({ manual = false, triggerBy = 'SYSTEM' } =
       id: 'RUN-' + Date.now(),
       runDate: new Date().toISOString(),
       type: manual ? 'MANUAL' : 'SCHEDULED_MONTHLY',
+      companyId: compId,
+      companyCode: targetCompany?.companyCode || await resolvePrimaryCompanyCode(prisma),
       triggerBy,
       totalParties: debitParties.length,
       partiesWithVyaaj: partiesWithVyaajCount,
@@ -215,7 +238,7 @@ async function runMonthlyVyaajClosing({ manual = false, triggerBy = 'SYSTEM' } =
     };
 
     // Format WhatsApp report for owner
-    const shop = cfg.shopName || 'Kisan Agro Center';
+    const shop = targetCompany?.name || cfg.shopName || 'BusySync Business';
     const message = `🏛️ *${shop.toUpperCase()} - MONTHLY VYAAJ CLOSING REPORT*\n` +
       `📅 *Closing Date:* ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} (08:00 AM)\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -261,20 +284,20 @@ async function runMonthlyVyaajClosing({ manual = false, triggerBy = 'SYSTEM' } =
   }
 }
 
-// ─── CRON SCHEDULE: 1st of every month at 08:00 AM ───────────────────────────
-cron.schedule('0 8 1 * *', async () => {
-  const cfg = getConfig();
-  if (cfg.autoCronEnabled !== false) {
-    console.log('[VyaajCron] Triggering automatic 1st-of-month closing run...');
-    try {
-      await runMonthlyVyaajClosing({ manual: false, triggerBy: 'MONTHLY_CRON' });
-    } catch (e) {
-      console.error('[VyaajCron Failed]:', e.message);
+if (process.env.BUSYSYNC_ENABLE_CRONS === 'true') {
+  cron.schedule('0 8 1 * *', async () => {
+    const cfg = getConfig();
+    if (cfg.autoCronEnabled !== false) {
+      console.log('[VyaajCron] Triggering automatic 1st-of-month closing run...');
+      try {
+        await runMonthlyVyaajClosing({ manual: false, triggerBy: 'MONTHLY_CRON' });
+      } catch (e) {
+        console.error('[VyaajCron Failed]:', e.message);
+      }
     }
-  }
-});
-
-console.log('[VyaajCron] Monthly Vyaaj Closing Cron scheduled for 1st of every month at 08:00 AM');
+  });
+  console.log('[VyaajCron] Monthly Vyaaj Closing Cron scheduled for 1st of every month at 08:00 AM');
+}
 
 module.exports = {
   runMonthlyVyaajClosing,

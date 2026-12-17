@@ -51,7 +51,7 @@ export default function CreditBreachSettingsPanel() {
   async function fetchSettings() {
     try {
       setLoading(true);
-      const res = await fetch(`http://${host}:3001/api/crm/credit-breach/settings`);
+      const res = await fetch(`/api/crm/credit-breach/settings`);
       const data = await res.json();
       if (data.success && data.settings) {
         setSettings(data.settings);
@@ -70,7 +70,7 @@ export default function CreditBreachSettingsPanel() {
     try {
       setSaving(true);
       setSaveSuccess(false);
-      const res = await fetch(`http://${host}:3001/api/crm/credit-breach/settings`, {
+      const res = await fetch(`/api/crm/credit-breach/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
@@ -97,7 +97,7 @@ export default function CreditBreachSettingsPanel() {
     try {
       setTesting(true);
       setTestResult(null);
-      const res = await fetch(`http://${host}:3001/api/crm/credit-breach/test-alert`, {
+      const res = await fetch(`/api/crm/credit-breach/test-alert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -282,7 +282,7 @@ export default function CreditBreachSettingsPanel() {
               type="text"
               value={settings.ownerPhone}
               onChange={e => setSettings(p => ({ ...p, ownerPhone: e.target.value }))}
-              placeholder="e.g. 7020954451 (Default Store Mobile)"
+              placeholder="e.g. 9876543210 (Store Owner Mobile)"
               style={{
                 width: '100%', padding: '0.65rem 0.85rem', borderRadius: '0.6rem',
                 background: 'var(--bg-elevated)', border: '1px solid var(--glass-border)',
@@ -373,7 +373,7 @@ export default function CreditBreachSettingsPanel() {
             <div>
               <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>Include Direct 1-Tap UPI Deep Link</div>
               <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
-                Active UPI ID: <strong>{settings.upiId || 'paytmqr66waib@ptys'}</strong>
+                Active UPI ID: <strong>{settings.upiId || 'Not configured (Configure in Settings)'}</strong>
               </div>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
@@ -504,10 +504,10 @@ export default function CreditBreachSettingsPanel() {
         }}>
           {previewTab === 'owner' ? (
             settings.ownerTemplate
-              .replaceAll('{{shopName}}', settings.shopName || 'Shubham Krushi Kendra')
-              .replaceAll('{{shopPhone}}', settings.shopPhone || '7020954451')
-              .replaceAll('{{partyName}}', 'Pujesh Krushi Kendra')
-              .replaceAll('{{partyMobile}}', '9422116824')
+              .replaceAll('{{shopName}}', settings.shopName || 'Enterprise Store')
+              .replaceAll('{{shopPhone}}', settings.shopPhone || 'Store Phone')
+              .replaceAll('{{partyName}}', 'Sample Customer Enterprise')
+              .replaceAll('{{partyMobile}}', '9000000000')
               .replaceAll('{{invoiceNo}}', '26-27/INV0138')
               .replaceAll('{{billAmount}}', '45,000')
               .replaceAll('{{currentBalance}}', '1,12,400')
@@ -518,15 +518,15 @@ export default function CreditBreachSettingsPanel() {
               .replaceAll('{{overdueDays}}', '32')
           ) : (
             settings.customerTemplate
-              .replaceAll('{{shopName}}', settings.shopName || 'Shubham Krushi Kendra')
-              .replaceAll('{{shopPhone}}', settings.shopPhone || '7020954451')
-              .replaceAll('{{partyName}}', 'Pujesh Krushi Kendra')
+              .replaceAll('{{shopName}}', settings.shopName || 'Enterprise Store')
+              .replaceAll('{{shopPhone}}', settings.shopPhone || 'Store Phone')
+              .replaceAll('{{partyName}}', 'Sample Customer Enterprise')
               .replaceAll('{{invoiceNo}}', '26-27/INV0138')
               .replaceAll('{{billAmount}}', '45,000')
               .replaceAll('{{currentBalance}}', '1,12,400')
               .replaceAll('{{creditLimit}}', '50,000')
               .replaceAll('{{excessAmount}}', '62,400')
-              .replaceAll('{{upiBlock}}', settings.includeUpi ? `💳 *UPI द्वारे त्वरित पेमेंट करा:*\n👉 upi://pay?pa=${settings.upiId || 'paytmqr66waib@ptys'}&pn=Shubham+Krushi+Kendra&am=62400&cu=INR\nUPI ID: *${settings.upiId || 'paytmqr66waib@ptys'}*` : `UPI ID: *${settings.upiId || 'paytmqr66waib@ptys'}*`)
+              .replaceAll('{{upiBlock}}', settings.includeUpi && settings.upiId ? `💳 *UPI द्वारे त्वरित पेमेंट करा:*\n👉 upi://pay?pa=${encodeURIComponent(settings.upiId)}&pn=${encodeURIComponent(settings.shopName || 'Merchant')}&am=62400&cu=INR\nUPI ID: *${settings.upiId}*` : (settings.upiId ? `UPI ID: *${settings.upiId}*` : ''))
           )}
         </div>
       </div>

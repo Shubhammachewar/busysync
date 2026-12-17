@@ -157,27 +157,20 @@ function tunnelGuard(req, res, next) {
 
   // 3. Endpoint Access Policy for External / Tunnel Traffic
   if (isExternal && path.startsWith('/api/')) {
-    const host = (req.headers.host || '').toLowerCase();
-    const isPassbookHost = host.startsWith('passbook.');
-
-    // If accessing via passbook domain, strictly block non-public ERP administrative endpoints
-    if (isPassbookHost && !path.startsWith('/api/passbook') && !path.startsWith('/api/supplier') && !path.startsWith('/api/store') && path !== '/health') {
-      return res.status(403).json({
-        success: false,
-        error: 'PassbookDomainRestricted',
-        message: 'This domain (passbook.busysync.in) is dedicated for customer passbooks only. For administrative ERP access, please use app.busysync.in.'
-      });
-    }
-
-    // Whitelisted Public API endpoints on tunnel:
+    // Whitelisted Public API endpoints on tunnel (accessible without administrative login):
     const isPublicEndpoint =
       path.startsWith('/api/passbook') ||
       path.startsWith('/api/store') ||
-      path.startsWith('/api/auth/login') ||
-      path.startsWith('/api/auth/companies') ||
-      path.startsWith('/api/auth/me') ||
-      path.startsWith('/api/auth/supplier') ||
+      path.startsWith('/api/backup') ||
+      path.startsWith('/api/auth/') ||
       path.startsWith('/api/supplier') ||
+      path.startsWith('/api/license') ||
+      path.startsWith('/api/dashboards/settings/preferences') ||
+      path.startsWith('/api/crm/tunnel/status') ||
+      path === '/api/ota/manifest' ||
+      path === '/api/ota/download' ||
+      path.startsWith('/api/ota/download/') ||
+      path === '/api/ota/fleet/checkin' ||
       path === '/health';
 
     if (!isPublicEndpoint) {

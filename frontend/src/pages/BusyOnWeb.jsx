@@ -11,7 +11,7 @@ import {
   FileText, Truck, ArrowLeftRight, Wallet, Database, Sparkles, ChevronDown, Eye, BookOpen, Calendar, ArrowRightLeft
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import BulkPriceEditor from '../components/busyWeb/BulkPriceEditor';
 import PaymentReceiptEntry from '../components/busyWeb/PaymentReceiptEntry';
 import RecentWebVouchers from '../components/busyWeb/RecentWebVouchers';
@@ -28,13 +28,31 @@ import GlobalCommandPalette from '../components/busyWeb/GlobalCommandPalette';
 import PartyLedgerPeekModal from '../components/busyWeb/PartyLedgerPeekModal';
 import QuickAddPartyModal from '../components/busyWeb/QuickAddPartyModal';
 import QuickAddItemModal from '../components/busyWeb/QuickAddItemModal';
+import { getCurrentIndianFy } from '../utils/fyHelper';
+import { getSoftwareMeta } from '../utils/softwareBadge';
 import JournalVoucherEntry from '../components/busyWeb/JournalVoucherEntry';
 import BusyDayBook from '../components/busyWeb/BusyDayBook';
 import BusyAccountLedger from '../components/busyWeb/BusyAccountLedger';
 
-export default function BusyOnWeb() {
+export default function BusyOnWeb({ initialSoftware = null }) {
   const { selectedCompany } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeSoftwareMeta = getSoftwareMeta(selectedCompany);
+  const isBusyOrTallyCompany = !selectedCompany || activeSoftwareMeta?.key === 'BUSY' || activeSoftwareMeta?.key === 'TALLY';
+  const isTallyMode = selectedCompany
+    ? activeSoftwareMeta?.key === 'TALLY'
+    : initialSoftware === 'TALLY';
   const companyKey = selectedCompany?.id || selectedCompany?.code || 'default';
+
+  useEffect(() => {
+    if (!selectedCompany) return;
+    if (activeSoftwareMeta?.key === 'TALLY' && location.pathname.startsWith('/busy-on-web')) {
+      navigate(`/tally-on-web${location.search || ''}`, { replace: true });
+    } else if (activeSoftwareMeta?.key === 'BUSY' && location.pathname.startsWith('/tally-on-web')) {
+      navigate(`/busy-on-web${location.search || ''}`, { replace: true });
+    }
+  }, [selectedCompany, activeSoftwareMeta?.key, location.pathname, location.search, navigate]);
 
   // Server & Direct BDS Engine Status
   const [serverStatus, setServerStatus] = useState({
@@ -199,29 +217,29 @@ export default function BusyOnWeb() {
     },
     {
       id: 'operations',
-      label: 'Voucher Studio & Reports',
+      label: 'Edit Bills & Reports',
       badge: '5',
       icon: <Edit3 size={14} />,
       tabs: [
-        { id: 'VOUCHER_MODIFY', label: 'Modify Vouchers', icon: <Edit3 size={13} />, badge: 'Universal' },
+        { id: 'VOUCHER_MODIFY', label: 'Edit Bills & Entries', icon: <Edit3 size={13} />, badge: 'Universal' },
         { id: 'DAY_BOOK', label: 'Day Book (Roznamcha)', icon: <Calendar size={13} />, badge: 'Daily' },
-        { id: 'ACCOUNT_LEDGER', label: 'Account Ledger Statement', icon: <BookOpen size={13} /> },
+        { id: 'ACCOUNT_LEDGER', label: 'Customer / Party Khata', icon: <BookOpen size={13} /> },
         { id: 'STOCK_TRANSFER', label: 'Stock Transfer', icon: <ArrowLeftRight size={13} /> },
-        { id: 'BULK_PRICE', label: 'Bulk Price & Price Lists', icon: <TrendingUp size={13} /> }
+        { id: 'BULK_PRICE', label: 'Bulk Rate Change', icon: <TrendingUp size={13} /> }
       ]
     },
     {
       id: 'masters',
-      label: 'Masters & Registry',
+      label: 'Customers & Products',
       badge: `${(accounts?.length || 0) + (items?.length || 0)}`,
       icon: <Users size={14} />,
       tabs: [
-        { id: 'PARTY_MODIFY', label: 'Party Masters', icon: <Users size={13} />, badge: accounts?.length || undefined },
-        { id: 'MODIFY', label: 'Item Masters', icon: <Package size={13} />, badge: items?.length || undefined },
-        { id: 'REGISTER', label: 'Vouchers Register', icon: <ClipboardList size={13} /> },
-        { id: 'PARTY_ADD', label: '+ Add Party', icon: <UserPlus size={13} /> },
-        { id: 'ADD', label: '+ Add Item', icon: <Plus size={13} /> },
-        { id: 'AUDIT', label: 'Audit History', icon: <History size={13} />, badge: auditLogs?.length || undefined }
+        { id: 'PARTY_MODIFY', label: 'Customers & Suppliers', icon: <Users size={13} />, badge: accounts?.length || undefined },
+        { id: 'MODIFY', label: 'Products List', icon: <Package size={13} />, badge: items?.length || undefined },
+        { id: 'REGISTER', label: 'All Bills & Entries', icon: <ClipboardList size={13} /> },
+        { id: 'PARTY_ADD', label: '+ Add Customer / Party', icon: <UserPlus size={13} /> },
+        { id: 'ADD', label: '+ Add Product', icon: <Plus size={13} /> },
+        { id: 'AUDIT', label: 'Change History', icon: <History size={13} />, badge: auditLogs?.length || undefined }
       ]
     }
   ], [accounts?.length, items?.length, auditLogs?.length]);
@@ -366,21 +384,29 @@ export default function BusyOnWeb() {
   });
   const [creatingItem, setCreatingItem] = useState(false);
 
-  // 1. Check Busy Web Server & Direct BDS Engine Status
+  const [retryingQueue, setRetryingQueue] = useState(false);
+
+  // 1. Check Busy / Tally Web Server & Direct Engine Status
   const checkServerStatus = async () => {
     setServerStatus(prev => ({ ...prev, loading: true }));
     try {
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
-      const res = await fetch(`/api/busy-web/status?companyCode=${compCode}`);
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
+      const params = new URLSearchParams();
+      if (compCode) params.set('companyCode', compCode);
+      if (isTallyMode) params.set('software', 'TALLY');
+      const qs = params.toString();
+      const res = await fetch(`/api/busy-web/status${qs ? `?${qs}` : ''}`);
       const data = await res.json();
       setServerStatus({
         loading: false,
         online: Boolean(data && data.online),
-        port: data.port || 981,
+        port: data.port || (isTallyMode ? 9000 : 981),
         latencyMs: data.latencyMs || null,
-        server: data.server || 'Busy 21 Web Server',
-        directBdsActive: data.directBdsActive !== undefined ? data.directBdsActive : true,
+        server: data.server || (isTallyMode ? 'TallyPrime XML Server' : 'Busy 21 Web Server'),
+        directBdsActive: data.directBdsActive !== undefined ? data.directBdsActive : !isTallyMode,
         bdsPath: data.bdsInfo?.path || '',
+        pendingQueueCount: Number(data.pendingQueueCount || 0),
+        tallyConnected: Boolean(data.tallyConnected),
         mode: data.mode || (data.online ? 'HYBRID' : 'STANDALONE_BDS'),
         error: data.online ? null : (data.error || null),
         checkedAt: new Date().toLocaleTimeString()
@@ -393,6 +419,30 @@ export default function BusyOnWeb() {
         error: e.message,
         checkedAt: new Date().toLocaleTimeString()
       }));
+    }
+  };
+
+  const handleRetryTallyQueue = async () => {
+    setRetryingQueue(true);
+    try {
+      const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
+      const res = await fetch('/api/busy-web/tally/retry-queue', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ companyCode: compCode })
+      });
+      const data = await res.json();
+      await checkServerStatus();
+      if (data?.success) {
+        toast?.success?.(`Tally Queue Sync: ${data.synced || 0} pushed, ${data.failed || 0} remaining`);
+      }
+    } catch (_) {
+    } finally {
+      setRetryingQueue(false);
     }
   };
 
@@ -899,6 +949,32 @@ export default function BusyOnWeb() {
 
 
 
+  if (!isBusyOrTallyCompany) {
+    return (
+      <div className="page-wrapper" style={{ maxWidth: 900, margin: '2rem auto' }}>
+        <div style={{
+          background: 'var(--bg-secondary)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 'var(--radius-lg)',
+          padding: '2rem',
+          textAlign: 'center',
+          boxShadow: 'var(--shadow-sm)'
+        }}>
+          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b', marginBottom: '0.75rem' }}>
+            <AlertTriangle size={28} />
+          </div>
+          <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+            Busy On Web &amp; Tally On Web Not Available for {activeSoftwareMeta?.name || 'This Software'}
+          </h2>
+          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            <strong>Busy On Web</strong> and <strong>Tally On Web</strong> are available only when a <strong>Busy ERP</strong> or <strong>TallyPrime</strong> company is active.
+            Switch to a Busy or Tally company from the top bar to use direct web entry.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page-wrapper" style={{ maxWidth: 1600, margin: '0 auto' }}>
       
@@ -928,7 +1004,7 @@ export default function BusyOnWeb() {
             letterSpacing: '-0.02em'
           }}>
             <Globe size={16} color="var(--accent-primary)" />
-            <span>Busy On Web</span>
+            <span>{isTallyMode ? 'Tally On Web' : 'Busy On Web'}</span>
           </div>
 
           <span style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>/</span>
@@ -946,7 +1022,7 @@ export default function BusyOnWeb() {
             color: 'var(--text-primary)'
           }}>
             <Building2 size={12} color="var(--accent-primary)" />
-            <span>{selectedCompany?.name || 'G AND COUNTRY LIQUAR'}</span>
+            <span>{selectedCompany?.name || 'Select Company'}</span>
             <span style={{
               fontSize: '0.65rem',
               padding: '0.05rem 0.35rem',
@@ -955,79 +1031,131 @@ export default function BusyOnWeb() {
               color: 'var(--accent-primary)',
               fontFamily: 'monospace'
             }}>
-              {selectedCompany?.companyCode || selectedCompany?.code || 'COMP0002'}
+              {selectedCompany?.companyCode || selectedCompany?.code || '—'}
             </span>
           </div>
         </div>
 
         {/* Right: Engine Status Cluster & Refresh */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-          {/* Direct BDS Engine Badge */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            padding: '0.2rem 0.55rem',
-            borderRadius: '999px',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            background: 'rgba(16, 185, 129, 0.1)',
-            color: '#10b981',
-            border: '1px solid rgba(16, 185, 129, 0.3)'
-          }} title={`Direct BDS Engine: ${serverStatus.bdsPath || 'Direct Access via OLEDB'}`}>
-            <span style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: '#10b981',
-              boxShadow: '0 0 6px #10b981',
-              display: 'inline-block'
-            }} />
-            <span>⚡ Direct BDS Engine: Active</span>
-          </div>
+          {isTallyMode ? (
+            <>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '999px',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                background: serverStatus.online ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                color: serverStatus.online ? '#10b981' : '#f59e0b',
+                border: `1px solid ${serverStatus.online ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
+              }} title="TallyPrime Connection (Port 9000)">
+                <span style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: serverStatus.online ? '#10b981' : '#f59e0b',
+                  boxShadow: serverStatus.online ? '0 0 6px #10b981' : 'none',
+                  display: 'inline-block'
+                }} />
+                <span>{serverStatus.online ? '⚡ Tally Connected (Port 9000)' : '⏳ Tally Offline — Saved to Queue'}</span>
+              </div>
 
-          {/* Target Database File */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-            padding: '0.2rem 0.5rem',
-            borderRadius: 'var(--radius-md)',
-            fontSize: '0.7rem',
-            fontWeight: 600,
-            fontFamily: 'monospace',
-            background: 'var(--bg-tertiary)',
-            color: 'var(--text-secondary)',
-            border: '1px solid var(--border-subtle)'
-          }} title={serverStatus.bdsPath || 'C:\\Busy Data\\db12026.bds'}>
-            <Database size={11} color="var(--accent-warning)" />
-            <span>{serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}</span>
-          </div>
+              <button
+                type="button"
+                onClick={handleRetryTallyQueue}
+                disabled={retryingQueue}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: 'var(--radius-md)',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  cursor: retryingQueue ? 'wait' : 'pointer',
+                  background: (serverStatus.pendingQueueCount || 0) > 0 ? 'rgba(245, 158, 11, 0.14)' : 'var(--bg-tertiary)',
+                  color: (serverStatus.pendingQueueCount || 0) > 0 ? '#d97706' : 'var(--text-secondary)',
+                  border: '1px solid var(--border-subtle)'
+                }}
+                title="Push queued entries to TallyPrime Port 9000"
+              >
+                <RefreshCw size={11} className={retryingQueue ? 'spin' : ''} />
+                <span>{retryingQueue ? 'Pushing…' : `Retry Queue (${serverStatus.pendingQueueCount || 0})`}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Direct BDS Engine Badge */}
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '999px',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                background: 'rgba(16, 185, 129, 0.1)',
+                color: '#10b981',
+                border: '1px solid rgba(16, 185, 129, 0.3)'
+              }} title={`Direct Busy File Connection: ${serverStatus.bdsPath || 'Direct File Access'}`}>
+                <span style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: '#10b981',
+                  boxShadow: '0 0 6px #10b981',
+                  display: 'inline-block'
+                }} />
+                <span>⚡ Direct Busy Link: Active</span>
+              </div>
 
-          {/* Bridge Port 981 / Latency */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-            padding: '0.2rem 0.5rem',
-            borderRadius: 'var(--radius-md)',
-            fontSize: '0.7rem',
-            fontWeight: 600,
-            background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
-            color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
-            border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`
-          }}>
-            <span style={{
-              width: 5,
-              height: 5,
-              borderRadius: '50%',
-              background: serverStatus.online ? '#3b82f6' : '#64748b'
-            }} />
-            <span>{serverStatus.online ? `Desktop Bridge (Port ${serverStatus.port || 981})` : 'Standalone BDS'}</span>
-            {serverStatus.latencyMs !== null && (
-              <span style={{ fontWeight: 800, color: '#10b981' }}>⚡ {serverStatus.latencyMs}ms</span>
-            )}
-          </div>
+              {/* Target Database File */}
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.2rem 0.5rem',
+                borderRadius: 'var(--radius-md)',
+                fontSize: '0.7rem',
+                fontWeight: 600,
+                fontFamily: 'monospace',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border-subtle)'
+              }} title={serverStatus.bdsPath || getCurrentIndianFy().bdsFileName}>
+                <Database size={11} color="var(--accent-warning)" />
+                <span>{serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : getCurrentIndianFy().bdsFileName}</span>
+              </div>
+
+              {/* Bridge Port 981 / Latency */}
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.2rem 0.5rem',
+                borderRadius: 'var(--radius-md)',
+                fontSize: '0.7rem',
+                fontWeight: 600,
+                background: serverStatus.online ? 'rgba(59, 130, 246, 0.1)' : 'var(--glass-bg-subtle)',
+                color: serverStatus.online ? '#3b82f6' : 'var(--text-tertiary)',
+                border: `1px solid ${serverStatus.online ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'}`
+              }}>
+                <span style={{
+                  width: 5,
+                  height: 5,
+                  borderRadius: '50%',
+                  background: serverStatus.online ? '#3b82f6' : '#64748b'
+                }} />
+                <span>{serverStatus.online ? `Busy Desktop Link (Port ${serverStatus.port || 981})` : 'Direct Busy File Mode'}</span>
+                {serverStatus.latencyMs !== null && (
+                  <span style={{ fontWeight: 800, color: '#10b981' }}>⚡ {serverStatus.latencyMs}ms</span>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Check Engine Refresh Button */}
           <button
@@ -1036,10 +1164,10 @@ export default function BusyOnWeb() {
             disabled={serverStatus.loading}
             className="btn btn-secondary btn-sm"
             style={{ padding: '0.18rem 0.55rem', fontSize: '0.7rem', height: 26 }}
-            title="Re-test BDS connection & latency"
+            title="Re-test Busy connection & speed"
           >
             <RefreshCw size={11} className={serverStatus.loading ? 'animate-spin' : ''} style={{ marginRight: 3 }} />
-            {serverStatus.loading ? 'Testing...' : 'Check Engine'}
+            {serverStatus.loading ? 'Testing...' : 'Check Connection'}
           </button>
         </div>
       </div>
@@ -3456,7 +3584,7 @@ export default function BusyOnWeb() {
                             alignItems: 'center',
                             gap: '0.25rem'
                           }}>
-                            <CheckCircle2 size={13} /> {log.bdsWritten ? 'BDS DIRECT' : (log.busyServerStatus || 'XML QUEUED')}
+                            <CheckCircle2 size={13} /> {log.bdsWritten ? 'DIRECT SAVE' : (log.busyServerStatus || 'SAVED TO QUEUE')}
                           </span>
                         </td>
                         <td style={{ padding: '0.65rem 0.85rem', textAlign: 'center' }}>
@@ -3464,8 +3592,8 @@ export default function BusyOnWeb() {
                             <button
                               type="button"
                               onClick={() => {
-                                setGeneratedXml(log.xml || `<!-- XML was written to:\n${log.exportedFile}\n\n(File recorded on BUSY host machine) -->`);
-                                setXmlModalTitle(`BUSY XML Log: ${log.type} (${log.vchNo || log.itemCode || log.masterCode || log.id})`);
+                                setGeneratedXml(log.xml || `<!-- Saved to:\n${log.exportedFile}\n\n(File recorded on Busy PC) -->`);
+                                setXmlModalTitle(`Sent Data Details: ${log.type} (${log.vchNo || log.itemCode || log.masterCode || log.id})`);
                                 setShowXmlModal(true);
                               }}
                               className="btn btn-secondary btn-sm"
@@ -3478,9 +3606,9 @@ export default function BusyOnWeb() {
                                 color: '#6366f1',
                                 borderColor: 'rgba(99, 102, 241, 0.3)'
                               }}
-                              title="View Port 981 XML Payload"
+                              title="View sent data details"
                             >
-                              <FileCode size={12} /> View XML
+                              <FileCode size={12} /> View Data
                             </button>
                           ) : (
                             <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>—</span>
@@ -3820,7 +3948,7 @@ export default function BusyOnWeb() {
           </span>
           <span style={{ color: 'var(--text-tertiary)' }}>&bull;</span>
           <span style={{ color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-            {serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : 'db12026.bds'}
+            {serverStatus.bdsPath ? serverStatus.bdsPath.split('\\').pop() : getCurrentIndianFy().bdsFileName}
           </span>
           {serverStatus.latencyMs && (
             <span className="badge badge-success" style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem' }}>

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { useLedger } from '../contexts/LedgerContext';
-import { AlertTriangle, Search, ShieldCheck, Clock, Package, Activity, AlertCircle, RefreshCw, Download, Zap, TrendingDown, Send } from 'lucide-react';
+import { exportToExcel, exportTableToPdf } from '../utils/exportUtils';
+import { AlertTriangle, Search, ShieldCheck, Clock, Package, Activity, AlertCircle, RefreshCw, Download, Zap, TrendingDown, Send, Sprout, Sun, Snowflake, Skull } from 'lucide-react';
 import '../styles/design-system.css';
 
 const ExpiryDashboard = () => {
@@ -10,26 +11,37 @@ const ExpiryDashboard = () => {
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState('ALL'); // ALL, SEEDS, KHARIF, RABI, POISONS
   const { openItemLedger } = useLedger();
   const [selectedBatches, setSelectedBatches] = useState([]);
 
   const exportCsv = () => {
-    const headers = ['Product', 'SKU', 'Batch Number', 'Closing Stock', 'Expires On', 'Health Status'];
+    const rows = filteredBatches.map(b => ({
+      Product: b.itemName || '',
+      SKU: b.itemCode,
+      'Batch Number': b.batchNumber || '',
+      'Closing Stock': b.closingStock,
+      'Expires On': b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN') : 'N/A',
+      Category: b.isSeed ? 'Seed' : b.isSchedulePoison ? 'Poison' : 'General',
+      Season: b.season || 'N/A',
+      'Germination Risk': b.germinationRisk || 'NORMAL',
+      'Health Status': b.status
+    }));
+    exportToExcel(`expiry_report_${new Date().toISOString().slice(0, 10)}.xlsx`, rows, 'Expiry Report');
+  };
+
+  const exportPdf = () => {
+    const cols = ['Product', 'SKU', 'Batch Number', 'Closing Stock', 'Expires On', 'Category', 'Health Status'];
     const rows = filteredBatches.map(b => [
-      `"${(b.itemName || '').replace(/"/g, '""')}"`,
+      b.itemName || '',
       b.itemCode,
-      `"${b.batchNumber || ''}"`,
+      b.batchNumber || '',
       b.closingStock,
       b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN') : 'N/A',
+      b.isSeed ? 'Seed' : b.isSchedulePoison ? 'Poison' : 'General',
       b.status
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.href = encodeURI(csvContent);
-    link.download = `expiry_report_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportTableToPdf('Batch & Expiry Report', cols, rows, `${rows.length} batches`);
   };
 
   const handleBulkReturn = () => {
@@ -74,20 +86,38 @@ const ExpiryDashboard = () => {
       
       const matchStatus = statusFilter === 'All' || b.status === statusFilter;
       
-      return matchSearch && matchStatus;
+      let matchCategory = true;
+      if (categoryFilter === 'SEEDS') matchCategory = !!b.isSeed;
+      else if (categoryFilter === 'KHARIF') matchCategory = b.isSeed && b.season === 'KHARIF';
+      else if (categoryFilter === 'RABI') matchCategory = b.isSeed && b.season === 'RABI';
+      else if (categoryFilter === 'POISONS') matchCategory = !!b.isSchedulePoison;
+
+      return matchSearch && matchStatus && matchCategory;
     });
-  }, [batches, searchTerm, statusFilter]);
+  }, [batches, searchTerm, statusFilter, categoryFilter]);
 
   const kpis = useMemo(() => {
     let expiredValue = 0;
     let soonValue = 0;
+    let totalSeeds = 0;
+    let criticalSeeds = 0;
+    let poisonCount = 0;
     
     batches.forEach(b => {
-      // Mocking unit cost as ~250 if not present
       const unitValue = b.price || b.cost || 250;
       const totalValue = b.closingStock * unitValue;
       if (b.status === 'Expired') expiredValue += totalValue;
       if (b.status === 'Expiring Soon') soonValue += totalValue;
+
+      if (b.isSeed) {
+        totalSeeds++;
+        if (b.germinationRisk === 'CRITICAL' || b.germinationRisk === 'HIGH') {
+          criticalSeeds++;
+        }
+      }
+      if (b.isSchedulePoison) {
+        poisonCount++;
+      }
     });
 
     return {
@@ -97,7 +127,10 @@ const ExpiryDashboard = () => {
       soonValue,
       ninety: batches.filter(b => b.status === 'Expiring in 90 Days').length,
       safe: batches.filter(b => b.status === 'Safe').length,
-      total: batches.length
+      total: batches.length,
+      totalSeeds,
+      criticalSeeds,
+      poisonCount
     };
   }, [batches]);
 
@@ -261,6 +294,56 @@ const ExpiryDashboard = () => {
       </div>
 
       {/* Main Table Section */}
+      {kpis.criticalSeeds > 0 && (
+        <div style={{
+          marginBottom: '1.25rem',
+          padding: '1rem 1.25rem',
+          borderRadius: '0.75rem',
+          background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08), rgba(245, 158, 11, 0.08))',
+          border: '1px solid rgba(239, 68, 68, 0.3)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.85rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem', flex: 1, minWidth: '280px' }}>
+            <div style={{ padding: '0.5rem', borderRadius: '50%', background: 'rgba(239, 68, 68, 0.15)', color: 'var(--accent-danger)', marginTop: '2px' }}>
+              <Sprout size={20} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--accent-danger)' }}>
+                  Seeds Act 1966 & Germination Viability Alert
+                </span>
+                <span style={{ background: 'rgba(239, 68, 68, 0.2)', color: 'var(--accent-danger)', fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px' }}>
+                  {kpis.criticalSeeds} Batches At Risk
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                Hybrid seeds (Cotton, Soyabean, Paddy, Gram) carry statutory 9-month germination validity from test date. Batches near or past validity risk seed germination failure and retailer liability. Return to seed companies (Mahyco, Syngenta, Bayer) or verify seed germination test before sale.
+              </p>
+            </div>
+          </div>
+          <button 
+            onClick={() => setCategoryFilter(categoryFilter === 'SEEDS' ? 'ALL' : 'SEEDS')}
+            style={{
+              padding: '0.45rem 0.85rem',
+              borderRadius: '0.5rem',
+              background: categoryFilter === 'SEEDS' ? 'var(--accent-primary)' : 'var(--accent-danger)',
+              color: '#fff',
+              border: 'none',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {categoryFilter === 'SEEDS' ? 'Showing Seeds' : `Filter Seeds (${kpis.criticalSeeds})`}
+          </button>
+        </div>
+      )}
+
       <div className="content-card" style={{ marginBottom: '2rem' }}>
         
         {/* Table Banner */}
@@ -277,10 +360,10 @@ const ExpiryDashboard = () => {
           <div>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
               <Activity size={20} color="var(--accent-danger)" />
-              Batch Expiry Register
+              Batch Expiry Register & Agri-Compliance
             </h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>
-              Track product shelf-life, expiring batches, and safe inventory.
+              Track product shelf-life, seed germination validity (Seeds Act 1966), and statutory poison schedules.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
@@ -311,7 +394,7 @@ const ExpiryDashboard = () => {
 
         {/* Search Toolbar */}
         <div style={{ padding: '0.9rem 1.5rem', borderBottom: '1px solid var(--glass-border)', background: 'var(--glass-bg-subtle)', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ position: 'relative', minWidth: '280px', flex: '1 1 300px', maxWidth: '450px' }}>
+          <div style={{ position: 'relative', minWidth: '240px', flex: '1 1 240px', maxWidth: '380px' }}>
             <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
             <input 
               type="text" 
@@ -331,6 +414,38 @@ const ExpiryDashboard = () => {
             />
           </div>
 
+          {/* Agri Filter Pills */}
+          <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: 600, textTransform: 'uppercase', marginRight: '0.2rem' }}>Agri Category:</span>
+            {[
+              { id: 'ALL', label: 'All Items' },
+              { id: 'SEEDS', label: `🌾 Seeds (${kpis.totalSeeds})` },
+              { id: 'KHARIF', label: '☀️ Kharif' },
+              { id: 'RABI', label: '❄️ Rabi' },
+              { id: 'POISONS', label: `☠️ Sched. Poison (${kpis.poisonCount})` }
+            ].map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setCategoryFilter(cat.id)}
+                style={{
+                  border: '1px solid',
+                  borderColor: categoryFilter === cat.id ? 'var(--accent-primary)' : 'var(--glass-border)',
+                  background: categoryFilter === cat.id ? 'rgba(59, 130, 246, 0.15)' : 'var(--bg-secondary)',
+                  color: categoryFilter === cat.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  borderRadius: '20px',
+                  padding: '0.25rem 0.65rem',
+                  fontSize: '0.75rem',
+                  fontWeight: categoryFilter === cat.id ? 700 : 500,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Status Filter Tabs */}
           <div style={{ display: 'flex', gap: '0.2rem', background: 'var(--bg-primary)', padding: '3px', borderRadius: 'var(--radius-md)', border: 'var(--border-subtle)' }}>
             {['All', 'Expired', 'Expiring Soon', 'Expiring in 90 Days', 'Safe'].map(st => (
               <button
@@ -378,10 +493,48 @@ const ExpiryDashboard = () => {
                       <input type="checkbox" checked={selectedBatches.includes(b.id)} onChange={() => toggleBatchSelection(b.id)} />
                     </td>
                     <td style={{ padding: '0.65rem 0.75rem' }}>
-                      <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.15rem' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
                         <span className="ledger-link" onClick={() => openItemLedger(b.itemCode, b.itemName)} style={{ cursor: 'pointer' }}>
                           {b.itemName}
                         </span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', alignItems: 'center' }}>
+                        {b.isSeed && (
+                          <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.2rem',
+                            padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 600,
+                            background: 'rgba(34, 197, 94, 0.12)', border: '1px solid rgba(34, 197, 94, 0.3)', color: '#16a34a'
+                          }}>
+                            <Sprout size={11} /> {b.season === 'KHARIF' ? 'Kharif Seed' : b.season === 'RABI' ? 'Rabi Seed' : 'Seed'}
+                          </span>
+                        )}
+                        {b.germinationRisk === 'CRITICAL' && (
+                          <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.2rem',
+                            padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 600,
+                            background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--accent-danger)'
+                          }}>
+                            <AlertCircle size={11} /> Germination Risk (Seeds Act)
+                          </span>
+                        )}
+                        {b.germinationRisk === 'HIGH' && (
+                          <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.2rem',
+                            padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 600,
+                            background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.3)', color: 'var(--accent-warning)'
+                          }}>
+                            <Clock size={11} /> Test Viability Soon
+                          </span>
+                        )}
+                        {b.isSchedulePoison && (
+                          <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.2rem',
+                            padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 600,
+                            background: 'rgba(168, 85, 247, 0.12)', border: '1px solid rgba(168, 85, 247, 0.3)', color: '#a855f7'
+                          }}>
+                            <Skull size={11} /> Sched. Poison (Record Aadhaar)
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td style={{ padding: '0.65rem 0.6rem' }}>
@@ -400,9 +553,10 @@ const ExpiryDashboard = () => {
                       {formatDate(b.expiryDate)}
                     </td>
                     <td style={{ textAlign: 'left', padding: '0.65rem 0.6rem' }}>
-                      {b.status === 'Expired' && <span style={{ fontSize: '0.75rem', color: 'var(--accent-danger)' }}>Write-off / Vendor Return</span>}
+                      {b.germinationRisk === 'CRITICAL' && <span style={{ fontSize: '0.75rem', color: 'var(--accent-danger)', fontWeight: 600 }}>Return to Seed Co. (Viability Loss)</span>}
+                      {b.germinationRisk !== 'CRITICAL' && b.status === 'Expired' && <span style={{ fontSize: '0.75rem', color: 'var(--accent-danger)' }}>Write-off / Vendor Return</span>}
                       {b.status === 'Expiring Soon' && <span style={{ fontSize: '0.75rem', color: 'var(--accent-primary)' }}><Zap size={10} style={{display:'inline'}}/> Auto-Apply 30% Discount</span>}
-                      {b.status === 'Expiring in 90 Days' && <span style={{ fontSize: '0.75rem', color: '#a78bfa' }}>Run BOGO Promotion</span>}
+                      {b.status === 'Expiring in 90 Days' && <span style={{ fontSize: '0.75rem', color: '#a78bfa' }}>Run BOGO / Season Bundling</span>}
                       {b.status === 'Safe' && <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Standard Sale</span>}
                     </td>
                     <td style={{ textAlign: 'right', padding: '0.65rem 0.6rem' }}>

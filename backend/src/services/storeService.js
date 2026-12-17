@@ -5,6 +5,9 @@ const fs = require('fs');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const busyItemCache = require('./busyItemCache');
+const unifiedPersistence = require('./unifiedPersistenceService');
+const tunnelService = require('./tunnelService');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 const DATA_DIR = path.join(__dirname, '../../data');
 const STORE_SETTINGS_FILE = path.join(DATA_DIR, 'store_settings.json');
@@ -43,13 +46,52 @@ function writeJsonFile(filePath, data) {
   }
 }
 
+const DEFAULT_PASSBOOK_DISPLAY = {
+  showItemCode: false,
+  showManufacturer: false,
+  stockDisplay: 'EXACT', // 'EXACT' | 'BADGE_ONLY' | 'HIDDEN'
+  priceDisplay: 'FULL',  // 'FULL' | 'SALE_ONLY' | 'ON_REQUEST'
+  showPackingSize: true,
+  layout: 'GRID',        // 'GRID' | 'LIST'
+  sortBy: 'POPULAR',     // 'POPULAR' | 'NAME_ASC' | 'PRICE_ASC' | 'PRICE_DESC'
+  hideZeroPrice: false,
+  enableOrdering: true,
+  hiddenGroups: [],
+  announcementText: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.',
+  announcementTextHi: '',
+  announcementTextEn: '',
+  announcementActive: false,
+  showStoreTab: true,
+  showGuidesTab: false,
+  showBillsProductsTab: true,
+  requireSecurityPin: false,
+  pinType: 'LAST_4_MOBILE',
+  customPin: '1234',
+  enableSa505Audit: false
+};
+
+function mergePassbookDisplay(baseDisplay = {}, overrideDisplay = {}) {
+  const hiddenGroupsRaw = overrideDisplay.hiddenGroups ?? baseDisplay.hiddenGroups ?? [];
+  const hiddenGroups = Array.isArray(hiddenGroupsRaw)
+    ? hiddenGroupsRaw.map(g => String(g || '').trim()).filter(Boolean)
+    : [];
+  return {
+    ...DEFAULT_PASSBOOK_DISPLAY,
+    ...baseDisplay,
+    ...overrideDisplay,
+    hiddenGroups,
+    showGuidesTab: false,
+    enableSa505Audit: false
+  };
+}
+
 class StoreService {
   /**
-   * Resolve company by code or fallback to COMP0001
+   * Resolve company by code or fallback to the primary active company
    */
-  async resolveCompany(companyCode = 'COMP0001') {
-    const code = String(companyCode || 'COMP0001').trim();
-    let company = await prisma.company.findFirst({
+  async resolveCompany(companyCode = '') {
+    const code = await resolvePrimaryCompanyCode(prisma, companyCode);
+    let company = code ? await prisma.company.findFirst({
       where: {
         OR: [
           { companyCode: code },
@@ -62,7 +104,7 @@ class StoreService {
           take: 1
         }
       }
-    });
+    }) : null;
 
     if (!company) {
       company = await prisma.company.findFirst({
@@ -82,20 +124,19 @@ class StoreService {
   /**
    * Get store settings for a specific company
    */
-  async getStoreSettings(companyCode = 'COMP0001') {
-    const allSettings = readJsonFile(STORE_SETTINGS_FILE, {});
+  async getStoreSettings(companyCode = '') {
     const company = await this.resolveCompany(companyCode);
-    const code = company ? company.companyCode : (companyCode || 'COMP0001');
+    const code = company ? company.companyCode : (companyCode || '');
 
     const defaultSettings = {
       storeName: company ? company.name : 'BusySync Digital Mini-Store',
       tagline: 'Fresh Stock & Fast Home Delivery via WhatsApp',
-      phone: '8928313708',
+      phone: company?.phone || '',
       alternatePhone: '',
-      address: company?.address || 'Main Road, Market Yard',
-      city: 'Akola',
-      pincode: '444001',
-      upiId: '8928313708@okaxis',
+      address: company?.address || '',
+      city: '',
+      pincode: '',
+      upiId: '',
       upiName: company ? company.name : 'BusySync Merchant',
       minOrderAmount: 100,
       deliveryFee: 30,
@@ -107,27 +148,21 @@ class StoreService {
       allowDirectWebCheckout: true,
       autoCreateBusySalesOrder: false,
       autoAlertStoreOwnerWhatsApp: true,
-      passbookDisplay: {
-        showItemCode: true,
-        stockDisplay: 'EXACT',
-        priceDisplay: 'FULL',
-        showPackingSize: true,
-        layout: 'GRID',
-        announcementText: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.',
-        announcementActive: false,
-        showStoreTab: true,
-        showGuidesTab: true,
-        showBillsProductsTab: true,
-        requireSecurityPin: false,
-        pinType: 'LAST_4_MOBILE',
-        customPin: '1234'
-      }
+      passbookDisplay: { ...DEFAULT_PASSBOOK_DISPLAY }
     };
 
-    const stored = allSettings[code] || {};
+    const dbStored = await unifiedPersistence.getStoreSettingsFromDb(code);
+    const allSettings = readJsonFile(STORE_SETTINGS_FILE, {});
+    const stored = dbStored || allSettings[code] || {};
+    const mergedPassbookDisplay = mergePassbookDisplay(
+      defaultSettings.passbookDisplay,
+      stored.passbookDisplay || {}
+    );
+
     return {
       ...defaultSettings,
       ...stored,
+      passbookDisplay: mergedPassbookDisplay,
       companyCode: code,
       companyId: company?.id,
       companyGstin: company?.gstin || ''
@@ -137,31 +172,95 @@ class StoreService {
   /**
    * Save store settings for a company
    */
-  async updateStoreSettings(companyCode = 'COMP0001', updates = {}) {
-    const allSettings = readJsonFile(STORE_SETTINGS_FILE, {});
+  async updateStoreSettings(companyCode = '', updates = {}) {
     const company = await this.resolveCompany(companyCode);
-    const code = company ? company.companyCode : (companyCode || 'COMP0001');
+    const code = company ? company.companyCode : (companyCode || '');
 
     const current = await this.getStoreSettings(code);
+    const mergedPassbookDisplay = mergePassbookDisplay(
+      current.passbookDisplay || {},
+      updates.passbookDisplay || {}
+    );
     const updated = {
       ...current,
       ...updates,
+      passbookDisplay: mergedPassbookDisplay,
       updatedAt: new Date().toISOString()
     };
 
-    allSettings[code] = updated;
-    writeJsonFile(STORE_SETTINGS_FILE, allSettings);
+    // 1. ACID Unified Persistence in SQLite & mirror JSON
+    await unifiedPersistence.saveStoreSettingsToDb(code, updated);
     return updated;
+  }
+
+  /**
+   * Lightweight item group list for merchant catalog customization
+   */
+  async getStoreGroups(companyCode = '') {
+    const company = await this.resolveCompany(companyCode);
+    const rawGroups = await prisma.item.groupBy({
+      by: ['parentGrp'],
+      where: company ? { companyId: company.id } : {},
+      _count: true
+    }).catch(() => []);
+
+    return rawGroups
+      .filter(g => g.parentGrp && g.parentGrp.trim())
+      .map(g => ({
+        name: g.parentGrp.trim(),
+        count: g._count || 0
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**
    * Public Catalog API: Returns store metadata, category groups, and live inventory
    */
-  async getStoreCatalog(companyCode = 'COMP0001', options = {}) {
-    const { search = '', group = '', inStockOnly = false, limit = 300 } = options;
+  async getStoreCatalog(companyCode = '', options = {}) {
+    const { search = '', group = '', inStockOnly = false, limit = 300, phone = '', accountCode = '' } = options;
     const company = await this.resolveCompany(companyCode);
-    const code = company ? company.companyCode : 'COMP0001';
+    const code = company ? company.companyCode : (companyCode || '');
     const settings = await this.getStoreSettings(code);
+
+    // Dynamic Party / Customer Identification (B2B Wholesale / Farmer vs B2C Retail)
+    let customerParty = null;
+    const cleanPhone = String(phone || '').replace(/[^0-9]/g, '').slice(-10);
+    if (cleanPhone || accountCode) {
+      try {
+        const orClauses = [];
+        if (cleanPhone) orClauses.push({ mobileNo: { contains: cleanPhone } });
+        if (accountCode) orClauses.push({ masterCode: String(accountCode).trim() });
+
+        if (orClauses.length > 0) {
+          const matchedAcc = await prisma.account.findFirst({
+            where: {
+              AND: [
+                company ? { companyId: company.id } : {},
+                { OR: orClauses }
+              ]
+            }
+          });
+
+          if (matchedAcc) {
+            const pGrp = String(matchedAcc.parentGrp || '').toLowerCase();
+            const isFarmer = pGrp.includes('farmer') || pGrp.includes('शेतकरी') || pGrp.includes('agri');
+            const isDealer = pGrp.includes('dealer') || pGrp.includes('wholesale') || pGrp.includes('distributor') || pGrp.includes('व्यापारी') || pGrp.includes('debtor');
+
+            customerParty = {
+              name: matchedAcc.name,
+              masterCode: matchedAcc.masterCode,
+              phone: matchedAcc.mobileNo || cleanPhone,
+              parentGrp: matchedAcc.parentGrp || 'Sundry Debtors',
+              isB2B: true,
+              tierName: isFarmer ? 'Farmer Special' : (isDealer ? 'Wholesale Dealer' : 'Registered Partner'),
+              discountRatePct: isDealer ? 8 : (isFarmer ? 6 : 5)
+            };
+          }
+        }
+      } catch (err) {
+        console.warn('[StoreService] Party lookup notice:', err.message);
+      }
+    }
 
     const where = {};
     if (company) where.companyId = company.id;
@@ -180,9 +279,9 @@ class StoreService {
 
     const fyId = company?.financialYears?.[0]?.id || null;
 
-    let items = await prisma.item.findMany({
+    const maxResultLimit = Math.min(Math.max(parseInt(limit, 10) || 1000, 1), 3000);
+    const items = await prisma.item.findMany({
       where,
-      take: parseInt(limit, 10) || 500,
       orderBy: { name: 'asc' },
       include: {
         batches: fyId ? {
@@ -194,28 +293,13 @@ class StoreService {
       }
     });
 
-    // Fallback if 0 items for company
-    if (items.length === 0 && company) {
-      const altComp = await prisma.company.findFirst({
-        where: { id: { not: company.id } }
-      });
-      if (altComp) {
-        items = await prisma.item.findMany({
-          where: { companyId: altComp.id },
-          take: parseInt(limit, 10) || 300,
-          orderBy: { name: 'asc' },
-          include: {
-            batches: { orderBy: { closingStock: 'desc' } }
-          }
-        });
-      }
-    }
-
     // Load price map from cache or BDS
-    let priceMap = busyItemCache.getPriceMap(code) || {};
+    const priceMap = busyItemCache.getPriceMap(code) || {};
 
-    // Calculate net transactional movement
+    // Calculate net transactional movement + fallback latest sale rate & popularity count
     const movementMap = {};
+    const lastSaleRateMap = {};
+    const salesPopularityMap = {};
     try {
       const rows = await prisma.$queryRawUnsafe(`
         SELECT 
@@ -224,7 +308,22 @@ class StoreService {
             WHEN UPPER(v.type) IN ('PURCHASE', 'SALES_RETURN', 'STOCK_JOURNAL_IN', 'INWARD') THEN vi.qty
             WHEN UPPER(v.type) IN ('SALES', 'SALE', 'PURCHASE_RETURN', 'STOCK_JOURNAL_OUT', 'MATERIAL_ISSUE', 'OUTWARD') THEN -vi.qty
             ELSE 0 
-          END) AS netMovement
+          END) AS netMovement,
+          SUM(CASE
+            WHEN UPPER(v.type) IN ('SALES', 'SALE') AND vi.qty > 0 THEN 1
+            ELSE 0
+          END) AS saleCount,
+          (
+            SELECT CASE WHEN vi2.qty > 0 THEN ABS(vi2.amount) / vi2.qty ELSE 0 END
+            FROM VoucherItem vi2
+            JOIN Voucher v2 ON vi2.voucherId = v2.id
+            WHERE vi2.itemCode = vi.itemCode
+              AND UPPER(v2.type) IN ('SALES', 'SALE')
+              AND vi2.qty > 0 AND ABS(vi2.amount) > 0
+              ${company ? `AND v2.financialYearId IN (SELECT id FROM FinancialYear WHERE companyId = '${company.id}')` : ''}
+            ORDER BY v2.date DESC, vi2.id DESC
+            LIMIT 1
+          ) AS latestSaleRate
         FROM VoucherItem vi
         JOIN Voucher v ON vi.voucherId = v.id
         WHERE ${company ? `v.financialYearId IN (SELECT id FROM FinancialYear WHERE companyId = '${company.id}')` : '1=1'}
@@ -232,27 +331,22 @@ class StoreService {
       `);
       if (Array.isArray(rows)) {
         rows.forEach(r => {
-          if (r.itemCode) movementMap[String(r.itemCode)] = parseFloat(r.netMovement) || 0;
+          if (!r.itemCode) return;
+          const k = String(r.itemCode);
+          movementMap[k] = parseFloat(r.netMovement) || 0;
+          salesPopularityMap[k] = parseInt(r.saleCount, 10) || 0;
+          const rate = parseFloat(r.latestSaleRate) || 0;
+          if (rate > 0) lastSaleRateMap[k] = Math.round(rate * 100) / 100;
         });
       }
-    } catch (_) {}
+    } catch (_) { }
 
-    // Extract all unique groups
-    const rawGroups = await prisma.item.groupBy({
-      by: ['parentGrp'],
-      where: company ? { companyId: company.id } : {},
-      _count: true
-    }).catch(() => []);
+    const passbookDisplay = mergePassbookDisplay({}, settings.passbookDisplay || {});
+    const hiddenGroupSet = new Set(
+      (passbookDisplay.hiddenGroups || []).map(g => String(g).trim().toLowerCase())
+    );
 
-    const groups = rawGroups
-      .filter(g => g.parentGrp && g.parentGrp.trim())
-      .map(g => ({
-        name: g.parentGrp.trim(),
-        count: g._count || 0
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    // Enrich catalog products
+    // Enrich catalog products with Real-Time Stock Status & Customer-Specific Pricing
     let catalogItems = items.map(it => {
       const opStock = parseFloat(it.openingStock) || 0;
       const netMv = movementMap[String(it.itemCode)] || 0;
@@ -260,47 +354,119 @@ class StoreService {
 
       const p = priceMap[String(it.itemCode)] || {};
       const d2 = parseFloat(p.D2) || 0; // MRP
-      const d3 = parseFloat(p.D3) || 0; // Standard Sale
-      const d4 = parseFloat(p.D4) || 0; // Min Sale
+      const d3 = parseFloat(p.D3) || 0; // Standard Retail Sale Price
+      const d4 = parseFloat(p.D4) || 0; // Min Sale / Wholesale / Dealer Price
+      const fallbackRate = lastSaleRateMap[String(it.itemCode)] || 0;
 
-      // Realistic retail pricing
-      const mrp = d2 > 0 ? d2 : (d3 > 0 ? Math.round(d3 * 1.15) : 100);
-      const salePrice = d3 > 0 ? d3 : (d4 > 0 ? d4 : (mrp > 0 ? Math.round(mrp * 0.9) : 90));
-      const discountPct = mrp > salePrice ? Math.round(((mrp - salePrice) / mrp) * 100) : 0;
+      // Base retail pricing (avoid fake hardcoded 100/90 when ERP price is 0)
+      const retailSalePrice = d3 > 0 ? d3 : (d4 > 0 ? d4 : (d2 > 0 ? d2 : fallbackRate));
+      const mrp = d2 > 0 ? d2 : retailSalePrice;
+
+      // Dynamic B2B Wholesale / Farmer discount logic
+      let salePrice = retailSalePrice;
+      let priceTier = 'RETAIL';
+      if (customerParty && customerParty.isB2B && retailSalePrice > 0) {
+        if (d4 > 0 && d4 < retailSalePrice) {
+          salePrice = d4;
+          priceTier = customerParty.tierName;
+        } else {
+          const tierDiscountFactor = (100 - (customerParty.discountRatePct || 5)) / 100;
+          salePrice = Math.round(retailSalePrice * tierDiscountFactor * 100) / 100;
+          priceTier = customerParty.tierName;
+        }
+      }
+
+      const discountPct = mrp > salePrice && mrp > 0 ? Math.round(((mrp - salePrice) / mrp) * 100) : 0;
       const savings = mrp > salePrice ? Math.round((mrp - salePrice) * 100) / 100 : 0;
 
-      // Clean unit / pack size
-      let unit = it.caseSize ? String(it.caseSize) : '1 Unit';
-      if (it.batches && it.batches.length > 0 && it.batches[0].unit) {
-        unit = it.batches[0].unit;
+      // Clean unit / pack size & Godown identifier
+      let unit = it.caseSize ? String(it.caseSize) : '';
+      let godownName = 'Main Godown';
+      if (it.batches && it.batches.length > 0) {
+        if (it.batches[0].unit) unit = it.batches[0].unit;
+        if (it.batches[0].godown) godownName = it.batches[0].godown;
       }
+
+      // Stock badge status: IN_STOCK (>5) | LOW_STOCK (1-5) | OUT_OF_STOCK (<=0)
+      const stockStatus = trueStock > 5 ? 'IN_STOCK' : (trueStock > 0 ? 'LOW_STOCK' : 'OUT_OF_STOCK');
 
       return {
         id: it.id,
         itemCode: it.itemCode,
         name: it.name,
-        category: it.parentGrp || 'General Essentials',
+        category: (it.parentGrp || '').trim() || 'General Essentials',
+        mfg: (it.mfgData || '').trim(),
         unit: unit,
+        godownName: godownName,
         mrp: mrp,
         salePrice: salePrice,
+        retailSalePrice: retailSalePrice,
+        priceTier: priceTier,
+        isB2BDiscounted: priceTier !== 'RETAIL',
         savings: savings,
         discountPct: discountPct,
         stock: trueStock,
+        stockStatus: stockStatus,
         inStock: trueStock > 0,
+        saleCount: salesPopularityMap[String(it.itemCode)] || 0,
         hsnCode: it.hsnCode || '',
         mediaUrl: it.mediaUrl || null
       };
     });
 
+    // Exclude owner-hidden groups
+    if (hiddenGroupSet.size > 0) {
+      catalogItems = catalogItems.filter(it => !hiddenGroupSet.has(String(it.category || '').trim().toLowerCase()));
+    }
+
     if (inStockOnly === true || inStockOnly === 'true') {
       catalogItems = catalogItems.filter(it => it.stock > 0);
     }
+
+    if (passbookDisplay.hideZeroPrice) {
+      catalogItems = catalogItems.filter(it => (Number(it.salePrice) || 0) > 0);
+    }
+
+    // Apply owner-configured sort order
+    const sortMode = passbookDisplay.sortBy || 'POPULAR';
+    if (sortMode === 'PRICE_ASC') {
+      catalogItems.sort((a, b) => (a.salePrice || 0) - (b.salePrice || 0) || a.name.localeCompare(b.name));
+    } else if (sortMode === 'PRICE_DESC') {
+      catalogItems.sort((a, b) => (b.salePrice || 0) - (a.salePrice || 0) || a.name.localeCompare(b.name));
+    } else if (sortMode === 'NAME_ASC') {
+      catalogItems.sort((a, b) => a.name.localeCompare(b.name));
+    } else {
+      // POPULAR: fastest moving items first, then alphabetical
+      catalogItems.sort((a, b) => (b.saleCount || 0) - (a.saleCount || 0) || a.name.localeCompare(b.name));
+    }
+
+    // Build accurate category counts AFTER filtering so customer chips match visible stock
+    const groupCountMap = new Map();
+    catalogItems.forEach(it => {
+      const catName = it.category || 'General Essentials';
+      groupCountMap.set(catName, (groupCountMap.get(catName) || 0) + 1);
+    });
+    const groups = Array.from(groupCountMap.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    catalogItems = catalogItems.slice(0, maxResultLimit);
+
+    let publicBaseUrl = 'https://passbook.busysync.in';
+    try {
+      const tunnelStatus = await tunnelService.getStatus();
+      if (tunnelStatus?.publicUrl && !tunnelStatus.publicUrl.includes('localhost') && !tunnelStatus.publicUrl.includes('127.0.0.1')) {
+        publicBaseUrl = tunnelStatus.publicUrl.replace(/\/+$/, '');
+      }
+    } catch (_) {}
 
     return {
       store: {
         companyCode: code,
         name: settings.storeName,
         tagline: settings.tagline,
+        publicBaseUrl: publicBaseUrl,
+        publicStoreUrl: `${publicBaseUrl}/store/${encodeURIComponent(code)}`,
         phone: settings.phone,
         alternatePhone: settings.alternatePhone,
         address: settings.address,
@@ -315,23 +481,11 @@ class StoreService {
         deliveryFee: settings.deliveryFee,
         freeDeliveryAbove: settings.freeDeliveryAbove,
         deliveryAreas: settings.deliveryAreas,
-        passbookDisplay: {
-          showItemCode: true,
-          stockDisplay: 'EXACT',
-          priceDisplay: 'FULL',
-          showPackingSize: true,
-          layout: 'GRID',
-          announcementText: '📢 खरीप हंगामासाठी खतांचे व औषधांचे बुकिंग सुरू आहे! आजच ऑर्डर करा.',
-          announcementActive: false,
-          showStoreTab: true,
-          showGuidesTab: true,
-          showBillsProductsTab: true,
-          requireSecurityPin: false,
-          pinType: 'LAST_4_MOBILE',
-          customPin: '1234',
-          ...(settings.passbookDisplay || {})
-        }
+        allowWhatsAppCheckout: settings.allowWhatsAppCheckout,
+        allowDirectWebCheckout: settings.allowDirectWebCheckout,
+        passbookDisplay
       },
+      customerParty: customerParty,
       categories: [{ name: 'ALL', count: catalogItems.length }, ...groups],
       itemsCount: catalogItems.length,
       items: catalogItems
@@ -351,7 +505,9 @@ class StoreService {
   /**
    * Submit new cart order from digital storefront or WhatsApp flow
    */
-  async createStoreOrder(companyCode = 'COMP0001', payload = {}) {
+  async createStoreOrder(companyCode = '', payload = {}) {
+    const company = await this.resolveCompany(companyCode);
+    companyCode = company ? company.companyCode : (companyCode || '');
     const { items = [], paymentMode = 'COD', notes = '', source = 'WEB_CATALOG' } = payload;
     const customer = payload.customer || {
       name: payload.customerName || payload.name,
@@ -402,6 +558,9 @@ class StoreService {
 
     const orderId = this._generateOrderId();
     const cleanPhone = String(customer.phone).replace(/[^0-9]/g, '').slice(-10);
+    const isPickup = payload.orderType === 'PICKUP';
+    const pickupOtp = isPickup ? (payload.pickupOtp || Math.floor(1000 + Math.random() * 9000).toString()) : null;
+    const utrNumber = (payload.utrNumber || '').trim();
 
     const newOrder = {
       orderId,
@@ -409,6 +568,8 @@ class StoreService {
       createdAt: new Date().toISOString(),
       source: source, // 'WEB_CATALOG' | 'WHATSAPP_LINK'
       orderType: payload.orderType || 'DELIVERY', // 'DELIVERY' | 'PICKUP'
+      pickupOtp: pickupOtp,
+      utrNumber: utrNumber || null,
       status: 'PENDING', // 'PENDING' | 'ACCEPTED' | 'PACKED' | 'DISPATCHED' | 'DELIVERED' | 'CANCELLED'
       customer: {
         name: customer.name.trim(),
@@ -437,6 +598,14 @@ class StoreService {
     const orders = readJsonFile(STORE_ORDERS_FILE, []);
     orders.unshift(newOrder);
     writeJsonFile(STORE_ORDERS_FILE, orders);
+    unifiedPersistence.saveStoreOrderToDb(order).catch(err => {
+      console.warn('[StoreService] SQLite update order warning:', err.message);
+    });
+
+    // 1. ACID Unified Persistence in SQLite
+    unifiedPersistence.saveStoreOrderToDb(newOrder).catch(err => {
+      console.warn('[StoreService] SQLite save order warning:', err.message);
+    });
 
     // Auto-alert merchant on WhatsApp
     if (settings.autoAlertStoreOwnerWhatsApp && settings.phone) {
@@ -444,9 +613,9 @@ class StoreService {
         const whatsappService = require('./whatsappService');
         const merchantPhone = settings.phone.replace(/[^0-9]/g, '');
         const itemsSummary = orderItems.map((it, idx) => `${idx + 1}. ${it.name} (${it.qty} ${it.unit}) = ₹${it.totalAmt}`).join('\n');
-        
-        const ownerAlert = 
-`🔔 *NEW DIGITAL STORE ORDER!*
+
+        const ownerAlert =
+          `🔔 *NEW DIGITAL STORE ORDER!*
 ━━━━━━━━━━━━━━━━━━━━
 Order: *#${newOrder.orderId}*
 Customer: *${newOrder.customer.name}*
@@ -477,12 +646,19 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
   /**
    * Get all merchant orders with filtering
    */
-  async getStoreOrders(companyCode = 'COMP0001', options = {}) {
+  async getStoreOrders(companyCode = '', options = {}) {
     const { status, search, limit = 100 } = options;
-    const orders = readJsonFile(STORE_ORDERS_FILE, []);
     const company = await this.resolveCompany(companyCode);
-    const code = company ? company.companyCode : (companyCode || 'COMP0001');
+    const code = company ? company.companyCode : (companyCode || '');
 
+    try {
+      const dbOrders = await unifiedPersistence.getStoreOrdersFromDb(code, { status, search, limit });
+      if (dbOrders && dbOrders.length > 0) return dbOrders;
+    } catch (err) {
+      console.warn('[StoreService] SQLite get orders fallback:', err.message);
+    }
+
+    const orders = readJsonFile(STORE_ORDERS_FILE, []);
     let filtered = orders.filter(o => o.companyCode === code || !o.companyCode);
 
     if (status && status !== 'ALL') {
@@ -491,7 +667,7 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
 
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
-      filtered = filtered.filter(o => 
+      filtered = filtered.filter(o =>
         o.orderId.toLowerCase().includes(q) ||
         o.customer.name.toLowerCase().includes(q) ||
         o.customer.phone.includes(q) ||
@@ -508,7 +684,7 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
   /**
    * Get orders placed by a specific customer phone
    */
-  async getCustomerOrders(companyCode = 'COMP0001', phone = '') {
+  async getCustomerOrders(companyCode = '', phone = '') {
     const cleanPhone = String(phone || '').replace(/[^0-9]/g, '').slice(-10);
     const orders = readJsonFile(STORE_ORDERS_FILE, []);
     if (!cleanPhone) return [];
@@ -518,7 +694,10 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
     });
   }
 
-    async getPublicOrder(companyCode, orderId) {
+  async getPublicOrder(companyCode, orderId) {
+    const dbOrder = await unifiedPersistence.getStoreOrderByIdFromDb(orderId);
+    if (dbOrder) return dbOrder;
+
     const orders = readJsonFile(STORE_ORDERS_FILE, []);
     const order = orders.find(o => o.orderId === orderId);
     if (!order) throw new Error('Order not found');
@@ -544,6 +723,9 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
     });
 
     writeJsonFile(STORE_ORDERS_FILE, orders);
+    unifiedPersistence.saveStoreOrderToDb(order).catch(err => {
+      console.warn('[StoreService] SQLite update order warning:', err.message);
+    });
 
     // Send customer WhatsApp notification on status change
     if (sendWhatsApp && order.customer.phone) {
@@ -568,7 +750,7 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
             console.warn('[StoreService] Customer WhatsApp update notice:', err.message);
           });
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     return order;
@@ -613,7 +795,68 @@ ${newOrder.customer.instructions ? `📝 Note: ${newOrder.customer.instructions}
     });
 
     writeJsonFile(STORE_ORDERS_FILE, orders);
+    unifiedPersistence.saveStoreOrderToDb(order).catch(err => {
+      console.warn('[StoreService] SQLite update order warning:', err.message);
+    });
     return { order, delivery: newDelivery };
+  }
+  /**
+   * Mark store order as punched/synced in BUSY ERP
+   */
+  async markOrderBusySynced(orderId, busyVchNo) {
+    const orders = readJsonFile(STORE_ORDERS_FILE, []);
+    const idx = orders.findIndex(o => o.orderId === orderId);
+    if (idx < 0) throw new Error('Order not found');
+
+    orders[idx].busySynced = true;
+    orders[idx].busyVchNo = busyVchNo || orders[idx].orderId;
+    orders[idx].busySyncedAt = new Date().toISOString();
+    if (!orders[idx].statusHistory) orders[idx].statusHistory = [];
+    orders[idx].statusHistory.push({
+      status: orders[idx].status,
+      at: new Date().toISOString(),
+      note: `Punched in BUSY ERP as Sales Voucher #${orders[idx].busyVchNo}`
+    });
+
+    writeJsonFile(STORE_ORDERS_FILE, orders);
+    unifiedPersistence.saveStoreOrderToDb(order).catch(err => {
+      console.warn('[StoreService] SQLite update order warning:', err.message);
+    });
+    return orders[idx];
+  }
+
+  /**
+   * Verify 4-digit pickup code at store counter and complete handover
+   */
+  async verifyPickupOtp(orderId, otp) {
+    const orders = readJsonFile(STORE_ORDERS_FILE, []);
+    const idx = orders.findIndex(o => o.orderId === orderId);
+    if (idx < 0) throw new Error('Order not found');
+
+    const order = orders[idx];
+    if (order.orderType !== 'PICKUP') {
+      throw new Error('This order is not marked for Store Pickup');
+    }
+
+    if (!order.pickupOtp || String(order.pickupOtp).trim() !== String(otp).trim()) {
+      throw new Error('Invalid Pickup Code. Please check the 4-digit OTP shown on customer screen.');
+    }
+
+    order.status = 'DELIVERED';
+    order.pickupVerifiedAt = new Date().toISOString();
+    order.updatedAt = new Date().toISOString();
+    if (!order.statusHistory) order.statusHistory = [];
+    order.statusHistory.push({
+      status: 'DELIVERED',
+      at: new Date().toISOString(),
+      note: 'Counter pickup verified via 4-digit OTP. Goods handed over in 15s.'
+    });
+
+    writeJsonFile(STORE_ORDERS_FILE, orders);
+    unifiedPersistence.saveStoreOrderToDb(order).catch(err => {
+      console.warn('[StoreService] SQLite update order warning:', err.message);
+    });
+    return { success: true, order };
   }
 }
 

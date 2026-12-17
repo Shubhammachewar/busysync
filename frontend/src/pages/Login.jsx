@@ -27,12 +27,24 @@ import {
   X,
   Clock,
   Folder,
-  Settings
+  Settings,
+  RefreshCw,
+  KeyRound,
+  Copy,
+  Upload,
+  HardDrive,
+  FolderOpen,
+  Users
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLicense } from '../contexts/LicenseContext';
+import BusySyncLogo from '../components/BusySyncLogo';
 import { useTheme } from '../contexts/ThemeContext';
 import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta } from '../utils/softwareBadge';
-import DataPathModal from '../components/DataPathModal';
+const InstallationHubModal = React.lazy(() => import('../components/InstallationHubModal'));
+const OtaUpdateClientCard = React.lazy(() => import('../components/OtaUpdateClientCard'));
+const DataPathModal = React.lazy(() => import('../components/DataPathModal'));
+const AutoBackupModal = React.lazy(() => import('../components/AutoBackupModal'));
 import '../styles/Login.css';
 
 const formatFyLabel = (fy) => {
@@ -51,10 +63,10 @@ const USP_LIST = [
   {
     id: 'privacy',
     category: 'sync',
-    badge: 'ZERO-CLOUD PRIVACY',
-    title: '100% On-Premise Local Security',
-    description: 'Direct binary read of Busy & Tally files on your local workstation or LAN. Zero accounting books uploaded to external cloud servers, preventing confidential data leaks.',
-    highlight: 'Bank-Grade Data Sovereignty',
+    badge: '100% PRIVATE & OFFLINE',
+    title: 'Your Accounting Data Stays in Your Shop',
+    description: 'Reads Busy & Tally files directly on your shop computer. Zero accounting books are uploaded to outside cloud servers, keeping your business data private.',
+    highlight: 'Your Shop Data Never Leaves Your PC',
     icon: ShieldCheck,
     color: '#10b981',
     bg: 'rgba(16, 185, 129, 0.12)'
@@ -62,9 +74,9 @@ const USP_LIST = [
   {
     id: 'whatsapp',
     category: 'whatsapp',
-    badge: 'COLLECTIONS ENGINE',
-    title: 'Automated WhatsApp Billing & Recovery',
-    description: 'Auto-dispatches PDF invoices, payment receipts, and automated gentle reminders with dynamic UPI QR codes. Cuts payment turnaround time by up to 60%.',
+    badge: 'WHATSAPP BILLS & PAYMENTS',
+    title: 'Auto WhatsApp Bills & Payment Reminders',
+    description: 'Automatically sends PDF bills, receipts, and gentle payment reminders with UPI QR codes — helping you collect dues faster.',
     highlight: 'Dynamic UPI QR & PDF Bills',
     icon: MessageSquare,
     color: '#25d366',
@@ -73,9 +85,9 @@ const USP_LIST = [
   {
     id: 'passbook',
     category: 'whatsapp',
-    badge: 'SELF-SERVICE PORTAL',
-    title: '24/7 Customer Web Passbook',
-    description: 'Clients and dealers access their live ledger statement, outstanding dues, and download signed bills instantly via a secure mobile magic link (/p/:token).',
+    badge: 'CUSTOMER SELF-CHECK',
+    title: '24/7 Customer Mobile Passbook',
+    description: 'Customers check their balance, pending dues, and download bills anytime from a simple mobile link — no app install needed.',
     highlight: 'Zero App Download Required',
     icon: Smartphone,
     color: '#0284c7',
@@ -117,9 +129,9 @@ const USP_LIST = [
   {
     id: 'industry',
     category: 'industry',
-    badge: 'INDUSTRY SUITES',
-    title: 'Vertical Modules (Agri, Liquor & FMCG)',
-    description: 'Pre-configured workflows for Agriculture & Fertilizer (Crop pest/fertilizer advisory, batch expiry, statutory license filing), Liquor/Excise, and Retail POS.',
+    badge: 'AGRI SUITE',
+    title: 'Agriculture & Agro-Input Suite',
+    description: 'Pre-configured workflows for Agriculture, Seeds & Fertilizer (Crop pest/fertilizer advisory, batch expiry, and statutory license filing).',
     highlight: 'Turnkey Industry Compliance',
     icon: Database,
     color: '#ec4899',
@@ -152,8 +164,9 @@ const Login = () => {
   
   const [step, setStep] = useState('CREDENTIALS'); // 'CREDENTIALS' | 'SELECT_COMPANY'
   const [pendingAuth, setPendingAuth] = useState(null);
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('busysync_remembered_user') || '' : ''));
   const [password, setPassword] = useState('');
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [companyId, setCompanyId] = useState(selectedCompany?.id || (companies[0]?.id || ''));
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -163,7 +176,191 @@ const Login = () => {
 
   // Configured Busy Data Path & Manager State
   const [configuredDataPath, setConfiguredDataPath] = useState('');
-  const [showDataPathModal, setShowDataPathModal] = useState(false);
+  const [showInstallHub, setShowInstallHub] = useState(false);
+  const [installHubTab, setInstallHubTab] = useState('overview');
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showExtendLicenseModal, setShowExtendLicenseModal] = useState(false);
+  const [extendKeyInput, setExtendKeyInput] = useState('');
+  const [extendingLicense, setExtendingLicense] = useState(false);
+  const [extendFeedback, setExtendFeedback] = useState(null);
+  const [copiedHwid, setCopiedHwid] = useState(false);
+
+  const {
+    license,
+    hwid,
+    seatsData,
+    fetchSeats,
+    releaseWorkstationSeat,
+    activateLicense,
+    activateGracePeriod,
+    graceStatus,
+    refreshLicense
+  } = useLicense();
+  const [releasingSeatId, setReleasingSeatId] = useState(null);
+  const [showDataPathDirect, setShowDataPathDirect] = useState(false);
+  const [showBackupDirect, setShowBackupDirect] = useState(false);
+  const [pendingToolUnlock, setPendingToolUnlock] = useState(null); // 'data' | 'backup' | null
+  const [toolUnlockUser, setToolUnlockUser] = useState('admin');
+  const [toolUnlockPass, setToolUnlockPass] = useState('');
+  const [toolUnlocking, setToolUnlocking] = useState(false);
+  const [toolUnlockError, setToolUnlockError] = useState('');
+  const [directHostToken, setDirectHostToken] = useState(() => localStorage.getItem('busysync_token') || '');
+
+  const openOperatorTool = (tool) => {
+    if (tool === 'backup') {
+      setShowBackupDirect(true);
+      return;
+    }
+    const token = directHostToken || localStorage.getItem('busysync_token') || '';
+    if (!token) {
+      setToolUnlockError('');
+      setToolUnlockPass('');
+      setPendingToolUnlock(tool);
+      return;
+    }
+    if (tool === 'data') setShowDataPathDirect(true);
+  };
+
+  const handleToolUnlockSubmit = async (e) => {
+    e.preventDefault();
+    if (!toolUnlockPass) {
+      setToolUnlockError('Enter admin password');
+      return;
+    }
+    setToolUnlocking(true);
+    setToolUnlockError('');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: toolUnlockUser.trim() || 'admin', password: toolUnlockPass })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.token) {
+        throw new Error(json?.error || json?.message || 'Invalid credentials');
+      }
+      localStorage.setItem('busysync_token', json.token);
+      setDirectHostToken(json.token);
+      const target = pendingToolUnlock;
+      setPendingToolUnlock(null);
+      setToolUnlockPass('');
+      if (target === 'data') setShowDataPathDirect(true);
+      if (target === 'backup') setShowBackupDirect(true);
+    } catch (err) {
+      setToolUnlockError(err?.message || 'Authentication failed');
+    } finally {
+      setToolUnlocking(false);
+    }
+  };
+
+  const effectiveHwid = license?.hwid || hwid || '';
+  const isMasterHost = Boolean(license?.isMaster);
+  const isLicenseActive =
+    Boolean(license?.isLicensed) &&
+    license?.status !== 'EXPIRED' &&
+    license?.status !== 'UNLICENSED' &&
+    license?.status !== 'INVALID';
+  const licenseDaysLeft = typeof license?.daysRemaining === 'number' ? license.daysRemaining : null;
+  const isExpiringSoon = isLicenseActive && !isMasterHost && licenseDaysLeft !== null && licenseDaysLeft <= 15;
+
+  const licenseIndicator = (() => {
+    if (license?.status === 'CHECKING') {
+      return { color: '#64748B', bg: 'rgba(100,116,139,0.12)', label: 'Checking License…' };
+    }
+    if (isMasterHost) {
+      return {
+        color: '#10B981',
+        bg: 'rgba(16,185,129,0.14)',
+        label: licenseDaysLeft !== null ? `Master • ${licenseDaysLeft}d` : 'Master License'
+      };
+    }
+    if (!isLicenseActive) {
+      return {
+        color: '#EF4444',
+        bg: 'rgba(239,68,68,0.14)',
+        label: license?.status === 'EXPIRED' ? 'License Expired' : 'Unlicensed'
+      };
+    }
+    if (isExpiringSoon || license?.status === 'TRIAL' || license?.status === 'GRACE') {
+      return {
+        color: '#F59E0B',
+        bg: 'rgba(245,158,11,0.14)',
+        label:
+          licenseDaysLeft !== null
+            ? `Expiring in ${licenseDaysLeft}d`
+            : license?.status === 'GRACE'
+            ? 'Grace Active'
+            : 'Trial Active'
+      };
+    }
+    return {
+      color: '#10B981',
+      bg: 'rgba(16,185,129,0.14)',
+      label: licenseDaysLeft !== null ? `Licensed • ${licenseDaysLeft}d left` : 'Licensed'
+    };
+  })();
+
+  const handleCopyHwid = async () => {
+    if (!effectiveHwid) return;
+    try {
+      await navigator.clipboard.writeText(effectiveHwid);
+      setCopiedHwid(true);
+      setTimeout(() => setCopiedHwid(false), 1800);
+    } catch (_) {}
+  };
+
+  const handleLicenseKeyFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = String(ev.target?.result || '').trim();
+      if (text) {
+        setExtendKeyInput(text);
+        setExtendFeedback(null);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleApplyExtendKey = async (e) => {
+    e.preventDefault();
+    const trimmed = extendKeyInput.trim();
+    if (!trimmed) {
+      setExtendFeedback({ type: 'error', text: 'Please paste a license key or upload a .key file.' });
+      return;
+    }
+    setExtendingLicense(true);
+    setExtendFeedback(null);
+    try {
+      const result = await activateLicense(trimmed);
+      if (result?.success) {
+        await refreshLicense?.();
+        const nextDays = result?.data?.daysRemaining ?? result?.data?.license?.daysRemaining;
+        setExtendFeedback({
+          type: 'success',
+          text:
+            typeof nextDays === 'number'
+              ? `License updated successfully (${nextDays} days remaining).`
+              : result?.data?.message || 'License activated & extended successfully.'
+        });
+        setExtendKeyInput('');
+      } else {
+        setExtendFeedback({
+          type: 'error',
+          text: result?.error || 'Invalid or expired license key.'
+        });
+      }
+    } catch (err) {
+      setExtendFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to apply license key.'
+      });
+    } finally {
+      setExtendingLicense(false);
+    }
+  };
 
   const fetchConfiguredDataPath = async () => {
     try {
@@ -180,26 +377,6 @@ const Login = () => {
   useEffect(() => {
     fetchConfiguredDataPath();
   }, []);
-
-  // Demo WhatsApp OTP Verification State
-  const [showDemoModal, setShowDemoModal] = useState(false);
-  const [demoStep, setDemoStep] = useState('INPUT'); // 'INPUT' | 'VERIFY'
-  const [demoName, setDemoName] = useState('');
-  const [demoPhone, setDemoPhone] = useState('');
-  const [demoOtp, setDemoOtp] = useState('');
-  const [demoLoading, setDemoLoading] = useState(false);
-  const [demoError, setDemoError] = useState('');
-  const [demoCountdown, setDemoCountdown] = useState(0);
-
-  useEffect(() => {
-    let timer = null;
-    if (demoCountdown > 0) {
-      timer = setTimeout(() => setDemoCountdown(prev => prev - 1), 1000);
-    }
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
-  }, [demoCountdown]);
 
   // Filter companies to prioritize those with data, or show all discovered companies
   const availableCompanies = useMemo(() => {
@@ -309,97 +486,6 @@ const Login = () => {
     setError('');
   };
 
-  const handleLaunchDemoTour = () => {
-    setDemoError('');
-    setDemoOtp('');
-    setDemoStep('INPUT');
-    setShowDemoModal(true);
-  };
-
-  const handleSendDemoOtp = async (e) => {
-    if (e) e.preventDefault();
-    setDemoError('');
-
-    if (!demoName.trim()) {
-      setDemoError('Please enter your full name.');
-      return;
-    }
-
-    const clean = demoPhone.replace(/\D/g, '').slice(-10);
-    if (clean.length !== 10) {
-      setDemoError('Please enter a valid 10-digit Indian WhatsApp mobile number.');
-      return;
-    }
-
-    setDemoLoading(true);
-    try {
-      const res = await fetch('/api/auth/demo/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: demoName.trim(), phone: clean })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setDemoError(data.error || 'Failed to send WhatsApp verification code.');
-        setDemoLoading(false);
-        return;
-      }
-
-      setDemoStep('VERIFY');
-      setDemoCountdown(30);
-    } catch {
-      setDemoError('Connection error. Please check backend server.');
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
-  const handleVerifyDemoOtp = async (e) => {
-    if (e) e.preventDefault();
-    setDemoError('');
-
-    if (!demoOtp.trim() || demoOtp.trim().length < 4) {
-      setDemoError('Please enter the 6-digit verification code sent to your WhatsApp.');
-      return;
-    }
-
-    setDemoLoading(true);
-    try {
-      const clean = demoPhone.replace(/\D/g, '').slice(-10);
-      const res = await fetch('/api/auth/demo/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: clean, otp: demoOtp.trim() })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setDemoError(data.error || 'Invalid or expired verification code.');
-        setDemoLoading(false);
-        return;
-      }
-
-      // Verified! Launch demo session with numbers visible
-      localStorage.setItem('busysync_demo_mode', 'true');
-      localStorage.setItem('busysync_hide_all_numbers', 'false');
-      localStorage.setItem('busysync_hide_numbers', 'false');
-      localStorage.setItem('busysync_hide_sale_numbers', 'false');
-      document.documentElement.setAttribute('data-hide-sales', 'false');
-      document.documentElement.setAttribute('data-hide-numbers', 'false');
-      document.documentElement.setAttribute('data-hide-all', 'false');
-      setShowDemoModal(false);
-
-      const targetComp = data.company || (data.companies && data.companies[0]);
-      if (targetComp) {
-        await changeCompany(targetComp);
-      }
-      await completeLogin(data, targetComp);
-    } catch {
-      setDemoError('Verification failed. Please check connection and try again.');
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
   return (
     <div className="ent-login-root">
       {/* Subtle Ambient Background Mesh */}
@@ -408,26 +494,55 @@ const Login = () => {
       {/* Top Enterprise Navbar */}
       <header className="ent-top-navbar">
         <div className="ent-nav-left">
-          <div className="ent-nav-brand">
-            <div className="ent-brand-icon-box">
-              <Building2 size={20} strokeWidth={2.2} />
-            </div>
-            <div className="ent-brand-titles">
-              <div className="ent-brand-header-row">
-                <span className="ent-brand-name">BusySync</span>
-                <span className="ent-version-badge">v2.4 ENTERPRISE</span>
-              </div>
-              <span className="ent-brand-caption">Local ERP Sync &amp; Recovery Suite</span>
-            </div>
-          </div>
-
-          <div className="ent-engine-status-badge">
-            <span className="ent-pulse-beacon" />
-            <span className="ent-status-text">Engine Online (Port 3001)</span>
+          <div className="ent-nav-brand" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <BusySyncLogo variant="primary" theme={theme} height={36} />
           </div>
         </div>
 
-        <div className="ent-nav-right">
+        <div className="ent-nav-right" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="ent-nav-btn"
+            onClick={() => openOperatorTool('data')}
+            title="Manage ERP Data Folders, Multi-ERP Watcher & Company Sync"
+            id="login-btn-erp-data-sync"
+          >
+            <FolderOpen size={15} style={{ color: '#2878F0' }} />
+            <span>ERP Data &amp; Sync</span>
+          </button>
+          <button
+            type="button"
+            className="ent-nav-btn"
+            onClick={() => setShowBackupDirect(true)}
+            title="Backup & Restore Vault (No password required on local host)"
+            id="login-btn-backup-vault"
+          >
+            <HardDrive size={15} style={{ color: '#8B5CF6' }} />
+            <span>Backup</span>
+          </button>
+          <button
+            type="button"
+            className="ent-nav-btn"
+            onClick={() => setShowUpdateModal(true)}
+            title="Check for official BusySync software updates"
+            id="login-btn-software-update"
+          >
+            <RefreshCw size={15} style={{ color: '#10b981' }} />
+            <span>Updates</span>
+          </button>
+          <button
+            type="button"
+            className="ent-nav-btn"
+            onClick={() => {
+              setInstallHubTab('overview');
+              setShowInstallHub(true);
+            }}
+            title="Open System & Developer Hub (Pre-Flight, Live Console & Installer Suite)"
+            id="login-btn-install-hub"
+          >
+            <Settings size={15} style={{ color: '#64748b' }} />
+            <span>Dev Hub</span>
+          </button>
           <button
             type="button"
             className="ent-nav-btn ent-theme-toggle"
@@ -457,118 +572,45 @@ const Login = () => {
           <div className="ent-hero-intro">
             <div className="ent-category-chip">
               <ShieldCheck size={14} className="text-emerald-500" />
-              <span>BANK-GRADE ON-PREMISE ERP AUTOMATION</span>
+              <span>SAFE &amp; OFFLINE SHOP AUTOMATION</span>
             </div>
 
             <h1 className="ent-hero-title">
-              Unified Intelligence &amp; Automation for <span className="ent-gradient-text">Busy, Tally &amp; AdvPACK</span>
+              Smart Billing &amp; Reports for <span className="ent-gradient-text">Busy, Tally &amp; AdvPACK</span>
             </h1>
 
             <p className="ent-hero-subtitle">
-              Connect directly to your local accounting database with zero cloud exposure. Automate WhatsApp invoice dispatch, empower debtors with self-serve passbooks, and unlock real-time CFO financial analytics.
+              Connects directly to Busy, Tally &amp; AdvPACK on your PC with auto WhatsApp bills, customer mobile passbooks, and live profit &amp; stock reports.
             </p>
           </div>
 
-          {/* Minimalist Trust Metrics Strip */}
-          <div className="ent-metrics-bar">
-            <div className="ent-metric-card">
-              <span className="ent-metric-val">100%</span>
-              <span className="ent-metric-label">Local Data Privacy</span>
-            </div>
-            <div className="ent-metric-separator" />
-            <div className="ent-metric-card">
-              <span className="ent-metric-val">&lt; 10ms</span>
-              <span className="ent-metric-label">Direct BDS Sync Speed</span>
-            </div>
-            <div className="ent-metric-separator" />
-            <div className="ent-metric-card">
-              <span className="ent-metric-val">3x</span>
-              <span className="ent-metric-label">Faster Payment Recovery</span>
-            </div>
-            <div className="ent-metric-separator" />
-            <div className="ent-metric-card">
-              <span className="ent-metric-val">24/7</span>
-              <span className="ent-metric-label">Client Passbook Portal</span>
-            </div>
-          </div>
-
-          {/* USP Category Filter Tabs */}
-          <div className="ent-usp-controls">
-            <div className="ent-usp-tabs-header">
-              <span className="ent-section-title">ENTERPRISE CAPABILITIES &amp; USPs</span>
-              <span className="ent-usp-counter">{filteredUsps.length} Features Highlighted</span>
-            </div>
-            <div className="ent-category-pills">
-              {CATEGORIES.map(cat => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`ent-category-pill ${activeCategory === cat.id ? 'active' : ''}`}
-                  onClick={() => setActiveCategory(cat.id)}
-                >
-                  <span>{cat.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Expanded USP Clean Corporate Cards Grid */}
-          <div className="ent-usp-grid">
-            {filteredUsps.map(usp => {
-              const IconComp = usp.icon;
+          {/* Focused 8-Pillar Capabilities with Graphics */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem' }}>
+            {[
+              { icon: ShieldCheck, color: '#2878F0', bg: 'rgba(40,120,240,0.12)', title: '100% Private on Your PC', desc: 'Reads Busy & Tally directly in your shop — no data leaves your computer.' },
+              { icon: MessageSquare, color: '#10B981', bg: 'rgba(16,185,129,0.12)', title: 'WhatsApp & UPI Automation', desc: 'Auto-send PDF bills, receipts, and payment reminders with UPI QR.' },
+              { icon: Smartphone, color: '#20C5D8', bg: 'rgba(32,197,216,0.12)', title: '24/7 Passbook & Reports', desc: 'Customer passbooks plus live profit & loss, dues aging, and stock value.' },
+              { icon: Zap, color: '#F59E0B', bg: 'rgba(245,158,11,0.12)', title: 'Instant Fast Busy Sync', desc: 'Reads Busy files directly in milliseconds without slowing down your PC.' },
+              { icon: Building2, color: '#6366F1', bg: 'rgba(99,102,241,0.12)', title: 'All Companies & Years', desc: 'Finds all companies and financial years automatically with 1-click switch.' },
+              { icon: TrendingUp, color: '#0EA5E9', bg: 'rgba(14,165,233,0.12)', title: 'DayBook & GST Check', desc: 'Automatic bill check, DayBook matching, and GST number verification.' },
+              { icon: Layers, color: '#8B5CF6', bg: 'rgba(139,92,246,0.12)', title: 'Agri Shop Tools', desc: 'Built for Seed, Pesticide & Fertilizer licenses, registers, and crop alerts.' },
+              { icon: Lock, color: '#14B8A6', bg: 'rgba(20,184,166,0.12)', title: 'Auto-Backup & Restore', desc: 'Daily automatic backups with 1-click restore anytime.' }
+            ].map((item) => {
+              const IconComp = item.icon;
               return (
-                <div 
-                  key={usp.id} 
-                  className="ent-usp-card"
-                  onClick={() => setSelectedUspModal(usp)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedUspModal(usp); }}
-                  title="Click to view detailed capability specifications"
-                >
-                  <div className="ent-usp-card-top">
-                    <div className="ent-usp-icon-wrap" style={{ background: usp.bg, color: usp.color }}>
-                      <IconComp size={20} strokeWidth={2} />
-                    </div>
-                    <span className="ent-usp-badge-pill" style={{ borderColor: usp.bg }}>
-                      {usp.badge}
+                <div key={item.title} className="ent-usp-card" style={{ cursor: 'default', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                    <span style={{ width: '30px', height: '30px', borderRadius: '8px', background: item.bg, color: item.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <IconComp size={16} strokeWidth={2.2} />
                     </span>
+                    <h3 className="ent-usp-title" style={{ margin: 0 }}>{item.title}</h3>
                   </div>
-
-                  <h3 className="ent-usp-title">{usp.title}</h3>
-                  <p className="ent-usp-desc">{usp.description}</p>
-
-                  <div className="ent-usp-card-footer">
-                    <span className="ent-usp-highlight-chip">
-                      <CheckCircle2 size={12} style={{ color: usp.color }} />
-                      <span>{usp.highlight}</span>
-                    </span>
-                    <span className="ent-usp-more-arrow">
-                      <ChevronRight size={15} />
-                    </span>
-                  </div>
+                  <p className="ent-usp-desc" style={{ margin: 0 }}>{item.desc}</p>
                 </div>
               );
             })}
           </div>
 
-          {/* Live System Telemetry Bar */}
-          <div className="ent-telemetry-strip">
-            <div className="ent-telemetry-item">
-              <span className="ent-telemetry-tag">ACTIVE WORKSPACES</span>
-              <span className="ent-telemetry-data">🏢 {availableCompanies.length} Companies Ready</span>
-            </div>
-            <div className="ent-telemetry-divider" />
-            <div className="ent-telemetry-item">
-              <span className="ent-telemetry-tag">DATABASE ADAPTER</span>
-              <span className="ent-telemetry-data">MS Access DAO / BDS / Tally XML</span>
-            </div>
-            <div className="ent-telemetry-divider" />
-            <div className="ent-telemetry-item">
-              <span className="ent-telemetry-tag">LOCAL PRIVACY SHIELD</span>
-              <span className="ent-telemetry-data">🔒 100% On-Premise Encrypted</span>
-            </div>
-          </div>
         </section>
 
         {/* Right Column: Clean Corporate Authentication Card */}
@@ -582,8 +624,8 @@ const Login = () => {
                     <LogIn size={22} />
                   </div>
                   <div>
-                    <h2 className="ent-card-title">Workspace Sign In</h2>
-                    <p className="ent-card-subtitle">Authenticate with your enterprise credentials</p>
+                    <h2 className="ent-card-title">Shop Sign In</h2>
+                    <p className="ent-card-subtitle">Enter your username and password to continue</p>
                   </div>
                 </div>
 
@@ -632,7 +674,14 @@ const Login = () => {
                         className="ent-text-input"
                         placeholder="Enter workspace password"
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (username) {
+                            try { localStorage.setItem('busysync_remembered_user', username); } catch {}
+                          }
+                        }}
+                        onKeyUp={(e) => setCapsLockOn(Boolean(e.getModifierState && e.getModifierState('CapsLock')))}
+                        onKeyDown={(e) => setCapsLockOn(Boolean(e.getModifierState && e.getModifierState('CapsLock')))}
                         autoComplete="current-password"
                         required
                       />
@@ -641,11 +690,17 @@ const Login = () => {
                         className="ent-pwd-toggle-btn"
                         onClick={() => setShowPassword(!showPassword)}
                         tabIndex={-1}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         title={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
+                    {capsLockOn && (
+                      <div style={{ fontSize: '0.75rem', color: '#f59e0b', marginTop: '0.35rem', fontWeight: 600 }}>
+                        Caps Lock is ON
+                      </div>
+                    )}
                   </div>
 
                   {/* Submit Action Button */}
@@ -668,51 +723,6 @@ const Login = () => {
                     )}
                   </button>
                 </form>
-
-                {/* Separator / Divider */}
-                <div className="ent-divider-row">
-                  <div className="ent-divider-line" />
-                  <span className="ent-divider-text">OR EXPLORE DEMO</span>
-                  <div className="ent-divider-line" />
-                </div>
-
-                {/* Redesigned 1-Click Live Demo Presentation Card with Full Numbers */}
-                <div className="ent-demo-card">
-                  <div className="ent-demo-card-top">
-                    <div className="ent-demo-brand-block">
-                      <div className="ent-demo-icon-wrap">
-                        <Sparkles size={16} />
-                      </div>
-                      <div className="ent-demo-titles">
-                        <span className="ent-demo-title">Live Product Tour</span>
-                        <span className="ent-demo-subtitle">Explore with 1-year sample ERP data</span>
-                      </div>
-                    </div>
-                    <span className="ent-demo-privacy-badge" style={{ color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.4)', background: 'rgba(16, 185, 129, 0.12)' }}>
-                      <CheckCircle2 size={12} />
-                      <span>FULL NUMBERS VISIBLE</span>
-                    </span>
-                  </div>
-
-                  <p className="ent-demo-desc">
-                    Explore full system capabilities with complete 1-year data — AI CFO forecasts, DayBook transactions, real financial metrics &amp; WhatsApp billing.
-                  </p>
-
-                  <button
-                    type="button"
-                    className="ent-demo-btn"
-                    onClick={handleLaunchDemoTour}
-                    disabled={loading}
-                    id="login-launch-demo-btn"
-                    title="Launch 1-Click Interactive Demo Tour with complete sandbox data"
-                  >
-                    <div className="ent-demo-btn-left">
-                      <span className="ent-demo-pulse-dot" />
-                      <span>Launch Interactive Tour</span>
-                    </div>
-                    <ArrowRight size={15} className="ent-demo-btn-arrow" />
-                  </button>
-                </div>
               </>
             ) : (
               <>
@@ -722,9 +732,9 @@ const Login = () => {
                     <Building2 size={22} />
                   </div>
                   <div>
-                    <h2 className="ent-card-title">Target Company Workspace</h2>
+                    <h2 className="ent-card-title">Select Your Company</h2>
                     <p className="ent-card-subtitle">
-                      Signed in as <strong>{pendingAuth?.user?.name || pendingAuth?.user?.username || username}</strong>. Choose active workspace:
+                      Signed in as <strong>{pendingAuth?.user?.name || pendingAuth?.user?.username || username}</strong>. Choose company to open:
                     </p>
                   </div>
                 </div>
@@ -808,47 +818,22 @@ const Login = () => {
                       </div>
                     )}
 
-                    {/* Configured Busy Data Path Strip (Native Enterprise Style) */}
-                    <div className="ent-path-strip">
-                      <div className="ent-path-info">
-                        <div className="ent-path-icon-box">
-                          <Folder size={14} />
-                        </div>
-                        <div className="ent-path-text-block">
-                          <span className="ent-path-caption">Busy Data Path</span>
-                          <span className="ent-path-value" title={configuredDataPath || 'C:\\Busy Data'}>
-                            {configuredDataPath || 'C:\\Busy Data'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="ent-path-btn"
-                        onClick={() => setShowDataPathModal(true)}
-                        title="Configure Busy Data Directory, scan drives or change company path"
-                      >
-                        <Settings size={12} />
-                        <span>Configure Path</span>
-                      </button>
-                    </div>
-
                     {availableCompanies.length === 0 && (
                       <div className="ent-path-empty-alert" role="alert">
                         <div className="ent-path-empty-alert-title">
                           <AlertCircle size={15} />
-                          <span>No Busy companies found in configured path!</span>
+                          <span>No accounting companies found in configured path!</span>
                         </div>
                         <div className="ent-path-empty-alert-desc">
-                          Current path: <code>{configuredDataPath || 'C:\\Busy Data'}</code>. Click below to point BusySync to your actual Busy data folder (e.g. C:\BusyWin\Data, D:\BusyData).
+                          Click below to point BusySync to your Busy, AdvPACK / PFA, or Tally data folder.
                         </div>
                         <button
                           type="button"
                           className="ent-path-empty-alert-btn"
-                          onClick={() => setShowDataPathModal(true)}
+                          onClick={() => openOperatorTool('data')}
                         >
                           <Folder size={13} />
-                          <span>Configure Path &amp; Auto-Discover</span>
+                          <span>Open ERP Data &amp; Sync</span>
                         </button>
                       </div>
                     )}
@@ -966,280 +951,626 @@ const Login = () => {
 
       {/* Enterprise Footer */}
       <footer className="ent-footer">
-        <div className="ent-footer-left">
-          <span>BusySync Enterprise Edition v2.4</span>
+        <div className="ent-footer-left" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+          <span>BusySync</span>
           <span className="ent-footer-bullet">&bull;</span>
-          <span>Multi-Company Local ERP Sync &amp; Recovery Platform</span>
+          <span>Connect. Sync. Automate.</span>
+          <span className="ent-footer-bullet">&bull;</span>
+          <div
+            id="login-license-status-pill"
+            title={
+              license?.expiryDate
+                ? `Client: ${license?.clientName || 'N/A'} | Expires: ${new Date(license.expiryDate).toLocaleDateString('en-IN')}${effectiveHwid ? ` | HWID: ${effectiveHwid}` : ''}`
+                : effectiveHwid
+                ? `HWID: ${effectiveHwid}`
+                : 'License Status'
+            }
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.18rem 0.5rem 0.18rem 0.55rem',
+              borderRadius: '999px',
+              fontSize: '0.73rem',
+              fontWeight: 600,
+              background: licenseIndicator.bg,
+              border: `1px solid ${licenseIndicator.color}44`,
+              color: 'var(--text-primary)'
+            }}
+          >
+            <span
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background: licenseIndicator.color,
+                boxShadow: `0 0 0 2px ${licenseIndicator.color}33`
+              }}
+            />
+            <span style={{ color: licenseIndicator.color, fontWeight: 700 }}>{licenseIndicator.label}</span>
+            {license?.clientName && isLicenseActive && !isMasterHost && (
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+                ({license.clientName})
+              </span>
+            )}
+            <button
+              type="button"
+              id="login-btn-extend-license"
+              onClick={() => {
+                setExtendFeedback(null);
+                fetchSeats?.();
+                setShowExtendLicenseModal(true);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                marginLeft: '0.15rem',
+                padding: '0.12rem 0.48rem',
+                borderRadius: '999px',
+                border: `1px solid ${licenseIndicator.color}55`,
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <KeyRound size={11} />
+              <span>{isLicenseActive ? 'Extend License' : 'Activate Key'}</span>
+            </button>
+          </div>
         </div>
-        <div className="ent-footer-right">
-          <span>Compatible with Busy 17, 18 &amp; 21 &bull; TallyPrime &bull; AdvPACK / PFA 9.1</span>
+        <div className="ent-footer-right" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+          {[
+            { name: 'BUSY 17/18/21', color: '#2878F0', bg: 'rgba(40,120,240,0.12)', short: 'B' },
+            { name: 'TallyPrime', color: '#0EA5E9', bg: 'rgba(14,165,233,0.12)', short: 'T' },
+            { name: 'AdvPACK / PFA', color: '#10B981', bg: 'rgba(16,185,129,0.12)', short: 'A' },
+            { name: 'Vyapar', color: '#EF4444', bg: 'rgba(239,68,68,0.12)', short: 'V' },
+            { name: 'Marg ERP 9+', color: '#8B5CF6', bg: 'rgba(139,92,246,0.12)', short: 'M' },
+            { name: 'myBillBook', color: '#F59E0B', bg: 'rgba(245,158,11,0.12)', short: 'mB' },
+            { name: 'Universal Sync', color: '#20C5D8', bg: 'rgba(32,197,216,0.12)', short: 'U' }
+          ].map((sw) => (
+            <span
+              key={sw.name}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '999px',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                background: sw.bg,
+                border: `1px solid ${sw.color}33`,
+                color: 'var(--text-secondary)'
+              }}
+            >
+              <span
+                style={{
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '4px',
+                  background: sw.color,
+                  color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '0.62rem',
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em'
+                }}
+              >
+                {sw.short}
+              </span>
+              <span>{sw.name}</span>
+            </span>
+          ))}
         </div>
       </footer>
 
-      {/* Live Demo WhatsApp Verification Modal (System UI) */}
-      {showDemoModal && (
-        <div className="modal-overlay" onClick={() => !demoLoading && setShowDemoModal(false)}>
+      {/* Software Update Module (Login Page Only — Client Check & 1-Click Install) */}
+      {showUpdateModal && (
+        <div
+          onClick={() => setShowUpdateModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
           <div
-            className="ent-demo-system-modal"
             onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
+            style={{ width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto', position: 'relative' }}
           >
-            {/* Modal Header */}
-            <div className="ent-demo-modal-header">
-              <div className="ent-demo-modal-header-left">
-                <div className="ent-demo-modal-icon-box">
-                  {demoStep === 'INPUT' ? <Sparkles size={22} /> : <MessageSquare size={22} />}
-                </div>
-                <div className="ent-demo-modal-titles">
-                  <div className="ent-demo-badge-row">
-                    {demoStep === 'INPUT' ? (
-                      <span className="ent-demo-header-badge">
-                        <span className="ent-pulse-dot" /> LIVE PRODUCT TOUR &bull; SANDBOX
-                      </span>
-                    ) : (
-                      <span 
-                        className="ent-demo-header-badge" 
-                        style={{ color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.35)', background: 'rgba(56, 189, 248, 0.12)' }}
-                      >
-                        <span className="ent-pulse-dot" style={{ background: '#38bdf8', boxShadow: '0 0 6px rgba(56, 189, 248, 0.6)' }} /> STEP 2: WHATSAPP CODE
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="ent-demo-modal-title">
-                    {demoStep === 'INPUT' ? 'Explore BusySync Live Tour' : 'Verify WhatsApp Access Code'}
-                  </h3>
-                  <p className="ent-demo-modal-subtitle">
-                    {demoStep === 'INPUT'
-                      ? 'Experience local BDS sync, WhatsApp recovery & executive CFO dashboards.'
-                      : `Enter the 6-digit verification code sent to +91 ${demoPhone}`}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="ent-demo-close-btn"
-                onClick={() => !demoLoading && setShowDemoModal(false)}
-                title="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {demoStep === 'INPUT' ? (
-              <form onSubmit={handleSendDemoOtp} className="ent-demo-modal-form-wrapper">
-                <div className="ent-demo-modal-body">
-                  {/* Error Box if any */}
-                  {demoError && (
-                    <div className="ent-error-box" role="alert">
-                      <AlertCircle size={16} className="ent-error-icon" />
-                      <span className="ent-error-text">{demoError}</span>
-                    </div>
-                  )}
-
-                  {/* Value Props Strip */}
-                  <div className="ent-demo-features-strip">
-                    <div className="ent-demo-feature-pill">
-                      <ShieldCheck size={14} className="ent-feat-icon green" />
-                      <span>100% Isolated Data</span>
-                    </div>
-                    <div className="ent-demo-feature-pill">
-                      <Zap size={14} className="ent-feat-icon amber" />
-                      <span>&lt; 10ms BDS Sync</span>
-                    </div>
-                    <div className="ent-demo-feature-pill">
-                      <Smartphone size={14} className="ent-feat-icon blue" />
-                      <span>Agri &bull; Liquor &bull; Retail</span>
-                    </div>
-                  </div>
-
-                  <div className="ent-field-group">
-                    <label htmlFor="demo-name" className="ent-field-label">
-                      Your Full Name
-                    </label>
-                    <div className="ent-input-container">
-                      <User className="ent-field-icon" size={17} />
-                      <input
-                        id="demo-name"
-                        type="text"
-                        className="ent-text-input"
-                        placeholder="e.g. Ramesh Patel"
-                        value={demoName}
-                        onChange={(e) => setDemoName(e.target.value)}
-                        required
-                        autoFocus
-                      />
-                    </div>
-                  </div>
-
-                  <div className="ent-field-group">
-                    <label htmlFor="demo-phone" className="ent-field-label">
-                      WhatsApp Mobile Number
-                    </label>
-                    <div className="ent-phone-input-row">
-                      <span className="ent-country-prefix">🇮🇳 +91</span>
-                      <input
-                        id="demo-phone"
-                        type="tel"
-                        className="ent-text-input"
-                        placeholder="10-digit mobile number"
-                        value={demoPhone}
-                        onChange={(e) => setDemoPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        maxLength={10}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="ent-demo-privacy-box">
-                    <ShieldCheck size={15} style={{ color: '#10b981', flexShrink: 0 }} />
-                    <span><strong>Zero Spam Guarantee:</strong> Your number is used solely for one-time WhatsApp verification. No marketing or sales calls.</span>
-                  </div>
-                </div>
-
-                {/* Modal Footer */}
-                <div className="ent-demo-modal-footer">
-                  <button
-                    type="button"
-                    className="ent-demo-cancel-btn"
-                    onClick={() => setShowDemoModal(false)}
-                    disabled={demoLoading}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="ent-demo-submit-btn"
-                    disabled={demoLoading}
-                  >
-                    {demoLoading ? (
-                      <>
-                        <Loader2 size={16} className="ent-spinning-icon" />
-                        <span>Sending WhatsApp OTP…</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Send WhatsApp OTP</span>
-                        <ArrowRight size={16} />
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyDemoOtp} className="ent-demo-modal-form-wrapper">
-                <div className="ent-demo-modal-body">
-                  {/* Error Box if any */}
-                  {demoError && (
-                    <div className="ent-error-box" role="alert">
-                      <AlertCircle size={16} className="ent-error-icon" />
-                      <span className="ent-error-text">{demoError}</span>
-                    </div>
-                  )}
-
-                  {/* Destination summary card */}
-                  <div className="ent-demo-dest-card">
-                    <div className="ent-demo-dest-left">
-                      <MessageSquare size={16} style={{ color: '#25d366' }} />
-                      <span className="ent-demo-dest-number">+91 {demoPhone}</span>
-                      <span className="ent-demo-dest-tag">
-                        <Check size={11} /> OTP Dispatched
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="ent-demo-change-btn"
-                      onClick={() => { setDemoStep('INPUT'); setDemoError(''); }}
-                      disabled={demoLoading}
-                    >
-                      Change Number
-                    </button>
-                  </div>
-
-                  <div className="ent-otp-container">
-                    <label htmlFor="demo-otp" className="ent-field-label" style={{ textAlign: 'center', marginBottom: '0.4rem' }}>
-                      Enter 6-Digit WhatsApp Code
-                    </label>
-                    <input
-                      id="demo-otp"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      className="ent-otp-input"
-                      placeholder="• • • • • •"
-                      value={demoOtp}
-                      onChange={(e) => setDemoOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      maxLength={6}
-                      required
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="ent-demo-resend-row">
-                    <span className="ent-demo-resend-label">Didn&apos;t receive the code?</span>
-                    {demoCountdown > 0 ? (
-                      <span className="ent-demo-countdown">
-                        <Clock size={13} /> Resend in {demoCountdown}s
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="ent-demo-resend-btn"
-                        onClick={handleSendDemoOtp}
-                        disabled={demoLoading}
-                      >
-                        Resend WhatsApp Code
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Modal Footer */}
-                <div className="ent-demo-modal-footer">
-                  <button
-                    type="button"
-                    className="ent-demo-cancel-btn"
-                    onClick={() => { setDemoStep('INPUT'); setDemoError(''); }}
-                    disabled={demoLoading}
-                  >
-                    &larr; Back
-                  </button>
-                  <button
-                    type="submit"
-                    className="ent-demo-submit-btn"
-                    disabled={demoLoading || demoOtp.trim().length < 4}
-                  >
-                    {demoLoading ? (
-                      <>
-                        <Loader2 size={16} className="ent-spinning-icon" />
-                        <span>Verifying Code…</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 size={16} />
-                        <span>Verify &amp; Launch Tour 🚀</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(false)}
+              title="Close Software Updates"
+              style={{
+                position: 'absolute',
+                top: '0.9rem',
+                right: '0.9rem',
+                zIndex: 2,
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--glass-border)',
+                color: 'var(--text-primary)',
+                borderRadius: '50%',
+                width: 30,
+                height: 30,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <X size={15} />
+            </button>
+            <React.Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: '#fff' }}>Loading Software Updater…</div>}>
+              <OtaUpdateClientCard />
+            </React.Suspense>
           </div>
         </div>
       )}
 
-      {/* Software Data Directory & Company Manager Modal */}
-      {showDataPathModal && (
-        <DataPathModal
-          isOpen={showDataPathModal}
-          onClose={async () => {
-            setShowDataPathModal(false);
-            await fetchConfiguredDataPath();
-            if (refetchCompanies) {
-              await refetchCompanies();
-            }
+      {/* Extend / Activate License Modal (Login Screen Bottom Bar) */}
+      {showExtendLicenseModal && (
+        <div
+          onClick={() => setShowExtendLicenseModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
           }}
-        />
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '500px',
+              background: 'var(--bg-primary, #ffffff)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '14px',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.28)',
+              padding: '1.25rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: '9px',
+                    background: licenseIndicator.bg,
+                    color: licenseIndicator.color,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <KeyRound size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>License Status &amp; Extension</h3>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                    Apply a signed renewal or activation key to extend validity
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExtendLicenseModal(false)}
+                title="Close"
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--glass-border)',
+                  color: 'var(--text-primary)',
+                  borderRadius: '50%',
+                  width: 30,
+                  height: 30,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '0.6rem',
+                padding: '0.75rem',
+                borderRadius: '10px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--glass-border)',
+                marginBottom: '0.95rem',
+                fontSize: '0.78rem'
+              }}
+            >
+              <div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>Current Status</div>
+                <div style={{ fontWeight: 700, color: licenseIndicator.color }}>{licenseIndicator.label}</div>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>Licensed To</div>
+                <div style={{ fontWeight: 600 }}>{license?.clientName || 'BusySync Client'}</div>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>Expiry Date</div>
+                <div style={{ fontWeight: 600 }}>
+                  {license?.expiryDate
+                    ? new Date(license.expiryDate).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric'
+                      })
+                    : isMasterHost
+                    ? 'Master / Unlimited'
+                    : 'Not Set'}
+                </div>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>Days Remaining</div>
+                <div style={{ fontWeight: 700 }}>
+                  {licenseDaysLeft !== null ? `${licenseDaysLeft} days` : isMasterHost ? 'Unlimited' : '—'}
+                </div>
+              </div>
+              {effectiveHwid && (
+                <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingTop: '0.35rem', borderTop: '1px dashed var(--glass-border)' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.68rem' }}>Machine Hardware ID (HWID)</div>
+                    <div style={{ fontFamily: 'monospace', fontSize: '0.74rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {effectiveHwid}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyHwid}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.28rem 0.55rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    {copiedHwid ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
+                    <span>{copiedHwid ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleApplyExtendKey}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                <label htmlFor="login-extend-key-input" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                  Paste Renewal / License Key
+                </label>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    color: '#2563EB',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Upload size={13} />
+                  <span>Load .key file</span>
+                  <input
+                    type="file"
+                    accept=".key,.txt"
+                    onChange={handleLicenseKeyFileUpload}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+              </div>
+              <textarea
+                id="login-extend-key-input"
+                rows={3}
+                value={extendKeyInput}
+                onChange={(e) => setExtendKeyInput(e.target.value)}
+                placeholder="Paste your signed BS-... license key here"
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '0.6rem 0.7rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontFamily: 'monospace',
+                  fontSize: '0.78rem',
+                  resize: 'vertical',
+                  marginBottom: '0.7rem'
+                }}
+              />
+
+              {extendFeedback && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0.55rem 0.7rem',
+                    borderRadius: '8px',
+                    marginBottom: '0.75rem',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    background: extendFeedback.type === 'success' ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+                    color: extendFeedback.type === 'success' ? '#10B981' : '#EF4444',
+                    border: `1px solid ${extendFeedback.type === 'success' ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.35)'}`
+                  }}
+                >
+                  {extendFeedback.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                  <span>{extendFeedback.text}</span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div>
+                  {!graceStatus?.used && (
+                    <button
+                      type="button"
+                      onClick={() => activateGracePeriod?.()}
+                      style={{
+                        padding: '0.45rem 0.8rem',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(245,158,11,0.4)',
+                        background: 'rgba(245,158,11,0.1)',
+                        color: '#f59e0b',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      72h Emergency Grace
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowExtendLicenseModal(false)}
+                    style={{
+                      padding: '0.5rem 0.9rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'var(--bg-secondary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={extendingLicense || !extendKeyInput.trim()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.5rem 1rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: '#2563EB',
+                      color: '#FFFFFF',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: extendingLicense || !extendKeyInput.trim() ? 'not-allowed' : 'pointer',
+                      opacity: extendingLicense || !extendKeyInput.trim() ? 0.65 : 1
+                    }}
+                  >
+                    {extendingLicense ? <Loader2 size={14} className="spin" /> : <ShieldCheck size={14} />}
+                    <span>{extendingLicense ? 'Applying…' : 'Apply & Extend License'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {Array.isArray(seatsData?.seats) && seatsData.seats.length > 0 && (
+                <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid var(--glass-border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem', fontSize: '0.76rem', fontWeight: 700 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Users size={13} color="#6366f1" /> LAN Workstation Seats ({seatsData.seats.length})
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
+                    {seatsData.seats.map((seat) => (
+                      <div
+                        key={seat.id || seat.hwid || seat.deviceName}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.35rem 0.6rem',
+                          borderRadius: '6px',
+                          background: 'var(--bg-secondary)',
+                          fontSize: '0.74rem'
+                        }}
+                      >
+                        <span>
+                          <strong>{seat.deviceName || seat.hostname || 'LAN Terminal'}</strong>
+                          {seat.ip && <span style={{ color: 'var(--text-secondary)', marginLeft: '0.35rem' }}>({seat.ip})</span>}
+                        </span>
+                        {seat.id && releaseWorkstationSeat && (
+                          <button
+                            type="button"
+                            disabled={releasingSeatId === seat.id}
+                            onClick={async () => {
+                              setReleasingSeatId(seat.id);
+                              try {
+                                await releaseWorkstationSeat(seat.id);
+                                await fetchSeats?.();
+                              } finally {
+                                setReleasingSeatId(null);
+                              }
+                            }}
+                            style={{
+                              padding: '0.18rem 0.5rem',
+                              borderRadius: '5px',
+                              border: '1px solid var(--glass-border)',
+                              background: 'var(--bg-primary)',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.7rem',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {releasingSeatId === seat.id ? 'Releasing…' : 'Release'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Unlock Prompt for Direct Login Operator Tools (ERP Data & Sync / Backup) */}
+      {pendingToolUnlock && (
+        <div
+          onClick={() => setPendingToolUnlock(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <form
+            onSubmit={handleToolUnlockSubmit}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '380px',
+              background: 'var(--bg-primary, #ffffff)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '14px',
+              padding: '1.2rem',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: '0.95rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                <ShieldCheck size={17} color="#2878F0" />
+                Admin Sign-In ({pendingToolUnlock === 'data' ? 'ERP Data & Sync' : 'Backup Vault'})
+              </strong>
+              <button type="button" onClick={() => setPendingToolUnlock(null)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <X size={16} />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={toolUnlockUser}
+              onChange={(e) => setToolUnlockUser(e.target.value)}
+              placeholder="Admin username"
+              style={{ padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}
+            />
+            <input
+              type="password"
+              value={toolUnlockPass}
+              onChange={(e) => setToolUnlockPass(e.target.value)}
+              placeholder="Admin password"
+              autoFocus
+              style={{ padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}
+            />
+            {toolUnlockError && (
+              <div style={{ fontSize: '0.76rem', color: '#ef4444', fontWeight: 600 }}>{toolUnlockError}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" onClick={() => setPendingToolUnlock(null)} style={{ padding: '0.45rem 0.85rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem', cursor: 'pointer' }}>
+                Cancel
+              </button>
+              <button type="submit" disabled={toolUnlocking} style={{ padding: '0.45rem 0.95rem', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#fff', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                {toolUnlocking ? 'Verifying…' : 'Open'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Direct ERP Data & Sync Modal (Outside Developer Mode) */}
+      {showDataPathDirect && (
+        <React.Suspense fallback={null}>
+          <DataPathModal
+            isOpen={showDataPathDirect}
+            hostToken={directHostToken}
+            onClose={async () => {
+              setShowDataPathDirect(false);
+              await fetchConfiguredDataPath();
+              if (refetchCompanies) await refetchCompanies();
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {/* Direct Backup & Restore Modal (Outside Developer Mode) */}
+      {showBackupDirect && (
+        <React.Suspense fallback={null}>
+          <AutoBackupModal
+            isOpen={showBackupDirect}
+            hostToken={directHostToken}
+            onClose={() => setShowBackupDirect(false)}
+          />
+        </React.Suspense>
+      )}
+
+      {/* Machine, Installation & Developer Hub Modal */}
+      {showInstallHub && (
+        <React.Suspense fallback={null}>
+          <InstallationHubModal
+            isOpen={showInstallHub}
+            initialTab={installHubTab}
+            onClose={async () => {
+              setShowInstallHub(false);
+              await fetchConfiguredDataPath();
+              if (refetchCompanies) {
+                await refetchCompanies();
+              }
+            }}
+          />
+        </React.Suspense>
       )}
     </div>
   );

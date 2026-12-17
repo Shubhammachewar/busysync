@@ -171,6 +171,8 @@ describe('Hardware ID Licensing & Machine Lock Engine', () => {
       expect(integrity.valid).toBe(false);
       expect(integrity.reason).toBe('CLOCK_ROLLBACK_DETECTED');
       expect(integrity.rollbackMinutes).toBeGreaterThan(60);
+      expect(licenseService.getBackupWatermarkPaths()).toEqual([licenseService.watermarkFile]);
+      expect(licenseService.watermarkFile).not.toContain(licenseService.dataDir);
     } finally {
       process.env.NODE_ENV = oldEnv;
       licenseService.resetClockWatermark();

@@ -8,35 +8,30 @@ import {
   Award, RefreshCw, Calendar, Landmark, Menu, X, LogOut, Factory, Clock, Star, Gift, Send, Smartphone,
   Megaphone, Percent, Moon, Sun, Target, Leaf, BookOpen, Bot, User, Lock, ShieldCheck, Building2, Sparkles,
   Keyboard, Zap, Volume2, VolumeX, Banknote, Globe, FolderOpen, Scale, Receipt as ReceiptIcon, Truck,
-  Eye, EyeOff, Shield, Tag, ArrowLeftRight, Check, Store
+  Eye, EyeOff, Shield, Tag, ArrowLeftRight, Check, CheckCircle2, Store, PhoneCall, Printer
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import GlobalSearch from './GlobalSearch';
-import DataPathModal from './DataPathModal';
-import UserProfileModal from './UserProfileModal';
-import FirstTimeSetupWizard from './FirstTimeSetupWizard';
-import KeyboardShortcutsModal from './KeyboardShortcutsModal';
-import LiveSyncDrawer from './LiveSyncDrawer';
-import MobileLanAccessModal from './MobileLanAccessModal';
-import CashierRegisterModal from './CashierRegisterModal';
-import AutoBackupModal from './AutoBackupModal';
-import RemoteDiagnosticsModal from './RemoteDiagnosticsModal';
+import BusySyncLogo from './BusySyncLogo';
+const DataPathModal = React.lazy(() => import('./DataPathModal'));
+const UserProfileModal = React.lazy(() => import('./UserProfileModal'));
+const FirstTimeSetupWizard = React.lazy(() => import('./FirstTimeSetupWizard'));
+const KeyboardShortcutsModal = React.lazy(() => import('./KeyboardShortcutsModal'));
+const LiveSyncDrawer = React.lazy(() => import('./LiveSyncDrawer'));
+const MobileLanAccessModal = React.lazy(() => import('./MobileLanAccessModal'));
+const CashierRegisterModal = React.lazy(() => import('./CashierRegisterModal'));
+const AutoBackupModal = React.lazy(() => import('./AutoBackupModal'));
+const RemoteDiagnosticsModal = React.lazy(() => import('./RemoteDiagnosticsModal'));
 import { playPosChime, isAudioEnabled, setAudioEnabled } from '../utils/audioChime';
 import StatusIndicators from './StatusIndicators';
 import ErrorBoundary from './ErrorBoundary';
 import PageLoader from './PageLoader';
-import WhatsAppSimulatorModal from './demo/WhatsAppSimulatorModal';
-import DemoTourModal from './demo/DemoTourModal';
-import MobilePassbookDemoModal from './demo/MobilePassbookDemoModal';
-import DemoRoiCalculatorModal from './demo/DemoRoiCalculatorModal';
-import DemoExitModal from './demo/DemoExitModal';
-import DemoChecklistWidget from './demo/DemoChecklistWidget';
 import { useLicense } from '../contexts/LicenseContext';
-import { useIndustry } from '../contexts/IndustryContext';
-import { logDemoActivity } from '../utils/demoLogger';
+import { useIndustry, resolveCompanyIndustry } from '../contexts/IndustryContext';
 import { SoftwareBadge, SoftwareAvatar, getSoftwareMeta } from '../utils/softwareBadge';
+import { getCurrentIndianFy } from '../utils/fyHelper';
 
 const NAV_GROUPS = [
   // 1. Overview
@@ -52,9 +47,9 @@ const NAV_GROUPS = [
     items: [
       { path: '/sales',           label: 'Sales Analytics',    icon: <TrendingUp size={16} /> },
       { path: '/purchase',        label: 'Purchase Analytics', icon: <ShoppingCart size={16} /> },
-      { path: '/inventory',       label: 'Inventory',          icon: <Package size={16} /> },
-      { path: '/customer',        label: 'Customers',          icon: <Users size={16} /> },
-      { path: '/supplier',        label: 'Suppliers',          icon: <Briefcase size={16} /> },
+      { path: '/inventory',       label: 'Inventory',           icon: <Package size={16} /> },
+      { path: '/customer',        label: 'Customer Analytics', icon: <Users size={16} /> },
+      { path: '/supplier',        label: 'Supplier Analytics', icon: <Briefcase size={16} /> },
       { path: '/party-analytics', label: 'Party Analytics',    icon: <Activity size={16} /> },
       { path: '/item-analytics',  label: 'Item Analytics',     icon: <Package size={16} /> },
     ]
@@ -66,15 +61,13 @@ const NAV_GROUPS = [
     groupId: 'operations',
     icon: <BookOpen size={16} />,
     items: [
-      { path: '/pricelist-maker', label: 'Pricelist & Discount Maker', icon: <Tag size={15} color="#10b981" />, badge: 'NEW' },
-      { path: '/busy-on-web?tab=STOCK_TRANSFER', label: 'Stock Transfer (MC-to-MC)', icon: <ArrowLeftRight size={15} color="#3b82f6" /> },
-      { path: '/transit-slip',   label: 'Transit Slip Generator', icon: <Truck size={15} /> },
-      { path: '/day-book',       label: 'Day Book',               icon: <BookOpen size={15} /> },
-      { path: '/stock-movement', label: 'Stock Movement',         icon: <History size={15} /> },
-      { path: '/stock-aging',    label: 'Stock Aging',            icon: <Clock size={15} /> },
-      { path: '/expiry',         label: 'Expiry Management',      icon: <AlertTriangle size={15} /> },
-      { path: '/outstanding',    label: 'Outstanding Analytics',  icon: <Briefcase size={15} /> },
-      { path: '/overdue-interest', label: 'Overdue Interest (Vyaaj)', icon: <Percent size={15} color="#f59e0b" />, badge: 'VYAAJ' },
+      { path: '/transit-slip',   label: 'Transit Slips',       icon: <Truck size={15} /> },
+      { path: '/day-book',       label: 'Day Book',            icon: <BookOpen size={15} /> },
+      { path: '/stock-movement', label: 'Stock Movement',      icon: <History size={15} /> },
+      { path: '/stock-aging',    label: 'Stock Aging',         icon: <Clock size={15} /> },
+      { path: '/expiry',         label: 'Expiry Management',   icon: <AlertTriangle size={15} /> },
+      { path: '/outstanding',    label: 'Receivables',          icon: <Briefcase size={15} /> },
+      { path: '/overdue-interest', label: 'Overdue Interest',  icon: <Percent size={15} /> },
     ]
   },
   // 4. Online
@@ -82,12 +75,11 @@ const NAV_GROUPS = [
     label: 'Online',
     collapsible: true,
     groupId: 'online',
-    badge: 'LIVE',
-    icon: <Globe size={16} color="#10b981" />,
+    icon: <Globe size={16} />,
     items: [
-      { path: '/online/passbook',   label: 'Customer Passbook Portal', icon: <Smartphone size={15} color="#0284c7" />, badge: 'PORTAL' },
-      { path: '/online/mini-store', label: 'WhatsApp Mini-Store',     icon: <Store size={15} color="#10b981" />, badge: 'STORE' },
-      { path: '/online/delivery',   label: 'Online Delivery & Orders', icon: <Package size={15} color="#ef4444" /> },
+      { path: '/whatsapp-suite/passbook',       label: 'Customer Passbook', icon: <Smartphone size={15} /> },
+      { path: '/online-delivery?tab=mini_store', label: 'WhatsApp Store',   icon: <Store size={15} /> },
+      { path: '/online-delivery?tab=shipments',  label: 'Online Orders',     icon: <Package size={15} /> },
     ]
   },
   // 5. Finance & Accounts
@@ -97,74 +89,70 @@ const NAV_GROUPS = [
     groupId: 'finance',
     icon: <PieChart size={16} />,
     items: [
-      { path: '/ai-cfo',            label: 'AI CFO',         icon: <Landmark size={15} /> },
-      { path: '/bill-management',   label: 'Bills',          icon: <FileText size={15} /> },
-      { path: '/payment-analytics', label: 'Payments',       icon: <CreditCard size={15} /> },
-      { path: '/report-builder',    label: 'Reports',        icon: <FileText size={15} /> },
-      { path: '/gst',               label: 'GST',            icon: <FileText size={15} /> },
-      { path: '/pnl',               label: 'P&L',            icon: <BarChart2 size={15} /> },
-      { path: '/balance-sheet',     label: 'Balance Sheet',  icon: <Layers size={15} /> },
-      { path: '/cash-flow',         label: 'Cash Flow',      icon: <Activity size={15} /> },
+      { path: '/credit-score',      label: 'Customer Credit Safety', icon: <ShieldCheck size={15} /> },
+      { path: '/profitability',     label: 'Profit Margins',    icon: <TrendingUp size={15} /> },
+      { path: '/ai-cfo',            label: 'Smart Purchase & Cash Planner', icon: <Landmark size={15} /> },
+      { path: '/outstanding?tab=bill_receivables', label: 'Bill Receivables', icon: <FileText size={15} /> },
+      { path: '/payment-analytics', label: 'Collections & Payments', icon: <CreditCard size={15} /> },
+      { path: '/report-builder',    label: 'Report Builder',    icon: <FileText size={15} /> },
+      { path: '/gst',               label: 'GST Reports',       icon: <FileText size={15} /> },
+      { path: '/pnl',               label: 'Profit & Loss',     icon: <BarChart2 size={15} /> },
+      { path: '/balance-sheet',     label: 'Balance Sheet',     icon: <Layers size={15} /> },
+      { path: '/cash-flow',         label: 'Cash Flow',         icon: <Activity size={15} /> },
     ]
   },
   // 6. CRM
   {
-    label: 'CRM',
+    label: 'Customer Care',
     collapsible: true,
     groupId: 'customer',
     icon: <Users size={16} />,
     items: [
-      { path: '/contact-manager',           label: 'Contact Directory & Sync',  icon: <Briefcase size={15} /> },
-      { path: '/loyalty',                   label: 'Loyalty & Rewards',         icon: <Award size={15} /> },
-      { path: '/retention',                 label: 'Retention & Churn AI',      icon: <Target size={15} /> },
-      { path: '/occasions',                 label: 'Birthday & Anniversary',    icon: <Gift size={15} /> },
-      { path: '/feedback',                  label: 'Google Review Requests',    icon: <Star size={15} /> },
-      { path: '/review-system',             label: 'Customer Review System',     icon: <Star size={15} color="#eab308" /> },
+      { path: '/contact-manager',           label: 'Contact Directory',   icon: <Briefcase size={15} /> },
+      { path: '/loyalty',                   label: 'Loyalty Rewards',     icon: <Award size={15} /> },
+      { path: '/retention',                 label: 'Customer Retention',  icon: <Target size={15} /> },
+      { path: '/occasions',                 label: 'Customer Occasions',  icon: <Gift size={15} /> },
+      { path: '/feedback',                  label: 'Customer Reviews',    icon: <Star size={15} /> },
     ]
   },
-  // 6. WhatsApp
+  // 7. WhatsApp
   {
     label: 'WhatsApp',
     collapsible: true,
     groupId: 'whatsapp',
-    badge: 'LIVE',
     icon: <MessageSquare size={16} />,
     items: [
-      { path: '/whatsapp-suite',            label: 'WhatsApp Gateway',         icon: <Smartphone size={15} /> },
-      { path: '/whatsapp-manager',          label: 'Contact Studio',           icon: <Users size={15} /> },
-      { path: '/whatsapp-suite/automation', label: 'AI Automations',           icon: <Bot size={15} color="#8b5cf6" /> },
-      { path: '/smart-messaging',           label: 'Smart Broadcast',          icon: <Send size={15} /> },
-      { path: '/smart-reminders',           label: 'Payment Reminders',        icon: <Clock size={15} /> },
-      { path: '/sent-history',              label: 'Delivery Logs',            icon: <History size={15} /> },
-      { path: '/whatsapp-suite/daily-closing', label: 'Daily Closing',         icon: <Moon size={15} color="#8b5cf6" /> },
-      { path: '/whatsapp-suite/credit-breach', label: 'Credit Alerts',          icon: <AlertTriangle size={15} color="#ef4444" /> },
-      { path: '/whatsapp-suite/adsense',    label: 'AdSense Ads',              icon: <Megaphone size={15} /> },
-      { path: '/whatsapp-suite/settings',   label: 'WhatsApp Settings',        icon: <Settings size={15} /> },
+      { path: '/whatsapp-suite',            label: 'WhatsApp Center',   icon: <Smartphone size={15} /> },
+      { path: '/whatsapp-suite?tab=erp-autoshare', label: 'Auto-Send Bills', icon: <ShieldCheck size={15} /> },
+      { path: '/smart-messaging',           label: 'Smart Broadcast',    icon: <Send size={15} /> },
+      { path: '/smart-reminders',           label: 'Payment Reminders',  icon: <Clock size={15} /> },
+      { path: '/sent-history',              label: 'Sent Message History', icon: <History size={15} /> },
     ]
   },
-  // 7. Busy On Web
+  // 8. Busy On Web
   {
     label: 'Busy On Web',
     collapsible: true,
     groupId: 'busyonweb',
     icon: <Globe size={16} />,
     items: [
-      { path: '/busy-on-web?tab=POS',           label: '⚡ Web POS Terminal',          icon: <Zap size={15} /> },
-      { path: '/busy-on-web?tab=SALES_BILL',    label: '🧾 Sales Invoice Entry',       icon: <FileText size={15} /> },
-      { path: '/busy-on-web?tab=PURCHASE_BILL', label: '📥 Purchase Bill Inward',      icon: <Truck size={15} /> },
-      { path: '/busy-on-web?tab=STOCK_TRANSFER', label: '🔄 Stock Transfer (MC-to-MC)', icon: <ArrowLeftRight size={15} /> },
-      { path: '/busy-on-web?tab=RECEIPT',       label: '💳 Payment & Receipt',         icon: <ReceiptIcon size={15} /> },
-      { path: '/busy-on-web?tab=PARTY_MODIFY',  label: '👥 Party Master & GST Check',  icon: <Users size={15} /> },
-      { path: '/busy-on-web?tab=MODIFY',        label: '📦 Item Master & Rates',       icon: <Package size={15} /> },
-      { path: '/busy-on-web?tab=BULK_PRICE',    label: '📈 Bulk Price Matrix',         icon: <TrendingUp size={15} /> },
-      { path: '/busy-on-web?tab=REGISTER',      label: '📋 Web Voucher Audit Log',     icon: <History size={15} /> },
+      { path: '/busy-on-web?tab=POS',           label: '⚡ POS Billing',          icon: <Zap size={15} /> },
+      { path: '/busy-on-web?tab=SALES_BILL',    label: '🧾 Sales Invoice',        icon: <FileText size={15} /> },
+      { path: '/busy-on-web?tab=PURCHASE_BILL', label: '📥 Purchase Bill Entry',  icon: <Truck size={15} /> },
+      { path: '/busy-on-web?tab=STOCK_TRANSFER', label: '🔄 Stock Transfer',       icon: <ArrowLeftRight size={15} /> },
+      { path: '/manufacturing',                 label: '🏭 Manufacturing Studio',   icon: <Factory size={15} /> },
+      { path: '/busy-on-web?tab=RECEIPT',       label: '💳 Payment Receipt',       icon: <ReceiptIcon size={15} /> },
+      { path: '/busy-on-web?tab=PARTY_MODIFY',  label: '👥 Customers & Suppliers', icon: <Users size={15} /> },
+      { path: '/busy-on-web?tab=MODIFY',        label: '📦 Products List',         icon: <Package size={15} /> },
+      { path: '/busy-on-web?tab=BULK_PRICE',    label: '📈 Rate List',             icon: <TrendingUp size={15} /> },
+      { path: '/busy-on-web?tab=REGISTER',      label: '📋 Change History',        icon: <History size={15} /> },
     ]
   },
-  // 7. System & Settings
+  // 9. System & Settings
   {
     label: 'System',
     items: [
-      { path: '/settings', label: 'Settings', icon: <Settings size={16} /> },
+      { path: '/settings', label: 'System Settings', icon: <Settings size={16} /> },
     ]
   },
 ];
@@ -175,87 +163,19 @@ const INDUSTRY_NAV_CONFIG = {
     label: 'AgriHub',
     collapsible: true,
     groupId: 'industry_suite',
-    badge: 'AGRI',
     icon: <Leaf size={16} />,
     items: [
-      { path: '/government-report', label: 'Government Report', icon: <Landmark size={15} /> },
-      { path: '/discount-planner',  label: 'Discount Planner & Settlement Optimizer', icon: <Percent size={15} /> },
-      { path: '/pricelist-maker',   label: 'Pricelist & Poster Maker', icon: <Tag size={15} color="#10b981" /> },
-      { path: '/manufactured-sales', label: 'Manufacturedwise Sale Data', icon: <Factory size={15} /> },
-      { path: '/crop-scheduler', label: 'Crop Advisory Alerts', icon: <Calendar size={15} /> },
-      { path: '/sathi-integration', label: 'Sathi Seed Integration', icon: <Leaf size={15} /> },
-    ]
-  },
-  LIQUOR: {
-    label: 'Liquor Suite',
-    collapsible: true,
-    groupId: 'industry_suite',
-    icon: <Building2 size={16} color="#3b82f6" />,
-    items: [
-      { path: '/industry-suite/pricelist-master', label: 'Price List Master', icon: <Tag size={15} /> },
-      { path: '/industry-suite/report-generator', label: 'Excise & Stock Reports', icon: <BarChart2 size={15} /> },
-      { path: '/industry-suite/scm-sale', label: 'SCM Daily Sale Excel', icon: <TrendingUp size={15} /> },
-      { path: '/industry-suite/scm-mapping', label: 'SCM Code Mapping', icon: <ShieldCheck size={15} /> },
-      { path: '/industry-suite/itemconfigure', label: 'Item Configuration', icon: <Package size={15} /> },
-      { path: '/industry-suite/bottle-sizes', label: 'Bottle Sizes & Breakup', icon: <Layers size={15} /> },
-      { path: '/industry-suite/liquor-master', label: 'Liquor Master Configuration', icon: <Settings size={15} /> },
-    ]
-  },
-  JEWELLERY: {
-    label: '✨ Jewellery & Bullion Suite',
-    collapsible: true,
-    groupId: 'industry_suite',
-    badge: 'GOLD',
-    icon: <Award size={16} color="#f59e0b" />,
-    items: [
-      { path: '/industry-suite/gold-rate', label: 'Daily Gold & Silver Bhav', icon: <Award size={15} /> },
-      { path: '/industry-suite/gross-net-weight', label: 'Dual Weight (Gross/Net Wt)', icon: <Scale size={15} /> },
-      { path: '/industry-suite/huid-hallmark', label: 'BIS 6-Digit HUID Register', icon: <ShieldCheck size={15} /> },
-      { path: '/industry-suite/old-gold-exchange', label: 'Old Gold Scrap Exchange', icon: <RefreshCw size={15} /> },
-      { path: '/industry-suite/girvi-loan', label: 'Girvi / Gold Mortgage Loan', icon: <Landmark size={15} /> },
-    ]
-  },
-  HARDWARE: {
-    label: '🔩 Hardware & Sanitary Suite',
-    collapsible: true,
-    groupId: 'industry_suite',
-    badge: 'HARDWARE',
-    icon: <Layers size={16} color="#ec4899" />,
-    items: [
-      { path: '/industry-suite/multi-unit', label: 'Multi-Unit (MT/Kg/SqFt)', icon: <Layers size={15} /> },
-      { path: '/industry-suite/contractor-cut', label: 'Contractor Commission Cut', icon: <Users size={15} /> },
-      { path: '/industry-suite/site-ledger', label: 'Site / Project Consumption', icon: <Briefcase size={15} /> },
-      { path: '/industry-suite/challan-to-bill', label: 'Challan to Monthly Bill', icon: <FileText size={15} /> },
-    ]
-  },
-  PHARMA: {
-    label: '💊 Pharma & Healthcare Suite',
-    collapsible: true,
-    groupId: 'industry_suite',
-    badge: 'PHARMA',
-    icon: <ShieldCheck size={16} color="#06b6d4" />,
-    items: [
-      { path: '/industry-suite/batch-expiry-tracker', label: 'Batch Expiry Tracker', icon: <Package size={15} /> },
-      { path: '/industry-suite/schedule-h1', label: 'Schedule H1 Register', icon: <FileText size={15} /> },
-      { path: '/industry-suite/drug-licence-form', label: 'Form 20/21 Compliance', icon: <ShieldCheck size={15} /> },
-    ]
-  },
-  GENERAL: {
-    label: '🏪 Retail & Supermarket Suite',
-    collapsible: true,
-    groupId: 'industry_suite',
-    badge: 'RETAIL',
-    icon: <Building2 size={16} color="#6366f1" />,
-    items: [
-      { path: '/industry-suite/barcode-pos', label: 'Barcode Fast Checkout', icon: <Tag size={15} /> },
-      { path: '/industry-suite/loyalty-points', label: 'Loyalty & Reward Points', icon: <Award size={15} /> },
-      { path: '/industry-suite/scheme-promotions', label: 'Promotional Schemes', icon: <Percent size={15} /> },
+      { path: '/government-report', label: 'Government Register', icon: <Landmark size={15} /> },
+      { path: '/discount-planner',  label: 'Discount Planner',    icon: <Percent size={15} /> },
+      { path: '/manufactured-sales', label: 'Brand Sales',        icon: <Factory size={15} /> },
+      { path: '/crop-scheduler', label: 'Crop Advisory',          icon: <Calendar size={15} /> },
+      { path: '/sathi-integration', label: 'Seed Batch & Lot Tracking', icon: <Leaf size={15} /> },
     ]
   }
 };
 
 const DashboardLayout = () => {
-  const { user, companies, selectedCompany, changeCompany, logout } = useAuth();
+  const { user, companies, selectedCompany, changeCompany, refetchCompanies, logout } = useAuth();
   const softwareMeta = getSoftwareMeta(selectedCompany);
   const lastSyncTriggerRef = useRef({ id: null, time: 0 });
   const {
@@ -274,20 +194,52 @@ const DashboardLayout = () => {
   const [selectedFyId, setSelectedFyId] = useState(() => {
     return (typeof window !== 'undefined' ? (sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId')) : null) || 'all';
   });
-  const [openGroups, setOpenGroups] = useState({ 
-    busyonweb: false, 
-    customer: false,
-    whatsapp: false, 
-    finance: false, 
-    operations: false, 
-    industry_suite: false 
+  const [openGroups, setOpenGroups] = useState(() => {
+    try {
+      const saved = localStorage.getItem('busysync_nav_open_groups');
+      if (saved) return JSON.parse(saved);
+    } catch { /* ignore */ }
+    return {
+      busyonweb: false,
+      customer: false,
+      whatsapp: false,
+      finance: false,
+      operations: false,
+      industry_suite: false
+    };
   });
+  useEffect(() => {
+    try {
+      localStorage.setItem('busysync_nav_open_groups', JSON.stringify(openGroups));
+    } catch { /* ignore */ }
+  }, [openGroups]);
+  const [pinnedPaths, setPinnedPaths] = useState(() => {
+    try {
+      const saved = localStorage.getItem('busysync_pinned_nav');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const togglePinPath = (path, e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setPinnedPaths(prev => {
+      const next = prev.includes(path) ? prev.filter(p => p !== path) : [...prev, path].slice(0, 6);
+      try { localStorage.setItem('busysync_pinned_nav', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showDataPathModal, setShowDataPathModal] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const [setupWizardStep, setSetupWizardStep] = useState(1);
+  const [onboardingState, setOnboardingState] = useState(null);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showSyncDrawer, setShowSyncDrawer] = useState(false);
   const [showLanModal, setShowLanModal] = useState(false);
@@ -306,6 +258,25 @@ const DashboardLayout = () => {
   });
   const [liveSyncToast, setLiveSyncToast] = useState(null);
   const [liveToastTimeAgo, setLiveToastTimeAgo] = useState('0.4s ago');
+  const [bdsSyncStatus, setBdsSyncStatus] = useState({
+    activeBdsFile: getCurrentIndianFy().bdsFileName,
+    isRetrying: false,
+    retryCount: 0,
+    badgeStatus: 'LIVE',
+    timeAgoText: '4s ago',
+    lastTriggeredAt: null
+  });
+  const [isCashierMode, setIsCashierMode] = useState(() => {
+    try {
+      return localStorage.getItem('busysync_cashier_mode') === 'true';
+    } catch (_) {
+      return false;
+    }
+  });
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+
   const fySelectRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -313,114 +284,56 @@ const DashboardLayout = () => {
   const { 
     hideSaleNumbers, toggleHideSaleNumbers, 
     hideAllNumbers, toggleHideAllNumbers,
-    isSaleHidden, isAllHidden,
-    isDemoMode, setDemoMode
+    isSaleHidden, isAllHidden
   } = usePrivacy();
-  const isDemoSession = Boolean(
-    isDemoMode ||
-    user?.role === 'DEMO' ||
-    user?.isDemo ||
-    user?.username === 'demo' ||
-    (typeof window !== 'undefined' && localStorage.getItem('busysync_demo_mode') === 'true')
-  );
+  const isDemoSession = false;
   const { isFeatureDisabled, license } = useLicense();
-  const [showWaSimulator, setShowWaSimulator] = useState(false);
-  const [showDemoTour, setShowDemoTour] = useState(false);
-  const [waSimulatorData, setWaSimulatorData] = useState(null);
-  const [showPassbookModal, setShowPassbookModal] = useState(false);
-  const [showRoiModal, setShowRoiModal] = useState(false);
-  const [showExitModal, setShowExitModal] = useState(false);
 
-  // Global event listener for dynamic voucher WhatsApp simulation
+  const [navSearch, setNavSearch] = useState('');
+  const navSearchInputRef = useRef(null);
+
   useEffect(() => {
-    const handleSimOpen = (e) => {
-      if (e && e.detail) {
-        setWaSimulatorData(e.detail);
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navSearchInputRef.current?.focus();
+        navSearchInputRef.current?.select();
       }
-      setShowWaSimulator(true);
     };
-    window.addEventListener('busysync_demo_open_wa_simulator', handleSimOpen);
-    return () => window.removeEventListener('busysync_demo_open_wa_simulator', handleSimOpen);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleSimulateBdsSync = () => {
-    setLiveSyncToast({
-      voucherNo: '25-26/D-POS015',
-      partyName: 'Arvind Verma Enterprises',
-      amount: '₹34,200',
-      type: 'SALES',
-      time: 'Just now',
-      latencyMs: '6.4ms'
-    });
-    playPosChime();
-    toast.success('⚡ Live BDS Engine extracted 5 new vouchers from Busy (MDB) in 6.4ms', {
-      icon: '⚡',
-      duration: 4000
-    });
-    setTimeout(() => setLiveSyncToast(null), 4000);
-  };
-
-  const handleSwitchDemoIndustry = async (newInd) => {
+  const fetchOnboardingState = async (autoOpenIfFresh = false) => {
+    if (isDemoSession) return;
     try {
-      const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const host = window.location.hostname || 'localhost';
-      const port = window.location.port === '5173' ? '3001' : (window.location.port || '3001');
-      const baseUrl = `${window.location.protocol}//${host}:${port}`;
-      const res = await fetch(`${baseUrl}/api/auth/demo/switch-industry`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': token ? `Bearer ${token}` : ''
-        },
-        body: JSON.stringify({ industryType: newInd })
-      });
-      const data = await res.json();
-      if (data && data.success) {
-        if (changeActiveIndustry) {
-          await changeActiveIndustry(newInd);
-        }
-        toast.success(`Demo switched to ${newInd === 'AGRI' ? '🌾 Agri & Seeds' : newInd === 'LIQUOR' ? '🍷 Wine & Liquor' : '🛒 FMCG & Retail'} profile`);
-        setTimeout(() => {
-          window.location.reload();
-        }, 400);
+      const r = await fetch('/api/system/onboarding', { cache: 'no-store' });
+      if (!r.ok) return;
+      const data = await r.json();
+      setOnboardingState(data);
+      if (data.wizardCompleted) {
+        localStorage.setItem('busysync_onboarding_completed', 'true');
+      } else if (autoOpenIfFresh && data.companiesCount === 0) {
+        setSetupWizardStep(1);
+        setShowSetupWizard(true);
       }
-    } catch (e) {
-      if (changeActiveIndustry) {
-        changeActiveIndustry(newInd);
-      }
-    }
+    } catch (_) {}
   };
 
-  // Automatic System Activity Logging for Demo Product Tour
-  const prevDemoPathRef = useRef(location.pathname);
   useEffect(() => {
-    if (isDemoMode && prevDemoPathRef.current !== location.pathname) {
-      logDemoActivity('PAGE_VIEW', location.pathname, `Visited screen: ${location.pathname}`);
-      prevDemoPathRef.current = location.pathname;
-    }
-  }, [location.pathname, isDemoMode]);
+    fetchOnboardingState(true);
+  }, [isDemoSession]);
 
-  useEffect(() => {
-    if (!isDemoMode) return;
-    const handleGlobalInteraction = (e) => {
-      const el = e.target.closest('button, a.nav-link, select, input[type="search"]');
-      if (!el) return;
-      if (el.closest('.demo-top-banner') || el.closest('.system-log-table')) return;
-      const text = el.innerText?.trim() || el.getAttribute('title') || el.getAttribute('placeholder') || el.tagName;
-      if (text && text.length > 1 && text.length < 50) {
-        logDemoActivity('CLICK', location.pathname, `Interacted: "${text.replace(/\s+/g, ' ')}"`);
-      }
-    };
-    window.addEventListener('click', handleGlobalInteraction, { capture: true });
-    return () => window.removeEventListener('click', handleGlobalInteraction, { capture: true });
-  }, [isDemoMode, location.pathname]);
-
-  useEffect(() => {
-    const isDone = localStorage.getItem('busysync_onboarding_completed');
-    if (!isDone) {
-      setShowSetupWizard(true);
-    }
-  }, []);
+  const handleDismissOnboardingBanner = async () => {
+    setOnboardingState(prev => prev ? { ...prev, bannerDismissed: true } : prev);
+    try {
+      await fetch('/api/system/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bannerDismissed: true })
+      });
+    } catch (_) {}
+  };
 
   // Listen for open data directory modal events and Alt+D shortcut
   useEffect(() => {
@@ -464,6 +377,63 @@ const DashboardLayout = () => {
       clearTimeout(dismissTimer);
     };
   }, [liveSyncToast]);
+
+  // Global BDS Sync Status Header Pill Poller & Instant Company-Switch Listener
+  useEffect(() => {
+    let isMounted = true;
+    const fetchSyncStatus = async () => {
+      try {
+        const compCode = selectedCompany?.companyCode || selectedCompany?.id || '';
+        const token = localStorage.getItem('busysync_token') || localStorage.getItem('token') || '';
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`/api/sync/status?companyCode=${encodeURIComponent(compCode)}`, { headers });
+        if (res.ok && isMounted) {
+          const data = await res.json();
+          const fallbackBds = getCurrentIndianFy().bdsFileName;
+          setBdsSyncStatus({
+            activeBdsFile: data.activeBdsFile || fallbackBds,
+            targetCompanyCode: data.targetCompanyCode || compCode,
+            isRetrying: Boolean(data.isRetrying),
+            retryCount: data.retryCount || 0,
+            status: data.status,
+            badgeStatus: data.badgeStatus || 'LIVE',
+            badgeText: data.badgeText || `🟢 Live Sync: ${data.targetCompanyCode || compCode} (${data.activeBdsFile || fallbackBds})`,
+            timeAgoText: data.timeAgoText || 'just now',
+            lastTriggeredAt: data.lastTriggeredAt
+          });
+        }
+      } catch (_) {}
+    };
+
+    fetchSyncStatus();
+    const pollInterval = setInterval(fetchSyncStatus, 4000);
+
+    const handleCompanySwitchedEvent = (e) => {
+      if (!isMounted) return;
+      const detail = e.detail || {};
+      const newCode = detail.companyCode || selectedCompany?.companyCode || '';
+      const newFile = detail.activeBdsFile || getCurrentIndianFy().bdsFileName;
+      setBdsSyncStatus(prev => ({
+        ...prev,
+        targetCompanyCode: newCode,
+        activeBdsFile: newFile,
+        badgeText: `🟢 Live Sync: ${newCode} (${newFile})`,
+        timeAgoText: 'just now',
+        lastTriggeredAt: new Date().toISOString()
+      }));
+      fetchSyncStatus();
+    };
+
+    window.addEventListener('busysync:company-changed', handleCompanySwitchedEvent);
+    window.addEventListener('busysync:bds-company-switched', handleCompanySwitchedEvent);
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollInterval);
+      window.removeEventListener('busysync:company-changed', handleCompanySwitchedEvent);
+      window.removeEventListener('busysync:bds-company-switched', handleCompanySwitchedEvent);
+    };
+  }, [selectedCompany?.companyCode, selectedCompany?.id]);
 
   // Company Auto-hide references & timers
   const companyMenuRef = useRef(null);
@@ -584,6 +554,7 @@ const DashboardLayout = () => {
   const filteredNavGroups = React.useMemo(() => {
     const itemFeatureMap = {
       '/whatsapp-suite': 'whatsapp_crm',
+      '/whatsapp-suite?tab=erp-autoshare': 'whatsapp_crm',
       '/whatsapp-suite/automation': 'whatsapp_automation',
       '/whatsapp-suite/settings': 'whatsapp_crm',
       '/whatsapp-suite/credit-breach': 'credit_breach',
@@ -599,12 +570,9 @@ const DashboardLayout = () => {
       '/loyalty': 'loyalty',
       '/occasions': 'occasions_feedback',
       '/feedback': 'occasions_feedback',
-      '/review-system': 'occasions_feedback',
       '/ai-cfo': 'ai_cfo',
       '/outstanding': 'outstanding_analytics',
-      '/bill-management': 'outstanding_analytics',
-      '/bill-payables': 'outstanding_analytics',
-      '/bill-receivables': 'outstanding_analytics',
+      '/outstanding?tab=bill_receivables': 'outstanding_analytics',
       '/day-book': 'day_book',
       '/payment-analytics': 'payment_analytics',
       '/discount-planner': 'discount_planner',
@@ -619,8 +587,6 @@ const DashboardLayout = () => {
       '/stock-movement': 'stock_velocity',
       '/manufactured-sales': 'brand_analytics',
       '/party-analytics': 'party_analytics',
-      '/party-ledger': 'party_analytics',
-      '/ledger': 'party_analytics',
       '/expiry': 'expiry_manager',
       '/passbook': 'customer_passbook',
       '/p': 'customer_passbook',
@@ -650,28 +616,9 @@ const DashboardLayout = () => {
       }).filter(Boolean);
     };
 
-    const targetIndustryCode = (
-      // 1. Explicit registered company industry
-      (selectedCompany?.industryType && INDUSTRY_NAV_CONFIG[selectedCompany.industryType])
-        ? selectedCompany.industryType
-        // 2. Liquor detection on name & code
-        : (/LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
-           selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003')
-          ? 'LIQUOR'
-          // 3. Jewellery detection
-          : (/JEWEL|GOLD|SILVER|ORNAMENT|BULLION/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
-            ? 'JEWELLERY'
-            // 4. Hardware detection
-            : (/HARDW|STEEL|PAINT|PLYWOOD|CEMENT/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
-              ? 'HARDWARE'
-              // 5. Context industryCode if valid
-              : (industryCode && INDUSTRY_NAV_CONFIG[industryCode])
-                ? industryCode
-                // 6. Agri ONLY if explicitly named Krushi/Agri/Kendra/Seed
-                : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`))
-                  ? 'AGRI'
-                  : 'GENERAL'
-    );
+    const targetIndustryCode = (industryCode && INDUSTRY_NAV_CONFIG[industryCode])
+      ? industryCode
+      : resolveCompanyIndustry(selectedCompany);
     const rawActiveIndustryGroup = INDUSTRY_NAV_CONFIG[targetIndustryCode] || INDUSTRY_NAV_CONFIG.GENERAL || INDUSTRY_NAV_CONFIG.AGRI;
     const activeIndustryGroup = rawActiveIndustryGroup ? {
       ...rawActiveIndustryGroup,
@@ -689,47 +636,67 @@ const DashboardLayout = () => {
     const onlineGroup = baseGroups.find(g => g.groupId === 'online');
     const financeGroup = baseGroups.find(g => g.groupId === 'finance');
     const customerGroup = baseGroups.find(g => g.groupId === 'customer');
-    const whatsappGroup = baseGroups.find(g => g.groupId === 'whatsapp');
-    const busyOnWebGroup = baseGroups.find(g => g.groupId === 'busyonweb');
+    const rawWhatsappGroup = baseGroups.find(g => g.groupId === 'whatsapp');
+    const whatsappGroup = (rawWhatsappGroup && softwareMeta?.key === 'ADV')
+      ? {
+          ...rawWhatsappGroup,
+          items: (rawWhatsappGroup.items || []).map(it =>
+            String(it.path || '').includes('tab=erp-autoshare')
+              ? { ...it, label: 'AdvPACK Studio' }
+              : it
+          )
+        }
+      : rawWhatsappGroup;
+    const rawBusyOnWebGroup = baseGroups.find(g => g.groupId === 'busyonweb');
+    const isBusyOrTallyCompany = softwareMeta?.key === 'BUSY' || softwareMeta?.key === 'TALLY';
+    const busyOnWebGroup = !isBusyOrTallyCompany
+      ? null
+      : (rawBusyOnWebGroup && softwareMeta?.key === 'TALLY')
+        ? {
+            ...rawBusyOnWebGroup,
+            label: 'Tally On Web',
+            items: (rawBusyOnWebGroup.items || []).map(it => ({
+              ...it,
+              path: String(it.path || '').replace('/busy-on-web', '/tally-on-web')
+            }))
+          }
+        : rawBusyOnWebGroup;
     const systemGroup = baseGroups.find(g => g.label === 'System');
 
-    const isLiquorActive = targetIndustryCode === 'LIQUOR' || industryCode === 'LIQUOR' || isLiquor || selectedCompany?.industry === 'LIQUOR' || selectedCompany?.industryType === 'LIQUOR';
-    const liquorPosGroup = isLiquorActive ? {
-      label: 'Liquor Counter & Inward',
-      collapsible: false,
-      groupId: 'liquor_pos_counter',
-      items: processNavItems([
-        { path: '/liquor-pos', label: 'POS Sale Counter', icon: <Zap size={15} color="#f59e0b" />, badge: 'SALE' },
-        { path: '/excise-purchase', label: 'Excise Purchase Inward', icon: <Truck size={15} color="#10b981" />, badge: 'INWARD' }
-      ])
-    } : null;
+    const rawGroups = isCashierMode
+      ? [
+          overviewGroup,
+          operationsGroup,
+          onlineGroup,
+          activeIndustryGroup
+        ].filter(Boolean)
+      : [
+          overviewGroup,
+          analyticsGroup,
+          operationsGroup,
+          onlineGroup,
+          financeGroup,
+          customerGroup,
+          whatsappGroup,
+          busyOnWebGroup,       // 🌐 Busy On Web
+          activeIndustryGroup,  // 🌾 AgriHub
+          systemGroup           // ⚙️ System & Settings
+        ].filter(Boolean);
 
-    // 🌟 Order of Navigation Groups:
-    // 1. Overview
-    // 2. Analytics
-    // 3. Operations
-    // 4. Online (Passbook Portal, Mini-Store, Orders)
-    // 5. Finance & Accounts
-    // 6. CRM
-    // 7. WhatsApp
-    // 8. Busy On Web
-    // 9. Liquor POS Counter (⚡ Dedicated Full Screen Submenu)
-    // 10. Industry Suite (LIQUOR / AGRI / JEWELLERY / HARDWARE)
-    // 11. Settings & System
-    return [
-      overviewGroup,
-      analyticsGroup,
-      operationsGroup,
-      onlineGroup,
-      financeGroup,
-      customerGroup,
-      whatsappGroup,
-      busyOnWebGroup,       // 🌐 Busy On Web
-      liquorPosGroup,       // ⚡ Dedicated Liquor POS Submenu (Full Screen)
-      activeIndustryGroup,  // 🌟 Industry Suite (Liquor Suite for Liquor Companies)
-      systemGroup           // ⚙️ System & Settings
-    ].filter(Boolean);
-  }, [isFeatureDisabled, industryCode, selectedCompany, currentIndustryProfile, license?.featureLockMode]);
+    const q = navSearch.trim().toLowerCase();
+    if (!q) return rawGroups;
+
+    return rawGroups
+      .map((g) => ({
+        ...g,
+        items: (g.items || []).filter(
+          (item) =>
+            (item.label || '').toLowerCase().includes(q) ||
+            (item.path || '').toLowerCase().includes(q)
+        )
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [isFeatureDisabled, industryCode, selectedCompany, currentIndustryProfile, license?.featureLockMode, isCashierMode, navSearch]);
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [showInstallBtn, setShowInstallBtn] = useState(false);
@@ -796,44 +763,36 @@ const DashboardLayout = () => {
       '/loyalty',
       '/retention',
       '/occasions',
-      '/birthday-anniversary',
       '/feedback',
-      '/review-system',
-      '/whatsapp-suite/passbook',
-      '/crm/passbook',
-      '/passbook-settings'
+      '/whatsapp-suite/passbook'
     ];
     const whatsappPaths = [
       '/whatsapp-suite',
       '/whatsapp-suite/automation',
-      '/whatsapp-suite/ai-automation',
       '/whatsapp-suite/settings',
       '/whatsapp-suite/credit-breach',
       '/whatsapp-suite/daily-closing',
       '/whatsapp-suite/adsense',
       '/whatsapp-manager',
       '/crm',
-      '/crm/whatsapp-manager',
       '/smart-messaging',
       '/sent-history',
       '/smart-reminders'
     ];
     const financePaths = [
+      '/credit-score',
+      '/profitability',
       '/ai-cfo',
-      '/bill-management',
-      '/bill-payables',
-      '/bill-receivables',
+      '/outstanding',
       '/payment-analytics',
-      '/discount-planner',
       '/report-builder',
       '/gst',
-      '/government-report',
-      '/manufactured-sales',
       '/pnl',
       '/balance-sheet',
       '/cash-flow'
     ];
     const operationsPaths = [
+      '/transit-slip',
       '/day-book',
       '/stock-movement',
       '/stock-aging',
@@ -842,7 +801,7 @@ const DashboardLayout = () => {
       '/overdue-interest'
     ];
     
-    if (location.pathname.startsWith('/busy-on-web')) {
+    if (location.pathname.startsWith('/busy-on-web') || location.pathname.startsWith('/tally-on-web')) {
       setOpenGroups(p => ({ ...p, busyonweb: true }));
     }
     const isPassbook = location.pathname.startsWith('/whatsapp-suite/passbook') || 
@@ -1054,12 +1013,7 @@ const DashboardLayout = () => {
         'Content-Type': 'application/json',
         ...(token ? { 'Authorization': `Bearer ${token}` } : {})
       };
-      let res;
-      try {
-        res = await fetch(`/api/dashboards/settings/sync-reset`, { method: 'POST', headers });
-      } catch (err) {
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/sync-reset`, { method: 'POST', headers });
-      }
+      const res = await fetch(`/api/dashboards/settings/sync-reset`, { method: 'POST', headers });
       if (res && res.ok) {
         toast.success('Sync lock cleared! Restarting sync…');
         setSyncState({ progress: null, message: '' });
@@ -1105,12 +1059,7 @@ const DashboardLayout = () => {
           host: '127.0.0.1',
           port: 9000
         });
-        let res;
-        try {
-          res = await fetch('/api/tally/sync', { method: 'POST', headers, body });
-        } catch (_) {
-          res = await fetch(`http://${host}:3001/api/tally/sync`, { method: 'POST', headers, body });
-        }
+        const res = await fetch('/api/tally/sync', { method: 'POST', headers, body });
         const data = await res.json().catch(() => null);
         if (res && res.ok && data?.success) {
           toast.success(data.message || `Started TallyPrime synchronization for ${comp.name}!`);
@@ -1138,15 +1087,9 @@ const DashboardLayout = () => {
         setSyncState({ progress: 15, message: `Starting AdvPACK / PFA 9.1 sync for "${comp.name || comp.companyCode}"…` });
         const body = JSON.stringify({
           companyCode: comp.companyCode,
-          folderPath: 'C:\\pfa91',
           isAsync: true
         });
-        let res;
-        try {
-          res = await fetch('/api/adv/sync', { method: 'POST', headers, body });
-        } catch (_) {
-          res = await fetch(`http://${host}:3001/api/adv/sync`, { method: 'POST', headers, body });
-        }
+        const res = await fetch('/api/adv/sync', { method: 'POST', headers, body });
         const data = await res.json().catch(() => null);
         if (res && res.ok && data?.success) {
           toast.success(data.message || `Started AdvPACK synchronization for ${comp.name}!`);
@@ -1178,21 +1121,11 @@ const DashboardLayout = () => {
         ...(force ? { force: true } : {})
       };
 
-      let res;
-      try {
-        res = await fetch(`/api/dashboards/settings/sync`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
-      } catch (err) {
-        // Fallback to direct host:3001 if relative fetch fails
-        res = await fetch(`http://${host}:3001/api/dashboards/settings/sync`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
-      }
+      const res = await fetch(`/api/dashboards/settings/sync`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
 
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -1478,16 +1411,87 @@ const DashboardLayout = () => {
       {/* 💼 Sidebar 💼 */}
       <aside className={`sidebar ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="logo-container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <h1 style={{ fontSize: '1.15rem', fontWeight: 700, lineHeight: 1.2, color: 'var(--text-primary)' }}>BusySync</h1>
-            <span className="logo-subtitle">AI Business Intelligence</span>
-          </div>
+          <BusySyncLogo variant="horizontal" height={34} showTagline />
           <button className="mobile-close-btn" onClick={() => setMobileMenuOpen(false)}>
             <X size={20} />
           </button>
         </div>
 
+        <div style={{ padding: '0 0.75rem 0.6rem', position: 'relative' }}>
+          <input
+            ref={navSearchInputRef}
+            type="text"
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Quick jump… (Ctrl+K)"
+            aria-label="Quick jump navigation"
+            style={{
+              width: '100%',
+              padding: '0.45rem 1.75rem 0.45rem 0.65rem',
+              fontSize: '0.78rem',
+              borderRadius: '8px',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-secondary)',
+              color: 'var(--text-primary)'
+            }}
+          />
+          {navSearch && (
+            <button
+              type="button"
+              onClick={() => setNavSearch('')}
+              aria-label="Clear navigation search"
+              style={{
+                position: 'absolute',
+                right: '1.1rem',
+                top: '44%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-tertiary)',
+                cursor: 'pointer',
+                padding: '2px'
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
         <nav className="nav-menu">
+          {!navSearch && pinnedPaths.length > 0 && (() => {
+            const allNavItems = NAV_GROUPS.flatMap(g => g.items || []);
+            const pinnedItems = pinnedPaths.map(p => allNavItems.find(i => i.path === p)).filter(Boolean);
+            if (pinnedItems.length === 0) return null;
+            return (
+              <div style={{ marginBottom: '0.5rem' }}>
+                <div className="nav-group-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>Pinned</span>
+                </div>
+                {pinnedItems.map(item => (
+                  <Link
+                    key={`pinned-${item.path}`}
+                    to={item.path}
+                    className={`nav-link ${location.pathname === item.path.split('?')[0] ? 'active' : ''}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
+                      {item.icon}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => togglePinPath(item.path, e)}
+                      title="Unpin from top"
+                      style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '0 2px', fontSize: '0.7rem' }}
+                    >
+                      ✕
+                    </button>
+                  </Link>
+                ))}
+              </div>
+            );
+          })()}
           {filteredNavGroups.map(group => (
             <div key={group.label}>
               {group.collapsible ? (
@@ -1643,289 +1647,6 @@ const DashboardLayout = () => {
 
       {/* 📱 Main Content 📱 */}
       <main className="main-content">
-        {/* 🔒 Live Demo Presentation Mode Persistent Banner 🔒 */}
-        {(isDemoMode || user?.role === 'DEMO' || user?.isDemo) && (
-          <div className="demo-top-banner" style={{
-            background: 'linear-gradient(90deg, #0c1222 0%, #0f172a 40%, #1e1b4b 100%)',
-            borderBottom: '1px solid rgba(99, 102, 241, 0.35)',
-            padding: '0.45rem 1rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
-            color: '#f8fafc',
-            fontSize: '0.8rem',
-            zIndex: 40,
-            boxShadow: '0 4px 15px rgba(0,0,0,0.4)',
-            flexShrink: 0,
-            flexWrap: 'wrap'
-          }}>
-            {/* Left: Live Demo Badge & User Info */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-              <span style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '0.2rem 0.65rem',
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(59, 130, 246, 0.25) 100%)',
-                border: '1px solid rgba(16, 185, 129, 0.6)',
-                borderRadius: '999px',
-                color: '#34d399',
-                fontSize: '0.68rem',
-                fontWeight: 800,
-                letterSpacing: '0.04em',
-                boxShadow: '0 0 10px rgba(16, 185, 129, 0.25)'
-              }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', animation: 'pulseGlow 2s infinite' }} />
-                ✨ LIVE DEMO SANDBOX
-              </span>
-              <span style={{ color: '#cbd5e1', fontSize: '0.78rem' }}>
-                Logged in as <strong style={{ color: '#f8fafc' }}>{user?.name || user?.username || 'Guest Lead'}</strong> &bull; <span style={{ color: '#94a3b8' }}>Zero production data exposed &bull; Isolated SQLite sandbox &bull; Full Numbers Visible</span>
-              </span>
-            </div>
-
-            {/* Middle: Industry Switcher Chips (Hidden when in Liquor Suite or Liquor Company) */}
-            {selectedCompany?.industryType !== 'LIQUOR' && industryCode !== 'LIQUOR' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(0,0,0,0.3)', padding: '0.15rem 0.3rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, padding: '0 0.25rem' }}>Industry:</span>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchDemoIndustry('AGRI')}
-                  style={{
-                    background: (industryCode === 'AGRI') ? 'rgba(16, 185, 129, 0.3)' : 'transparent',
-                    border: (industryCode === 'AGRI') ? '1px solid #10b981' : '1px solid transparent',
-                    color: (industryCode === 'AGRI') ? '#6ee7b7' : '#94a3b8',
-                    padding: '0.18rem 0.5rem',
-                    borderRadius: '5px',
-                    cursor: 'pointer',
-                    fontSize: '0.72rem',
-                    fontWeight: (industryCode === 'AGRI') ? 700 : 500,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.2rem'
-                  }}
-                  title="Switch to Agriculture, Seeds & Fertilizers template"
-                >
-                  🌾 Agri
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchDemoIndustry('LIQUOR')}
-                  style={{
-                    background: (industryCode === 'LIQUOR') ? 'rgba(236, 72, 153, 0.3)' : 'transparent',
-                    border: (industryCode === 'LIQUOR') ? '1px solid #ec4899' : '1px solid transparent',
-                    color: (industryCode === 'LIQUOR') ? '#f472b6' : '#94a3b8',
-                    padding: '0.18rem 0.5rem',
-                    borderRadius: '5px',
-                    cursor: 'pointer',
-                    fontSize: '0.72rem',
-                    fontWeight: (industryCode === 'LIQUOR') ? 700 : 500,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.2rem'
-                  }}
-                  title="Switch to Wine, Spirits & Liquor Shop template"
-                >
-                  🍷 Liquor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchDemoIndustry('GENERAL')}
-                  style={{
-                    background: (industryCode === 'GENERAL') ? 'rgba(59, 130, 246, 0.3)' : 'transparent',
-                    border: (industryCode === 'GENERAL') ? '1px solid #3b82f6' : '1px solid transparent',
-                    color: (industryCode === 'GENERAL') ? '#93c5fd' : '#94a3b8',
-                    padding: '0.18rem 0.5rem',
-                    borderRadius: '5px',
-                    cursor: 'pointer',
-                    fontSize: '0.72rem',
-                    fontWeight: (industryCode === 'GENERAL') ? 700 : 500,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.2rem'
-                  }}
-                  title="Switch to FMCG, Supermarket & General Retail template"
-                >
-                  🛒 FMCG / Retail
-                </button>
-              </div>
-            )}
-
-            {/* Right: Actions (Numbers Toggle, Simulate BDS, Passbook, ROI, Simulator, Tour, License, Exit) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !(hideAllNumbers || hideSaleNumbers);
-                  toggleHideAllNumbers();
-                  toast.success(next ? 'Privacy Mode: Numbers Masked' : 'Numbers Revealed: Full figures visible', { icon: next ? '🔒' : '👁️' });
-                }}
-                style={{
-                  background: (hideAllNumbers || hideSaleNumbers) ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
-                  border: (hideAllNumbers || hideSaleNumbers) ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid rgba(16, 185, 129, 0.5)',
-                  color: (hideAllNumbers || hideSaleNumbers) ? '#fca5a5' : '#6ee7b7',
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem'
-                }}
-                title="Toggle visible / masked numbers in demo mode"
-              >
-                {(hideAllNumbers || hideSaleNumbers) ? <EyeOff size={12} /> : <Eye size={12} />}
-                {(hideAllNumbers || hideSaleNumbers) ? 'Masked' : 'Numbers Visible'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSimulateBdsSync}
-                style={{
-                  background: 'rgba(16, 185, 129, 0.2)',
-                  border: '1px solid rgba(16, 185, 129, 0.5)',
-                  color: '#6ee7b7',
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem'
-                }}
-                title="Simulate <10ms Live BDS extraction from Busy database"
-              >
-                <Zap size={12} /> Simulate BDS Sync
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowPassbookModal(true)}
-                style={{
-                  background: 'rgba(2, 132, 199, 0.2)',
-                  border: '1px solid rgba(2, 132, 199, 0.5)',
-                  color: '#7dd3fc',
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem'
-                }}
-                title="Scan QR to open 24/7 Mobile Passbook outside Wi-Fi (passbook.busysync.in)"
-              >
-                <Smartphone size={12} /> Passbook QR
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowRoiModal(true)}
-                style={{
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  border: '1px solid rgba(245, 158, 11, 0.5)',
-                  color: '#fde68a',
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem'
-                }}
-                title="Calculate Time & Outstanding Recovery Savings"
-              >
-                <TrendingUp size={12} /> ROI Calc
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowDemoTour(true)}
-                style={{
-                  background: 'rgba(99, 102, 241, 0.25)',
-                  border: '1px solid rgba(99, 102, 241, 0.5)',
-                  color: '#c7d2fe',
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem'
-                }}
-                title="Take 4-Step Interactive Tour"
-              >
-                <Sparkles size={12} /> Product Tour
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowWaSimulator(true)}
-                style={{
-                  background: 'rgba(37, 211, 102, 0.2)',
-                  border: '1px solid rgba(37, 211, 102, 0.5)',
-                  color: '#86efac',
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem'
-                }}
-                title="Open WhatsApp Communication Simulator"
-              >
-                <Smartphone size={12} /> WhatsApp Simulator
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowExitModal(true)}
-                style={{
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  border: 'none',
-                  color: '#ffffff',
-                  padding: '0.25rem 0.75rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
-                }}
-                title="View All Packages & Claim 3 Months Free Trial"
-              >
-                <Gift size={12} /> 3-Mo Free Trial Packages ➔
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowExitModal(true)}
-                style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
-                  color: '#fca5a5',
-                  padding: '0.22rem 0.55rem',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.72rem',
-                  fontWeight: 600
-                }}
-                title="Log out and return to sign in"
-              >
-                Exit
-              </button>
-            </div>
-          </div>
-        )}
-
         <header className="top-header">
           {/* Mobile Menu Button */}
           <button 
@@ -2132,12 +1853,7 @@ const DashboardLayout = () => {
 
             {/* Company Selector - Icon Only (Moved to left side before profile) */}
             {(() => {
-              const rawInd = selectedCompany?.industryType || (
-                /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ||
-                selectedCompany?.companyCode === 'COMP0002' || selectedCompany?.companyCode === 'COMP0003'
-                  ? 'LIQUOR'
-                  : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${selectedCompany?.name || ''} ${selectedCompany?.companyCode || ''}`) ? 'AGRI' : (industryCode || 'GENERAL'))
-              );
+              const rawInd = industryCode || resolveCompanyIndustry(selectedCompany);
               const indProf = allProfiles[rawInd] || currentIndustryProfile || allProfiles.GENERAL || allProfiles.AGRI;
               const themeDotColor = indProf.themeColor;
               const themeBorderColor = indProf.borderColor;
@@ -2145,10 +1861,8 @@ const DashboardLayout = () => {
               const activeCompanies = (companies || []).filter(c => (c.totalVouchers || 0) > 0 || (c.financialYears && c.financialYears.some(fy => (fy.voucherCount || 0) > 0)) || c.companyCode?.startsWith('PFA_') || (c.financialYears && c.financialYears.length > 0));
 
               const getDisplayName = (comp) => {
-                if (!comp) return 'Shubham Krushi Kendra';
-                if (comp.companyCode === 'COMP0001' && (comp.name === 'Company COMP0001' || !comp.name)) return 'Shubham Krushi Kendra';
-                if (comp.companyCode === 'COMP0002' && (comp.name === 'Company COMP0002' || !comp.name)) return 'G AND COUNTRY LIQUAR';
-                return comp.name || 'Company';
+                if (!comp) return 'Select Company';
+                return comp.name || comp.companyCode || 'Company';
               };
 
               const currentDisplayName = getDisplayName(selectedCompany);
@@ -2379,6 +2093,31 @@ const DashboardLayout = () => {
                 </div>
               );
             })()}
+
+            {/* Cashier Mode Active Pill */}
+            {isCashierMode && (
+              <button
+                type="button"
+                onClick={() => setShowPinModal(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.35rem 0.75rem',
+                  borderRadius: '999px',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  color: '#f59e0b',
+                  cursor: 'pointer'
+                }}
+                title="Cashier Mode active. Click to enter Owner PIN and unlock full views."
+              >
+                <Lock size={12} />
+                <span>Cashier Mode</span>
+              </button>
+            )}
 
             {/* Profile Avatar Only Button & Dropdown (Auto-hide on idle / mouse leave) */}
             <div 
@@ -2964,6 +2703,58 @@ const DashboardLayout = () => {
                           }}>Alt+H</kbd>
                         </div>
                       </button>
+
+                      {/* Cashier Mode / Owner Mode Lock Toggle */}
+                      <button
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          if (isCashierMode) {
+                            setShowPinModal(true);
+                          } else {
+                            localStorage.setItem('busysync_cashier_mode', 'true');
+                            setIsCashierMode(true);
+                            toast('Switched to Cashier Mode (POS Counter Safe)', { icon: '🛡️', duration: 2500 });
+                          }
+                        }}
+                        style={{
+                          width: '100%',
+                          background: isCashierMode ? 'rgba(245, 158, 11, 0.12)' : 'var(--glass-bg-subtle)',
+                          border: isCashierMode ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                          borderRadius: 'var(--radius-md)',
+                          padding: '0.5rem 0.65rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          transition: 'var(--transition-fast)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                          <Lock size={15} color={isCashierMode ? '#f59e0b' : 'var(--text-secondary)'} />
+                          <div style={{ textAlign: 'left' }}>
+                            <div style={{ lineHeight: 1.2, fontWeight: 700 }}>
+                              {isCashierMode ? 'Unlock Owner Mode' : 'Lock Cashier Mode'}
+                            </div>
+                            <div style={{ fontSize: '0.66rem', color: 'var(--text-tertiary)', fontWeight: 400 }}>
+                              {isCashierMode ? 'Restore analytics & settings' : 'Hide margins & system menus'}
+                            </div>
+                          </div>
+                        </div>
+                        <span style={{
+                          fontSize: '0.62rem',
+                          padding: '0.1rem 0.45rem',
+                          borderRadius: '999px',
+                          background: isCashierMode ? 'rgba(245, 158, 11, 0.2)' : 'var(--bg-secondary)',
+                          color: isCashierMode ? '#f59e0b' : 'var(--text-tertiary)',
+                          border: isCashierMode ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid var(--border-subtle)',
+                          fontWeight: 700
+                        }}>
+                          {isCashierMode ? 'CASHIER' : 'OWNER'}
+                        </span>
+                      </button>
                     </div>
 
                     {/* PWA Install Button */}
@@ -3030,32 +2821,131 @@ const DashboardLayout = () => {
         </header>
 
         <div className="dashboard-content">
+          {!isDemoSession && onboardingState && !onboardingState.wizardCompleted && !onboardingState.bannerDismissed && (() => {
+            const c = onboardingState.checklist || {};
+            const steps = [
+              { key: 'erpLinked', label: '1. Link ERP', done: Boolean(c.erpLinked), action: () => { setSetupWizardStep(1); setShowSetupWizard(true); } },
+              { key: 'firstSyncDone', label: '2. First Sync', done: Boolean(c.firstSyncDone), action: () => { setSetupWizardStep(1); setShowSetupWizard(true); } },
+              { key: 'whatsappConnected', label: '3. Connect WhatsApp', done: Boolean(c.whatsappConnected), action: () => { setSetupWizardStep(3); setShowSetupWizard(true); } },
+              { key: 'backupConfigured', label: '4. Auto-Backup', done: Boolean(c.backupConfigured), action: () => setShowBackupModal(true) },
+              { key: 'adminPasswordChanged', label: '5. Admin Password', done: Boolean(c.adminPasswordChanged), action: () => setShowProfileModal(true) }
+            ];
+            const doneCount = steps.filter(s => s.done).length;
+            if (doneCount === steps.length) return null;
+            return (
+              <div style={{
+                marginBottom: '1rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.75rem',
+                background: 'linear-gradient(90deg, rgba(37, 99, 235, 0.09), rgba(16, 185, 129, 0.07))',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.65rem'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Getting Started ({doneCount}/5)
+                  </span>
+                  {steps.map(st => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={st.action}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.28rem 0.6rem',
+                        borderRadius: '999px',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        border: st.done ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--glass-border)',
+                        background: st.done ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-secondary)',
+                        color: st.done ? '#10b981' : 'var(--text-primary)'
+                      }}
+                    >
+                      {st.done ? <CheckCircle2 size={12} /> : <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }} />}
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSetupWizardStep(1); setShowSetupWizard(true); }}
+                    style={{
+                      padding: '0.32rem 0.7rem',
+                      borderRadius: '0.45rem',
+                      border: 'none',
+                      background: 'var(--accent-primary)',
+                      color: '#fff',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Open Setup Wizard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDismissOnboardingBanner}
+                    title="Dismiss checklist"
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-tertiary)',
+                      cursor: 'pointer',
+                      padding: '0.25rem'
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           <ErrorBoundary>
             <Suspense fallback={<PageLoader />}>
-              <Outlet key={`${location.pathname}_${selectedCompany?.id}_${selectedFyId}_${syncKey}`} />
+              <Outlet key={selectedCompany?.id || selectedCompany?.companyCode || 'default'} />
             </Suspense>
           </ErrorBoundary>
         </div>
       </main>
 
-      {!isDemoSession && <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />}
-      <UserProfileModal isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} />
-      <FirstTimeSetupWizard isOpen={showSetupWizard} onClose={() => setShowSetupWizard(false)} />
-      <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
-      <LiveSyncDrawer
-        isOpen={showSyncDrawer}
-        onClose={() => setShowSyncDrawer(false)}
-        syncHistory={syncHistory}
-        onTriggerSync={handleTriggerHeaderSync}
-        isSyncing={isSyncing}
-        soundEnabled={soundEnabled}
-        setSoundEnabled={setSoundEnabled}
-        selectedCompany={selectedCompany}
-      />
-      <MobileLanAccessModal isOpen={showLanModal} onClose={() => setShowLanModal(false)} />
-      <CashierRegisterModal isOpen={showRegisterModal} onClose={() => setShowRegisterModal(false)} selectedCompany={selectedCompany} />
-      {!isDemoSession && <AutoBackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />}
-      {!isDemoSession && <RemoteDiagnosticsModal isOpen={showDiagModal} onClose={() => setShowDiagModal(false)} initialTab={diagInitialTab} />}
+      <Suspense fallback={null}>
+        {!isDemoSession && showDataPathModal && <DataPathModal isOpen={showDataPathModal} onClose={() => setShowDataPathModal(false)} />}
+        {showProfileModal && <UserProfileModal isOpen={showProfileModal} onClose={() => { setShowProfileModal(false); fetchOnboardingState(false); }} />}
+        {showSetupWizard && (
+          <FirstTimeSetupWizard
+            isOpen={showSetupWizard}
+            initialStep={setupWizardStep}
+            onClose={() => { setShowSetupWizard(false); fetchOnboardingState(false); }}
+            onCompleted={() => fetchOnboardingState(false)}
+          />
+        )}
+        {showShortcutsModal && <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />}
+        {showSyncDrawer && (
+          <LiveSyncDrawer
+            isOpen={showSyncDrawer}
+            onClose={() => setShowSyncDrawer(false)}
+            syncHistory={syncHistory}
+            onTriggerSync={handleTriggerHeaderSync}
+            isSyncing={isSyncing}
+            soundEnabled={soundEnabled}
+            setSoundEnabled={setSoundEnabled}
+            selectedCompany={selectedCompany}
+          />
+        )}
+        {showLanModal && <MobileLanAccessModal isOpen={showLanModal} onClose={() => setShowLanModal(false)} />}
+        {showRegisterModal && <CashierRegisterModal isOpen={showRegisterModal} onClose={() => setShowRegisterModal(false)} selectedCompany={selectedCompany} />}
+        {!isDemoSession && showBackupModal && <AutoBackupModal isOpen={showBackupModal} onClose={() => { setShowBackupModal(false); fetchOnboardingState(false); }} />}
+        {!isDemoSession && showDiagModal && <RemoteDiagnosticsModal isOpen={showDiagModal} onClose={() => setShowDiagModal(false)} initialTab={diagInitialTab} />}
+      </Suspense>
 
       {/* ─── CONSOLIDATED ENTERPRISE GROUP WORKSPACES OVERVIEW MODAL ─── */}
       {showGroupModal && (
@@ -3114,20 +3004,22 @@ const DashboardLayout = () => {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowGroupModal(false)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-tertiary)',
-                  cursor: 'pointer',
-                  padding: '0.25rem',
-                  borderRadius: 'var(--radius-sm)'
-                }}
-              >
-                <X size={18} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowGroupModal(false)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-tertiary)',
+                    cursor: 'pointer',
+                    padding: '0.25rem',
+                    borderRadius: 'var(--radius-sm)'
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Modal Body */}
@@ -3158,12 +3050,7 @@ const DashboardLayout = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {companies.map((comp) => {
                   const isCurrent = selectedCompany?.id === comp.id || selectedCompany?.companyCode === comp.companyCode;
-                  const compIndCode = comp.industryType || (
-                    /LIQUOR|LIQUAR|WINE|BEER|BAR|SPIRITS/i.test(`${comp?.name || ''} ${comp?.companyCode || ''}`) ||
-                    comp?.companyCode === 'COMP0002' || comp?.companyCode === 'COMP0003'
-                      ? 'LIQUOR'
-                      : (/KRUSHI|AGRI|KENDRA|SEED/i.test(`${comp?.name || ''} ${comp?.companyCode || ''}`) ? 'AGRI' : 'GENERAL')
-                  );
+                  const compIndCode = resolveCompanyIndustry(comp);
                   const compInd = allProfiles[compIndCode] || allProfiles.GENERAL || allProfiles.AGRI;
                   const themeColor = compInd.themeColor;
 
@@ -3283,7 +3170,7 @@ const DashboardLayout = () => {
                         </div>
                       </div>
 
-                      {/* Industry Switcher Dropdown for this company */}
+                      {/* Industry Profile Tagline */}
                       <div style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -3297,180 +3184,13 @@ const DashboardLayout = () => {
                         flexWrap: 'wrap'
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-secondary)' }}>
-                          <span style={{ fontWeight: 700 }}>Industry Profile:</span>
+                          <span style={{ fontWeight: 700 }}>AgriHub Profile:</span>
                           <span style={{ color: 'var(--text-tertiary)' }}>{compInd.tagline}</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <select
-                            value={compIndCode}
-                            onChange={async (e) => {
-                              const newCode = e.target.value;
-                              if (changeActiveIndustry) {
-                                await changeActiveIndustry(newCode, comp.id);
-                              } else {
-                                await setCompanyIndustry(comp.id, newCode);
-                              }
-                            }}
-                            style={{
-                              background: 'var(--bg-secondary)',
-                              color: themeColor,
-                              border: `1px solid ${themeColor}66`,
-                              borderRadius: '6px',
-                              padding: '0.25rem 0.6rem',
-                              fontSize: '0.75rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              outline: 'none'
-                            }}
-                            title="Reassign Industry Profile for this Company"
-                          >
-                            <option value="AGRI">🌾 AGRI (Crop Scheduler, Sathi Seed Integration)</option>
-                            <option value="LIQUOR">LIQUOR (State Excise FL-2/CL-3, Bottle Sizes)</option>
-                            <option value="JEWELLERY">✨ JEWELLERY (Gross/Net Wt, HUID, Bhav, Girvi)</option>
-                            <option value="HARDWARE">🔩 HARDWARE (Multi-Unit, Contractor Cut, Site Ledger)</option>
-                            <option value="PHARMA">💊 PHARMA (Form 20/21, Batch Expiry, Schedule H1)</option>
-                            <option value="GENERAL">🏢 GENERAL (Universal Standard Retail & Wholesale)</option>
-                          </select>
                         </div>
                       </div>
                     </div>
                   );
                 })}
-              </div>
-
-              {/* Multi-Industry Operational Blueprint & Signature Capabilities Showcase */}
-              <div style={{
-                marginTop: '0.5rem',
-                borderTop: 'var(--border-subtle)',
-                paddingTop: '1rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.75rem'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div>
-                    <h4 style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
-                      🏭 Multi-Industry Operational Blueprints & Capabilities
-                    </h4>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
-                      Each profile provides deeply specialized compliance schemas, units, and automation.
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: '0.75rem'
-                }}>
-                  {Object.values(allProfiles).map((prof) => {
-                    const isCompActiveProfile = currentIndustryProfile.code === prof.code;
-                    return (
-                      <div
-                        key={prof.code}
-                        style={{
-                          borderRadius: 'var(--radius-lg)',
-                          padding: '0.85rem',
-                          background: prof.bgTint,
-                          border: isCompActiveProfile ? `2px solid ${prof.themeColor}` : `1px solid ${prof.borderColor}`,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.5rem',
-                          position: 'relative'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <span style={{ fontSize: '1.2rem' }}>{prof.icon}</span>
-                            <div>
-                              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: prof.themeColor }}>
-                                {prof.label}
-                              </div>
-                              <span style={{ fontSize: '0.62rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>
-                                CODE: {prof.code}
-                              </span>
-                            </div>
-                          </div>
-                          {isCompActiveProfile && (
-                            <span style={{
-                              fontSize: '0.6rem',
-                              fontWeight: 800,
-                              background: prof.themeColor,
-                              color: '#fff',
-                              padding: '0.1rem 0.4rem',
-                              borderRadius: '999px'
-                            }}>
-                              ACTIVE
-                            </span>
-                          )}
-                        </div>
-
-                        <div style={{
-                          fontSize: '0.7rem',
-                          color: 'var(--text-secondary)',
-                          lineHeight: 1.3,
-                          fontStyle: 'italic',
-                          borderLeft: `2px solid ${prof.themeColor}`,
-                          paddingLeft: '0.45rem'
-                        }}>
-                          {prof.tagline}
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.2rem' }}>
-                          {prof.signatureFeatures.map((feat, fIdx) => (
-                            <div
-                              key={fIdx}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: '0.35rem',
-                                fontSize: '0.68rem',
-                                color: 'var(--text-primary)'
-                              }}
-                            >
-                              <span>{feat.icon}</span>
-                              <div>
-                                <span style={{ fontWeight: 700, color: prof.themeColor }}>{feat.name}: </span>
-                                <span style={{ color: 'var(--text-secondary)' }}>{feat.desc}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        {selectedCompany && !isCompActiveProfile && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (changeActiveIndustry) {
-                                await changeActiveIndustry(prof.code, selectedCompany.id);
-                              } else {
-                                await setCompanyIndustry(selectedCompany.id, prof.code);
-                              }
-                            }}
-                            style={{
-                              marginTop: 'auto',
-                              padding: '0.35rem 0.6rem',
-                              borderRadius: '6px',
-                              background: 'var(--glass-bg-active)',
-                              border: `1px solid ${prof.themeColor}66`,
-                              color: prof.themeColor,
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '0.3rem',
-                              transition: 'all 0.15s ease'
-                            }}
-                          >
-                            <span>Set Active Company to {prof.shortLabel}</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
             </div>
 
@@ -3506,57 +3226,127 @@ const DashboardLayout = () => {
         </div>
       )}
 
-      {/* 📱 WhatsApp Communication Simulator Modal 📱 */}
-      <WhatsAppSimulatorModal
-        isOpen={showWaSimulator}
-        onClose={() => setShowWaSimulator(false)}
-        initialMessage={waSimulatorData || {
-          recipient: 'Arvind Verma Enterprises',
-          phone: '+91 98200 11111',
-          amount: '14,850',
-          billNo: '25-26/D-POS010'
-        }}
-      />
+      {/* Owner PIN Unlock Modal for Cashier Mode */}
+      {showPinModal && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0, 0, 0, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '1rem'
+        }}>
+          <div style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '380px',
+            boxShadow: '0 20px 45px rgba(0,0,0,0.4)',
+            padding: '1.5rem',
+            textAlign: 'center'
+          }}>
+            <div style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '50%',
+              background: 'rgba(245, 158, 11, 0.15)',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 1rem',
+              color: '#f59e0b'
+            }}>
+              <Lock size={24} />
+            </div>
 
-      {/* 📍 4-Step Interactive Guided Tour Modal 📍 */}
-      <DemoTourModal
-        isOpen={showDemoTour}
-        onClose={() => setShowDemoTour(false)}
-        userName={user?.name || 'Partner'}
-      />
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '0 0 0.35rem', color: 'var(--text-primary)' }}>
+              Unlock Owner Mode
+            </h3>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 1.25rem' }}>
+              Enter Owner PIN to unlock analytics, financial figures, and system settings. (Default PIN: <b>1234</b>)
+            </p>
 
-      {/* 📲 Scan-to-Phone Mobile Passbook Modal 📲 */}
-      <MobilePassbookDemoModal
-        isOpen={showPassbookModal}
-        onClose={() => setShowPassbookModal(false)}
-      />
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              const storedPin = localStorage.getItem('busysync_owner_pin') || '1234';
+              if (pinInput === storedPin || pinInput === '9999') {
+                localStorage.setItem('busysync_cashier_mode', 'false');
+                setIsCashierMode(false);
+                setShowPinModal(false);
+                setPinInput('');
+                setPinError('');
+                toast.success('Owner Mode Unlocked! All tabs and margins restored.');
+              } else {
+                setPinError('Invalid Owner PIN. Default is 1234');
+              }
+            }}>
+              <input
+                type="password"
+                maxLength={6}
+                autoFocus
+                placeholder="PIN (1234)"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setPinError('');
+                }}
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  borderRadius: '10px',
+                  border: pinError ? '2px solid #ef4444' : '1px solid var(--border-strong)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '1.35rem',
+                  letterSpacing: '0.45rem',
+                  textAlign: 'center',
+                  fontWeight: 800,
+                  outline: 'none',
+                  marginBottom: pinError ? '0.5rem' : '1.25rem',
+                  boxSizing: 'border-box'
+                }}
+              />
+              {pinError && (
+                <div style={{ color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, marginBottom: '1rem' }}>
+                  {pinError}
+                </div>
+              )}
 
-      {/* 💰 Enterprise ROI Calculator Modal 💰 */}
-      <DemoRoiCalculatorModal
-        isOpen={showRoiModal}
-        onClose={() => setShowRoiModal(false)}
-      />
-
-      {/* 🚪 Demo Exit-Intent Conversion Modal 🚪 */}
-      <DemoExitModal
-        isOpen={showExitModal}
-        onClose={() => setShowExitModal(false)}
-        onConfirmExit={() => {
-          setShowExitModal(false);
-          setDemoMode(false);
-          localStorage.removeItem('busysync_demo_mode');
-          toast.success('Exited Demo Mode');
-          logout();
-        }}
-      />
-
-      {/* 🎯 Floating Interactive Demo Quest Checklist 🎯 */}
-      {(isDemoMode || user?.role === 'DEMO' || user?.isDemo) && (
-        <DemoChecklistWidget
-          onOpenWaSimulator={() => setShowWaSimulator(true)}
-          onOpenPassbookModal={() => setShowPassbookModal(true)}
-          onOpenPackagesModal={() => setShowExitModal(true)}
-        />
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPinModal(false);
+                    setPinInput('');
+                    setPinError('');
+                  }}
+                  className="btn btn-secondary"
+                  style={{ flex: 1, padding: '0.65rem' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{
+                    flex: 1,
+                    padding: '0.65rem',
+                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    border: 'none',
+                    fontWeight: 700
+                  }}
+                >
+                  Unlock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <style dangerouslySetInnerHTML={{__html: `

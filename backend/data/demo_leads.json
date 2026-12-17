@@ -1,8 +1,30 @@
 [
   {
-    "name": "shubham",
-    "phone": "918928313708",
-    "tenDigits": "8928313708",
+    "name": "Lalit Bhendarkar",
+    "phone": "917821940865",
+    "tenDigits": "7821940865",
+    "otp": "702111",
+    "verified": true,
+    "lastOtpSentAt": "2026-11-12T06:22:01.810Z",
+    "createdAt": "2026-11-12T06:22:01.812Z",
+    "verifiedAt": "2026-11-12T06:22:19.350Z",
+    "updatedAt": "2026-11-12T06:22:19.350Z"
+  },
+  {
+    "name": "SUCHIKET",
+    "phone": "919021497512",
+    "tenDigits": "9021497512",
+    "otp": "937619",
+    "verified": true,
+    "lastOtpSentAt": "2026-11-07T07:40:35.005Z",
+    "createdAt": "2026-11-07T07:40:35.006Z",
+    "verifiedAt": "2026-11-07T07:40:47.496Z",
+    "updatedAt": "2026-11-07T07:40:47.497Z"
+  },
+  {
+    "name": "Demo User",
+    "phone": "919876543210",
+    "tenDigits": "9876543210",
     "verified": true,
     "lastOtpSentAt": "2026-10-28T11:06:32.748Z",
     "createdAt": "2026-10-28T08:57:48.631Z",

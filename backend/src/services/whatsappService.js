@@ -11,6 +11,7 @@ try {
 } catch (_) {}
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const spintaxAi = require('../utils/spintaxAi');
 const whatsappLogoutLogger = require('../utils/whatsappLogoutLogger');
 
 function getChromeExecutablePath() {
@@ -1016,10 +1017,10 @@ class WhatsAppService {
       this.chatbotSessions.set(sessionKey, { level: 'MAIN_MENU', updatedAt: Date.now() });
 
       const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-      const shopName = syncSettings?.shopName || 'Krushak Krushi Kendra';
+      const shopName = syncSettings?.shopName || 'BusySync Business';
 
       const rootNodes = activeNodes.filter(n => !n.parentKey);
-      let menuText = `*Welcome to ${shopName}!* 🌾\n_Your Trusted Agricultural Partner_\n\nPlease select an option by replying with a number:\n\n`;
+      let menuText = `*Welcome to ${shopName}!*\n\nPlease select an option by replying with a number:\n\n`;
 
       rootNodes.forEach(n => {
         menuText += `${n.triggerKey}️⃣ *${n.title}*\n`;
@@ -1085,8 +1086,8 @@ class WhatsAppService {
     // Default TEXT_REPLY
     let textOut = node.replyText || `*${node.title}*`;
     const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } });
-    textOut = textOut.replace(/{{shopName}}/g, syncSettings?.shopName || 'Krushak Krushi Kendra');
-    textOut = textOut.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '+91 98765 43210');
+    textOut = textOut.replace(/{{shopName}}/g, syncSettings?.shopName || 'BusySync Business');
+    textOut = textOut.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '');
 
     await this.sendReply(msg, targetJid, textOut);
     await this.logChatbotInteraction(mobileNo, rawText, textOut);
@@ -1283,8 +1284,8 @@ Working Hours: *9:00 AM - 7:00 PM*
 
 _Reply 0 to return to Main Menu._`;
 
-    textOut = textOut.replace(/{{shopName}}/g, syncSettings?.shopName || 'Krushak Krushi Kendra');
-    textOut = textOut.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '+91 98765 43210');
+    textOut = textOut.replace(/{{shopName}}/g, syncSettings?.shopName || 'BusySync Business');
+    textOut = textOut.replace(/{{shopPhone}}/g, syncSettings?.shopPhone || '');
 
     await this.sendReply(msg, targetJid, textOut);
     await this.logChatbotInteraction(mobileNo, rawText, textOut);
@@ -1335,7 +1336,8 @@ _Reply 0 to return to Main Menu._`;
       }
 
       // 2. Fetch the ledger data securely from our own local API
-      const apiUrl = `http://127.0.0.1:3001/api/dashboards/party-ledger?accountCode=${encodeURIComponent(account.masterCode)}`;
+      const localPort = process.env.PORT || 3001;
+      const apiUrl = `http://127.0.0.1:${localPort}/api/dashboards/party-ledger?accountCode=${encodeURIComponent(account.masterCode)}`;
       const response = await fetch(apiUrl);
       
       if (!response.ok) {
@@ -1570,16 +1572,50 @@ _Reply 0 to return to Main Menu._`;
     if (!text || typeof text !== 'string') return text;
     if (setting?.spintaxEnabled === false) return text;
 
-    // 1. Resolve Spintax format: {Hello|Hi|Greetings|Dear}
-    let processed = text.replace(/\{([^{}]+)\}/g, (match, choices) => {
-      const parts = choices.split('|');
-      return parts[Math.floor(Math.random() * parts.length)].trim();
+    return spintaxAi.processSpintax(text, {
+      spintaxEnabled: setting?.spintaxEnabled !== false,
+      spintaxAiEnabled: setting?.spintaxAiEnabled !== false,
+      addSalt: true
     });
+  }
 
-    // 2. Dynamic Invisible Fingerprint Variator (Prevents hash-based spam detection)
-    const zeroWidthChars = ['\u200B', '\u200C', '\u200D', '\uFEFF'];
-    const randomSalt = Array.from({ length: 3 }, () => zeroWidthChars[Math.floor(Math.random() * zeroWidthChars.length)]).join('');
-    return processed + randomSalt;
+  calculateWarmupStatus(setting, sentTodayCount = 0) {
+    const isEnabled = setting?.warmupEnabled !== false;
+    let startDate = setting?.warmupStartDate ? new Date(setting.warmupStartDate) : null;
+    if (!startDate || isNaN(startDate.getTime())) {
+      startDate = new Date();
+    }
+
+    const now = new Date();
+    const diffTime = Math.max(0, now.getTime() - startDate.getTime());
+    const dayIndex = Math.min(Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1, 30);
+
+    // Automated Warm-Up Schedule (Day 1: 50 -> Day 2: 100 -> Day 3: 200 -> Day 4: 400 -> Day 5: 600 -> Day 6: 800 -> Day 7+: 1,000+)
+    const schedule = {
+      1: 50,
+      2: 100,
+      3: 200,
+      4: 400,
+      5: 600,
+      6: 800
+    };
+
+    const isGraduated = dayIndex >= 7;
+    const effectiveCeiling = isEnabled 
+      ? (schedule[dayIndex] || setting?.warmupCustomCeiling || setting?.dailyCeilingLimit || 1000)
+      : (setting?.dailyCeilingLimit || 200);
+
+    return {
+      warmupEnabled: isEnabled,
+      warmupStartDate: startDate.toISOString(),
+      currentDay: dayIndex,
+      isGraduated,
+      dailyCeiling: effectiveCeiling,
+      sentToday: sentTodayCount,
+      remaining: Math.max(0, effectiveCeiling - sentTodayCount),
+      progressPercent: Math.min(100, Math.round((sentTodayCount / effectiveCeiling) * 100)),
+      schedule
+    };
   }
 
   async simulateHumanPresenceAndTyping(chatId, text, setting) {
@@ -1649,17 +1685,23 @@ _Reply 0 to return to Main Menu._`;
   async getAdaptivePacingDelay(chatId, setting) {
     if (setting?.antiBanEnabled === false) return 0;
 
-    const minDelay = setting?.minDelaySeconds || 15;
-    const maxDelay = setting?.maxDelaySeconds || 45;
-    let baseDelay = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
+    // Dynamic delay jitter: 4 to 14 seconds (randomized Gaussian/uniform with fractional micro-jitter)
+    const minDelay = setting?.minDelaySeconds !== undefined ? setting.minDelaySeconds : 4;
+    const maxDelay = setting?.maxDelaySeconds !== undefined ? setting.maxDelaySeconds : 14;
+    const min = Math.min(minDelay, maxDelay);
+    const max = Math.max(minDelay, maxDelay);
+
+    let baseDelay = Math.floor(Math.random() * (max - min + 1)) + min;
+    const microJitter = Math.floor(Math.random() * 950) / 1000;
+    baseDelay += microJitter;
 
     try {
-      if (this.client) {
+      if (this.client && chatId) {
         const contact = await this.client.getContactById(chatId).catch(() => null);
         if (contact && contact.isMyContact === false) {
-          const extra = setting?.unsavedNumberDelayExtra || 15;
+          const extra = setting?.unsavedNumberDelayExtra || 4;
           baseDelay += extra;
-          console.log(`[Anti-Ban Engine] Recipient ${chatId} is not in saved contacts. Applying unsaved number safety buffer (+${extra}s -> Total ${baseDelay}s)`);
+          console.log(`[Anti-Ban Engine] Recipient ${chatId} is not in saved contacts. Applying safety buffer (+${extra}s -> Total ${baseDelay.toFixed(2)}s)`);
         }
       }
     } catch  {}
@@ -1809,7 +1851,8 @@ _Reply 0 to return to Main Menu._`;
         return;
       }
 
-      const shopName = setting?.shopName || 'Shubham Krushi Kendra';
+      const fallbackComp = await prisma.company.findFirst().catch(() => null);
+      const shopName = setting?.shopName || fallbackComp?.name || 'Our Store';
       const promptTemplate = setting?.feedbackPromptTemplate || 
         "Namaste {{customerName}} ji 🙏\n\nThank you for shopping with *{{shopName}}* on {{voucherDate}} (Bill #{{voucherNo}}).\n\nHow was your experience today? Please reply with a rating from *1 to 5*:\n\n⭐ 5 - Excellent\n⭐ 4 - Good\n⭐ 3 - Average\n⭐ 2 - Below Average\n⭐ 1 - Poor\n\nYour feedback helps us serve you better!";
 
@@ -1885,7 +1928,8 @@ _Reply 0 to return to Main Menu._`;
       if (!rating) return false;
 
       const setting = await prisma.googleReviewSetting.findUnique({ where: { id: 'default' } });
-      const shopName = setting?.shopName || 'Shubham Krushi Kendra';
+      const fallbackComp = await prisma.company.findFirst().catch(() => null);
+      const shopName = setting?.shopName || fallbackComp?.name || 'Our Store';
       const reviewUrl = setting?.googleReviewLink || '';
 
       // Update feedback record
@@ -1941,7 +1985,7 @@ _Reply 0 to return to Main Menu._`;
       let persistentMediaUrl = mediaUrl;
 
       // If mediaUrl is a local file, copy it into persistent queued_media folder so it doesn't get unlinked
-      if (mediaUrl && (typeof mediaUrl === 'string' && fs.existsSync(mediaUrl) || Buffer.isBuffer(mediaUrl))) {
+      if (mediaUrl && typeof mediaUrl === 'string' && fs.existsSync(mediaUrl)) {
         try {
           const queueDir = path.resolve(__dirname, '../../../backend/uploads/queued_media');
           if (!fs.existsSync(queueDir)) {
@@ -2014,7 +2058,108 @@ _Reply 0 to return to Main Menu._`;
     }
   }
 
+  /**
+   * Official Meta WhatsApp Cloud API Text Dispatch
+   */
+  async sendViaMetaCloudApi(phone, message, options = {}) {
+    const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+    if (!setting || !setting.metaAccessToken || !setting.metaPhoneNumberId) {
+      throw new Error('Meta WhatsApp Cloud API credentials not configured');
+    }
+
+    const cleanPhone = String(phone).replace(/\D/g, '');
+    const to = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const version = setting.metaApiVersion || 'v19.0';
+    const url = `https://graph.facebook.com/${version}/${setting.metaPhoneNumberId}/messages`;
+
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: to,
+      type: 'text',
+      text: { preview_url: false, body: String(message || '') }
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${setting.metaAccessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data?.error?.message || `Meta Cloud API HTTP error ${response.status}`);
+    }
+
+    return {
+      success: true,
+      id: data?.messages?.[0]?.id || `META_${Date.now()}`,
+      provider: 'META_CLOUD_API',
+      to: to
+    };
+  }
+
+  /**
+   * Official Meta WhatsApp Cloud API Media Dispatch
+   */
+  async sendMediaViaMetaCloudApi(phone, mediaUrl, caption = '', options = {}) {
+    const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+    if (!setting || !setting.metaAccessToken || !setting.metaPhoneNumberId) {
+      throw new Error('Meta WhatsApp Cloud API credentials not configured');
+    }
+
+    const cleanPhone = String(phone).replace(/\D/g, '');
+    const to = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const version = setting.metaApiVersion || 'v19.0';
+    const url = `https://graph.facebook.com/${version}/${setting.metaPhoneNumberId}/messages`;
+
+    const isPdf = String(mediaUrl).toLowerCase().endsWith('.pdf') || options.isPdf;
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: to,
+      type: isPdf ? 'document' : 'image',
+      ...(isPdf
+        ? { document: { link: mediaUrl, caption: caption || '', filename: options.fileName || 'document.pdf' } }
+        : { image: { link: mediaUrl, caption: caption || '' } })
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${setting.metaAccessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data?.error?.message || `Meta Cloud API HTTP error ${response.status}`);
+    }
+
+    return {
+      success: true,
+      id: data?.messages?.[0]?.id || `META_MEDIA_${Date.now()}`,
+      provider: 'META_CLOUD_API',
+      to: to
+    };
+  }
+
   async sendMessage(phone, message, type = 'SYSTEM', options = {}) {
+    // 1. Dual Gateway Check: Check if Official Meta Cloud API is enabled or explicitly requested
+    try {
+      const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+      if (options.forceMetaCloudApi || (setting && setting.metaCloudApiEnabled && setting.metaAccessToken)) {
+        return await this.sendViaMetaCloudApi(phone, message, options);
+      }
+    } catch (metaErr) {
+      console.warn('[WhatsAppService] Meta Cloud API attempt failed, falling back to local gateway:', metaErr.message);
+    }
+
     let engineConfig = 'baileys';
     try {
       const cfgPath = path.resolve(__dirname, '../../data/whatsapp_engine.json');
@@ -2025,7 +2170,17 @@ _Reply 0 to return to Main Menu._`;
 
     if (engineConfig === 'baileys' || !this.client) {
       const engineManager = require('./whatsappEngineManager');
-      return await engineManager.baileysAdapter.sendMessage(phone, message, options);
+      try {
+        return await engineManager.baileysAdapter.sendMessage(phone, message, options);
+      } catch (baileysErr) {
+        // Fallback to Meta Cloud API if configured
+        const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+        if (setting && setting.metaAccessToken && setting.metaPhoneNumberId) {
+          console.log('[WhatsAppService] Baileys failed. Auto-fallback routing via Meta Cloud API...');
+          return await this.sendViaMetaCloudApi(phone, message, options);
+        }
+        throw baileysErr;
+      }
     }
 
     this.activeSendCount = (this.activeSendCount || 0) + 1;
@@ -2036,9 +2191,8 @@ _Reply 0 to return to Main Menu._`;
         return { status: 'QUEUED', queued: true, queuedMessageId: queued.id };
       }
 
-      const skipFooter = (options && (options.skipFooter || options.noFooter || options.isKrushakMedia)) ||
-        (type && (String(type).toUpperCase().includes('KRUSHAK') || String(type).toLowerCase() === 'promo')) ||
-        (options && String(options.source || '').toUpperCase().includes('KRUSHAK'));
+      const skipFooter = (options && (options.skipFooter || options.noFooter || options.skipMediaFooter)) ||
+        (type && String(type).toLowerCase() === 'promo');
 
       let setting = null;
       try {
@@ -2046,7 +2200,7 @@ _Reply 0 to return to Main Menu._`;
         if (!skipFooter && setting && setting.messageFooter) {
           message = message ? message + '\n\n' + setting.messageFooter : setting.messageFooter;
         } else if (skipFooter) {
-          console.log(`[WhatsAppService] Skipping global footer for Krushak Media message (type: ${type})`);
+          console.log(`[WhatsAppService] Skipping global footer for media/promo message (type: ${type})`);
         }
       } catch(e) { console.error('Error appending footer', e); }
 
@@ -2162,6 +2316,16 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async sendMediaMessage(phone, mediaPath, caption = '', type = 'SYSTEM', options = {}) {
+    // 1. Dual Gateway Check: Check if Official Meta Cloud API is enabled or explicitly requested
+    try {
+      const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+      if (options.forceMetaCloudApi || (setting && setting.metaCloudApiEnabled && setting.metaAccessToken)) {
+        return await this.sendMediaViaMetaCloudApi(phone, mediaPath, caption, options);
+      }
+    } catch (metaErr) {
+      console.warn('[WhatsAppService] Meta Cloud API media attempt failed, falling back to local gateway:', metaErr.message);
+    }
+
     let engineConfig = 'baileys';
     try {
       const cfgPath = path.resolve(__dirname, '../../data/whatsapp_engine.json');
@@ -2172,7 +2336,16 @@ _Reply 0 to return to Main Menu._`;
 
     if (engineConfig === 'baileys' || !this.client) {
       const engineManager = require('./whatsappEngineManager');
-      return await engineManager.baileysAdapter.sendMediaMessage(phone, mediaPath, caption, type, options);
+      try {
+        return await engineManager.baileysAdapter.sendMediaMessage(phone, mediaPath, caption, type, options);
+      } catch (baileysErr) {
+        const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+        if (setting && setting.metaAccessToken && setting.metaPhoneNumberId) {
+          console.log('[WhatsAppService] Baileys media send failed. Auto-fallback routing via Meta Cloud API...');
+          return await this.sendMediaViaMetaCloudApi(phone, mediaPath, caption, options);
+        }
+        throw baileysErr;
+      }
     }
 
     this.activeSendCount = (this.activeSendCount || 0) + 1;
@@ -2183,9 +2356,8 @@ _Reply 0 to return to Main Menu._`;
         return { status: 'QUEUED', queued: true, queuedMessageId: queued.id };
       }
 
-      const skipFooter = (options && (options.skipFooter || options.noFooter || options.isKrushakMedia)) ||
-        (type && (String(type).toUpperCase().includes('KRUSHAK') || String(type).toLowerCase() === 'promo')) ||
-        (options && String(options.source || '').toUpperCase().includes('KRUSHAK'));
+      const skipFooter = (options && (options.skipFooter || options.noFooter || options.skipMediaFooter)) ||
+        (type && String(type).toLowerCase() === 'promo');
 
       let setting = null;
       try {
@@ -2193,7 +2365,7 @@ _Reply 0 to return to Main Menu._`;
         if (!skipFooter && setting && setting.messageFooter) {
           caption = caption ? caption + '\n\n' + setting.messageFooter : setting.messageFooter;
         } else if (skipFooter) {
-          console.log(`[WhatsAppService] Skipping global footer for Krushak Media media message (type: ${type})`);
+          console.log(`[WhatsAppService] Skipping global footer for media/promo message (type: ${type})`);
         }
       } catch(e) { console.error('Error appending footer', e); }
 
@@ -2397,16 +2569,12 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async getHealthStatus() {
-    const isConnected = this.status === 'CONNECTED';
+    const currentStatus = typeof this.getStatus === 'function' ? this.getStatus() : { status: this.status };
+    const isConnected = currentStatus.status === 'CONNECTED';
     let setting = null;
     try {
       setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
     } catch  {}
-
-    const minDelay = setting?.minDelaySeconds || 15;
-    const maxDelay = setting?.maxDelaySeconds || 45;
-    const workingHours = `${setting?.workingHoursStart || '09:00'} - ${setting?.workingHoursEnd || '19:00'}`;
-    const ceilingLimit = setting?.dailyCeilingLimit || 200;
 
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -2427,15 +2595,24 @@ _Reply 0 to return to Main Menu._`;
       });
     } catch  {}
 
+    const warmup = this.calculateWarmupStatus(setting, sentToday);
+    const minDelay = setting?.minDelaySeconds !== undefined ? setting.minDelaySeconds : 4;
+    const maxDelay = setting?.maxDelaySeconds !== undefined ? setting.maxDelaySeconds : 14;
+    const workingHours = `${setting?.workingHoursStart || '09:00'} - ${setting?.workingHoursEnd || '19:00'}`;
+    const ceilingLimit = warmup?.dailyCeiling || 200;
+
     let healthScore = '100% EXCELLENT';
     if (!isConnected) healthScore = '0% DISCONNECTED';
     else if (failedToday > 10) healthScore = '75% ATTENTION NEEDED';
     else if (sentToday >= ceilingLimit) healthScore = '90% CEILING LIMIT REACHED';
 
+    const connectedNumber = currentStatus.info?.phone || currentStatus.info?.user || this.client?.info?.wid?.user || '';
+    const pushname = currentStatus.info?.pushname || this.client?.info?.pushname || 'BusySync System';
+
     return {
-      status: this.status,
-      connectedNumber: this.client?.info?.wid?.user || '',
-      pushname: this.client?.info?.pushname || 'BusySync System',
+      status: currentStatus.status || (isConnected ? 'CONNECTED' : 'DISCONNECTED'),
+      connectedNumber,
+      pushname,
       battery: '100% (Plugged In)',
       healthScore,
       sentToday,
@@ -2446,6 +2623,7 @@ _Reply 0 to return to Main Menu._`;
       maxDelaySeconds: maxDelay,
       workingHours,
       dailyCeilingLimit: ceilingLimit,
+      warmup,
       busyApiPriority: setting?.busyApiPriority || 'IMMEDIATE',
       duesPriority: setting?.duesPriority || 'HIGH',
       invoicePriority: setting?.invoicePriority || 'MEDIUM',
@@ -2453,6 +2631,7 @@ _Reply 0 to return to Main Menu._`;
       humanSimulationEnabled: setting?.humanSimulationEnabled ?? true,
       typingDelayPerCharMs: setting?.typingDelayPerCharMs || 30,
       spintaxEnabled: setting?.spintaxEnabled ?? true,
+      spintaxAiEnabled: setting?.spintaxAiEnabled ?? true,
       burstProtectionLimit: setting?.burstProtectionLimit || 8,
       burstCoolOffSeconds: setting?.burstCoolOffSeconds || 45,
       unsavedNumberDelayExtra: setting?.unsavedNumberDelayExtra || 15,
@@ -2467,7 +2646,7 @@ _Reply 0 to return to Main Menu._`;
       return { success: false, message: 'Queue is currently processing' };
     }
     
-    if (this.status !== 'CONNECTED') {
+    if (!this.isConnected) {
       console.log('QUEUE: WhatsApp not connected. Skipping.');
       return { success: false, message: 'WhatsApp not connected' };
     }
@@ -2483,9 +2662,8 @@ _Reply 0 to return to Main Menu._`;
     try {
       const setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
       const antiBanOn = setting?.antiBanEnabled ?? true;
-      const minDelay = setting?.minDelaySeconds || 15;
-      const maxDelay = setting?.maxDelaySeconds || 45;
-      const ceilingLimit = setting?.dailyCeilingLimit || 200;
+      const minDelay = setting?.minDelaySeconds !== undefined ? setting.minDelaySeconds : 4;
+      const maxDelay = setting?.maxDelaySeconds !== undefined ? setting.maxDelaySeconds : 14;
       const startWork = setting?.workingHoursStart || '09:00';
       const endWork = setting?.workingHoursEnd || '19:00';
 
@@ -2497,16 +2675,19 @@ _Reply 0 to return to Main Menu._`;
         return { success: true, message: `Outside working hours (${startWork} - ${endWork})`, count: 0 };
       }
 
-      // Check Daily Ceiling Limit
+      // Check Daily Ceiling Limit & Automated Warm-up Stage
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const sentTodayCount = await prisma.messageLog.count({
         where: { createdAt: { gte: startOfDay }, status: 'SENT' }
       }).catch(() => 0);
 
+      const warmupStatus = this.calculateWarmupStatus(setting, sentTodayCount);
+      const ceilingLimit = antiBanOn ? warmupStatus.dailyCeiling : 999999;
+
       if (antiBanOn && !specificId && sentTodayCount >= ceilingLimit) {
-        console.log(`QUEUE Anti-Ban: Daily ceiling limit of ${ceilingLimit} reached (${sentTodayCount} sent today). Pausing dispatch.`);
-        return { success: true, message: `Daily ceiling limit (${ceilingLimit}) reached`, count: 0 };
+        console.log(`QUEUE Anti-Ban: Daily ceiling limit of ${ceilingLimit} reached for Warmup Day ${warmupStatus.currentDay} (${sentTodayCount} sent today). Pausing dispatch.`);
+        return { success: true, message: `Daily ceiling limit (${ceilingLimit}) reached for Warmup Day ${warmupStatus.currentDay}`, count: 0, warmup: warmupStatus };
       }
 
       const whereClause = { status: 'PENDING' };
@@ -2600,6 +2781,17 @@ _Reply 0 to return to Main Menu._`;
         }
 
         try {
+          // Dynamic fallback: If SALES_INVOICE or PAYMENT_RECEIPT is missing mediaUrl, generate PDF on-the-fly
+          if (!msg.mediaUrl && msg.voucherId) {
+            try {
+              const pdfService = require('./pdfService');
+              if (msg.messageType === 'SALES_INVOICE' || msg.messageType === 'INVOICE') {
+                const res = await pdfService.generateVoucherPdf(msg.voucherId);
+                msg.mediaUrl = typeof res === 'string' ? res : (res?.pdfPath || null);
+              }
+            } catch (_) {}
+          }
+
           const dispatchType = msg.messageType || (msg.message ? 'SMART_MESSAGE' : 'FEEDBACK');
           if (msg.mediaUrl) {
             await this.sendMediaMessage(msg.mobileNo, msg.mediaUrl, text, dispatchType);
@@ -2866,6 +3058,10 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async getGroupParticipants(groupId) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.getGroupParticipants(groupId);
+    }
     if (this.status !== 'CONNECTED' || !this.client) {
       throw new Error('WhatsApp client is not connected');
     }
@@ -3027,6 +3223,10 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async getMultiGroupParticipants(groupIds = []) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.getMultiGroupParticipants(groupIds);
+    }
     if (this.status !== 'CONNECTED' || !this.client) {
       throw new Error('WhatsApp client is not connected');
     }
@@ -3338,6 +3538,10 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async addToGroup(groupId, mobileNo) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.addToGroup(groupId, mobileNo);
+    }
     if (this.status !== 'CONNECTED' || !this.client) {
       throw new Error('WhatsApp client is not connected');
     }
@@ -3405,6 +3609,10 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async removeParticipantFromGroup(groupId, mobileNo) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.removeParticipantFromGroup(groupId, mobileNo);
+    }
     if (this.status !== 'CONNECTED' || !this.client) {
       throw new Error('WhatsApp client is not connected');
     }
@@ -3430,6 +3638,10 @@ _Reply 0 to return to Main Menu._`;
   }
 
   async getGroupInviteLink(groupId) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.getGroupInviteLink(groupId);
+    }
     if (this.status !== 'CONNECTED' || !this.client) {
       throw new Error('WhatsApp client is not connected');
     }
@@ -3511,6 +3723,20 @@ _Reply 0 to return to Main Menu._`;
     this.initScheduled = false;
     await this.destroyExistingClient();
     this.scheduleReinit(1500);
+  }
+
+  async getGroupMetadata(groupId) {
+    const engineManager = require('./whatsappEngineManager');
+    if (engineManager && engineManager.currentEngine === 'baileys') {
+      return await engineManager.getGroupMetadata(groupId);
+    }
+    if (this.client && typeof this.client.getChatById === 'function') {
+      try {
+        const chat = await this.client.getChatById(groupId);
+        return chat ? { id: chat.id?._serialized || groupId, subject: chat.name, participants: chat.participants } : null;
+      } catch (_) {}
+    }
+    return null;
   }
 
   getLogoutLogs(limit = 5) {

@@ -63,7 +63,19 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:3001',
-        changeOrigin: true
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err, req, res) => {
+            if (!res.headersSent) {
+              res.writeHead(503, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: false,
+                error: 'Backend Server Offline or Restarting (ECONNREFUSED). Please ensure BusySync backend is running on port 3001.',
+                code: 'ECONNREFUSED'
+              }));
+            }
+          });
+        }
       },
       '/uploads': {
         target: 'http://localhost:3001',
@@ -84,6 +96,7 @@ export default defineConfig({
     }
   },
   build: {
+    cssCodeSplit: true,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {

@@ -166,7 +166,8 @@ export default function RemoteDiagnosticsModal({ isOpen, onClose, initialTab = '
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setServerStatusBanner({ type: 'success', message: data.message || 'Frontend Vite Server is ACTIVE & RUNNING on http://localhost:5173' });
+        const activeOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+        setServerStatusBanner({ type: 'success', message: data.message || `Frontend Vite Server is ACTIVE & RUNNING on ${activeOrigin}` });
         fetchTerminalLogs();
       } else {
         setServerStatusBanner({ type: 'error', message: 'Failed to launch frontend: ' + (data.error || 'Unknown error') });
@@ -876,7 +877,7 @@ _Report created via BusySync ERP Remote Sentinel_`;
                     {b.totalTriggers || 0} sub-second syncs triggered
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.4rem', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                    Watching: {b.watchedPath || 'C:\\Busy Data\\COMP0001'}
+                    Watching: {b.watchedPath || 'Not configured'}
                   </div>
                 </div>
 

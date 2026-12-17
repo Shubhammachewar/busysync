@@ -44,8 +44,10 @@ const PnlDashboard = () => {
           params.set('startDate', s.toISOString().slice(0, 10));
           params.set('endDate', now.toISOString().slice(0, 10));
         } else if (duration === 'THIS_MONTH') {
-          params.set('startDate', new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
-          params.set('endDate', now.toISOString().slice(0, 10));
+          const mStr = String(now.getMonth() + 1).padStart(2, '0');
+          const dStr = String(now.getDate()).padStart(2, '0');
+          params.set('startDate', `${now.getFullYear()}-${mStr}-01`);
+          params.set('endDate', `${now.getFullYear()}-${mStr}-${dStr}`);
         } else if (duration === 'CUSTOM' && startDate && endDate) {
           params.set('startDate', startDate);
           params.set('endDate', endDate);

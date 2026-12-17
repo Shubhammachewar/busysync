@@ -196,12 +196,21 @@ router.get('/schedule', async (req, res) => {
 // 7. Save / Create / Update an Image AdSense ad
 router.post('/ads', async (req, res) => {
   try {
-    const { id, name, image_data, image_fit, ad_placement, start_date, end_date, is_active, queue_order, in_queue, assigned_days } = req.body;
+    const {
+      id, name, image_data, image_fit, ad_placement, start_date, end_date,
+      is_active, queue_order, in_queue, assigned_days,
+      action_url, action_phone, action_label, sponsor_name, sponsor_rate_per_view,
+      company_id, target_group
+    } = req.body;
     if (!name && !image_data) {
       return res.status(400).json({ success: false, error: 'Ad Name and Image are required.' });
     }
     const savedAd = await adsenseService.saveAd({
-      id, name, image_data, image_fit, ad_placement: ad_placement || 'below_invoice', start_date, end_date, is_active, queue_order, in_queue, assigned_days
+      id, name, image_data, image_fit,
+      ad_placement: ad_placement || 'below_invoice',
+      start_date, end_date, is_active, queue_order, in_queue, assigned_days,
+      action_url, action_phone, action_label, sponsor_name, sponsor_rate_per_view,
+      company_id, target_group
     });
     const allAds = await adsenseService.getAllAds();
     const activeAd = await adsenseService.getActiveAd();
@@ -242,6 +251,62 @@ router.delete('/ads/:id', async (req, res) => {
     const upcomingSchedule = await adsenseService.getUpcomingAdSchedule(new Date().toISOString().split('T')[0], 7);
 
     return res.json({ success: true, message: 'Ad campaign deleted successfully.', ads: allAds, activeAd, queue, upcomingSchedule });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 10. Toggle Active Ad (UI alias)
+router.post('/ads/toggle-active', async (req, res) => {
+  try {
+    const { id, is_active } = req.body;
+    if (!id) return res.status(400).json({ success: false, error: 'Ad ID is required.' });
+    await adsenseService.setActiveAd(id, is_active !== undefined ? is_active : 1);
+    const activeAd = await adsenseService.getActiveAd();
+    const allAds = await adsenseService.getAllAds();
+    const queue = await adsenseService.getAdQueue();
+    const upcomingSchedule = await adsenseService.getUpcomingAdSchedule(new Date().toISOString().split('T')[0], 7);
+    return res.json({ success: true, activeAd, ads: allAds, queue, upcomingSchedule });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 11. Track Ad Impression & Click + Sponsor Performance Report
+router.post('/ads/:id/impression', async (req, res) => {
+  try {
+    const updated = await adsenseService.recordAdImpression(req.params.id);
+    return res.json({ success: true, updated });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/ads/:id/click', async (req, res) => {
+  try {
+    const ad = await adsenseService.recordAdClick(req.params.id);
+    return res.json({ success: true, ad });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/ads/:id/click', async (req, res) => {
+  try {
+    const ad = await adsenseService.recordAdClick(req.params.id);
+    if (ad && ad.action_url && /^https?:\/\//i.test(ad.action_url)) {
+      return res.redirect(ad.action_url);
+    }
+    return res.json({ success: true, ad });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/reports/sponsor-performance', async (req, res) => {
+  try {
+    const report = await adsenseService.getAdAnalytics(req.query.companyId || null);
+    return res.json({ success: true, ...report });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }

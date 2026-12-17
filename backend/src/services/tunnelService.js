@@ -4,23 +4,23 @@
  * Supports:
  * 1. QUICK: Cloudflare Quick Tunnel (Free ephemeral *.trycloudflare.com)
  * 2. CLOUDFLARE_NAMED: Cloudflare Zero Trust Named Tunnel with Token (100% Free permanent domain, e.g. passbook.yourdomain.com)
- * 3. LOCALTUNNEL: Localtunnel with fixed custom subdomain (100% Free permanent URL, e.g. https://shubhamkrushi.loca.lt)
+ * 3. LOCALTUNNEL: Localtunnel with fixed custom subdomain (100% Free permanent URL, e.g. https://yourstore.loca.lt)
  * 4. CUSTOM: Fixed Custom Domain / URL Lock (e.g. static IP, ngrok, reverse proxy, or custom domain)
  */
 
 const { spawn, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 
 function resolveCloudflaredPath() {
   const candidates = [
     path.join(__dirname, '..', '..', 'bin', 'cloudflared.exe'),
     path.join(__dirname, '..', '..', '..', 'bin', 'cloudflared.exe'),
     path.resolve(__dirname, '../../..', 'bin', 'cloudflared.exe'),
-    'C:\\Software\\BusySync\\backend\\bin\\cloudflared.exe',
-    'C:\\Software\\BusySync\\bin\\cloudflared.exe'
+    path.join(process.cwd(), 'bin', 'cloudflared.exe'),
+    path.join(process.cwd(), 'backend', 'bin', 'cloudflared.exe')
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -57,8 +57,8 @@ function killProcessTree(pid) {
 
 class TunnelService {
   constructor() {
-    this.targetUrl = process.env.TUNNEL_TARGET_URL || 'http://localhost:3001';
     this.targetPort = process.env.PORT || '3001';
+    this.targetUrl = process.env.TUNNEL_TARGET_URL || `http://localhost:${this.targetPort}`;
   }
 
   isBinaryAvailable() {
@@ -66,7 +66,7 @@ class TunnelService {
   }
 
   getPublicUrl() {
-    return publicUrl;
+    return (publicUrl && !publicUrl.includes('localhost')) ? publicUrl : 'https://passbook.busysync.in';
   }
 
   async getStatus() {
@@ -77,14 +77,16 @@ class TunnelService {
 
     const isLocked = Boolean(setting?.busyPassbookLockPermanent);
     const tunnelType = setting?.busyPassbookTunnelType || activeTunnelType || 'QUICK';
-    const effectiveBaseUrl = setting?.busyPassbookBaseUrl || publicUrl || '';
+    const effectiveBaseUrl = (setting?.busyPassbookBaseUrl && !setting.busyPassbookBaseUrl.includes('localhost'))
+      ? setting.busyPassbookBaseUrl
+      : (publicUrl || 'https://passbook.busysync.in');
     const isPermanent = isLocked || tunnelType === 'CLOUDFLARE_NAMED' || tunnelType === 'LOCALTUNNEL' || (tunnelType === 'CUSTOM' && Boolean(effectiveBaseUrl));
 
     return {
       available: this.isBinaryAvailable(),
       running: (tunnelProcess !== null && !tunnelProcess.killed) || (localtunnelInstance !== null),
       starting: isStarting,
-      publicUrl: effectiveBaseUrl || publicUrl,
+      publicUrl: effectiveBaseUrl,
       liveTunnelUrl: publicUrl,
       targetUrl: this.targetUrl,
       startedAt: startedAt,
@@ -100,7 +102,7 @@ class TunnelService {
   }
 
   async startTunnel(options = {}) {
-    // 1. Fetch current settings from database
+    // 1. Fetch current settings from database + optional pre-seeded installer tunnel_config.json
     let setting = null;
     try {
       setting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
@@ -108,11 +110,29 @@ class TunnelService {
       console.warn('[TunnelService] Failed to load setting:', e.message);
     }
 
-    const tunnelType = options.tunnelType || setting?.busyPassbookTunnelType || 'QUICK';
-    const cloudflareToken = (options.cloudflareToken || setting?.busyCloudflareTunnelToken || process.env.CLOUDFLARE_TUNNEL_TOKEN || '').trim();
-    const localtunnelSubdomain = (options.localtunnelSubdomain || setting?.busyLocaltunnelSubdomain || 'shubhamkrushi').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    let fileTunnelCfg = {};
+    try {
+      const cfgPath = path.join(__dirname, '..', '..', 'data', 'tunnel_config.json');
+      if (fs.existsSync(cfgPath)) {
+        fileTunnelCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) || {};
+      }
+    } catch (_) {}
+
+    const rawEnvToken = (process.env.CLOUDFLARE_TUNNEL_TOKEN || fileTunnelCfg.cloudflareTunnelToken || '').trim();
+    const fallbackType =
+      (process.env.CLOUDFLARE_TUNNEL_MODE || fileTunnelCfg.tunnelMode || '').trim().toUpperCase() ||
+      (rawEnvToken ? 'CLOUDFLARE_NAMED' : 'QUICK');
+
+    const tunnelType = options.tunnelType || setting?.busyPassbookTunnelType || fallbackType;
+    if (tunnelType === 'DISABLED' || fileTunnelCfg.autoStartTunnel === false && !options.tunnelType && !setting?.busyPassbookTunnelType) {
+      console.log('[TunnelService] Tunnel auto-start disabled (LAN Only mode).');
+      return { success: true, publicUrl: null, mode: 'DISABLED' };
+    }
+
+    const cloudflareToken = (options.cloudflareToken || setting?.busyCloudflareTunnelToken || rawEnvToken).trim();
+    const localtunnelSubdomain = (options.localtunnelSubdomain || setting?.busyLocaltunnelSubdomain || 'busysync').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
     const isLocked = options.lockPermanent !== undefined ? Boolean(options.lockPermanent) : Boolean(setting?.busyPassbookLockPermanent);
-    const customUrl = (options.baseUrl || setting?.busyPassbookBaseUrl || '').trim().replace(/\/+$/, '');
+    const customUrl = (options.baseUrl || setting?.busyPassbookBaseUrl || process.env.PUBLIC_PASSBOOK_URL || process.env.BUSY_PASSBOOK_BASE_URL || fileTunnelCfg.publicTunnelUrl || '').trim().replace(/\/+$/, '');
 
     activeTunnelType = tunnelType;
 
@@ -261,7 +281,7 @@ class TunnelService {
 
     // Mode 3: LOCALTUNNEL (Free Permanent Subdomain)
     if (tunnelType === 'LOCALTUNNEL') {
-      const subdomain = (localtunnelSubdomain || 'krushakpassbook').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+      const subdomain = (localtunnelSubdomain || 'busysync').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
       console.log(`[TunnelService] 🚀 Launching Localtunnel with permanent subdomain "${subdomain}"...`);
 
       if (localtunnelInstance) {

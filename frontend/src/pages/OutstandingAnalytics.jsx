@@ -25,9 +25,12 @@ import {
   FileSpreadsheet,
   RefreshCw
 , CheckSquare, Settings2, BarChart2, TrendingUp, Info } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLedger } from '../contexts/LedgerContext';
+import { validateIndianMobile } from '../utils/inputValidator';
 import { usePrivacy } from '../contexts/PrivacyContext';
+import ProgressiveRowsFooter from '../components/ProgressiveRowsFooter';
 import {
   exportOutstandingPartiesToExcel,
   exportBillPayablesToExcel,
@@ -54,8 +57,8 @@ const fmtDate = (d) => {
 };
 
 const GROUP_MAPPING = {
-  '2268': 'Farmer (Customer)',
-  'Farmer': 'Farmer (Customer)',
+  '2268': 'Customer / Debtor',
+  'Farmer': 'Customer / Debtor',
   '2306': 'Retailer',
   'Retailer': 'Retailer',
   '2307': 'Supplier (Creditor)',
@@ -80,7 +83,9 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
   const { selectedCompany } = useAuth();
   const companyKey = selectedCompany?.id || selectedCompany?.companyCode || '';
   const { hideAllNumbers } = usePrivacy();
-  const [activeTab, setActiveTab] = useState(initialTab); // 'receivables' | 'payables' | 'bill_payables' | 'bill_receivables'
+  const location = useLocation();
+  const queryTab = new URLSearchParams(location.search).get('tab');
+  const [activeTab, setActiveTab] = useState(queryTab || initialTab); // 'receivables' | 'payables' | 'bill_payables' | 'bill_receivables'
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('ALL');
   const [selectedSlab, setSelectedSlab] = useState('ALL'); // 'ALL' | 'b0_30' | 'b31_60' | 'b61_90' | 'b90_plus'
@@ -89,6 +94,7 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sendingReminder, setSendingReminder] = useState({});
+  const [phonePromptModal, setPhonePromptModal] = useState(null);
 
   // ─── BILL-LEVEL STATE ───────────────────────────────────────────────────────
   const [billSearch, setBillSearch] = useState('');
@@ -104,14 +110,22 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
   const [modalCreditDays, setModalCreditDays] = useState('');
   const [modalCreditLimit, setModalCreditLimit] = useState('');
   const [isSavingPartyCredit, setIsSavingPartyCredit] = useState(false);
+  const [rowLimit, setRowLimit] = useState(50);
+
+  useEffect(() => {
+    setRowLimit(50);
+  }, [activeTab, searchTerm, selectedGroup, selectedSlab, billSearch, billPayableFilter, billReceivableFilter, billSlabFilter]);
 
   const { openPartyLedger } = useLedger();
 
   useEffect(() => {
-    if (initialTab) {
+    const t = new URLSearchParams(location.search).get('tab');
+    if (t) {
+      setActiveTab(t);
+    } else if (initialTab) {
       setActiveTab(initialTab);
     }
-  }, [initialTab]);
+  }, [location.search, initialTab]);
 
   const { data, isLoading: loading, isFetching: fetchingOutstanding, refetch: refetchOutstanding } = useQuery({
     queryKey: ['dashboards', 'outstanding', companyKey, duration, startDate, endDate],
@@ -185,25 +199,26 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
     else setSelectedBills(ids);
   };
 
-  const handleSendReminder = async (party) => {
-    let targetWhatsApp = (party.mobileNo && party.mobileNo.trim()) || prompt(`Enter WhatsApp mobile number for ${party.name} (e.g. 9876543210):`);
-    if (!targetWhatsApp) return;
-
-    setSendingReminder(prev => ({ ...prev, [party.accountCode || party.name]: true }));
+  const dispatchReminderRequest = async ({ key, partyName, accountCode, balance, targetWhatsApp, vchNo = null }) => {
+    setSendingReminder(prev => ({ ...prev, [key]: true }));
     try {
       const res = await fetch(`/api/dashboards/outstanding/send-reminder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          partyName: party.name,
-          accountCode: party.accountCode,
-          balance: party.balance,
+          partyName,
+          accountCode,
+          balance,
           targetWhatsApp
         })
       });
       const result = await res.json();
       if (res.ok && result.success) {
-        toast.success(`Payment reminder PDF sent successfully to +${result.phone} via WhatsApp!`);
+        toast.success(
+          vchNo
+            ? `Payment reminder sent successfully to +${result.phone} via WhatsApp for Invoice ${vchNo}!`
+            : `Payment reminder PDF sent successfully to +${result.phone} via WhatsApp!`
+        );
       } else {
         toast.error("Failed to send reminder: " + (result.error || "Unknown error"));
       }
@@ -211,38 +226,54 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
       console.error(e);
       toast.error("Error sending reminder: " + e.message);
     } finally {
-      setSendingReminder(prev => ({ ...prev, [party.accountCode || party.name]: false }));
+      setSendingReminder(prev => ({ ...prev, [key]: false }));
     }
   };
 
-  const handleSendBillReminder = async (bill) => {
-    let targetWhatsApp = (bill.mobileNo && bill.mobileNo.trim()) || prompt(`Enter WhatsApp mobile number for ${bill.partyName} (e.g. 9876543210):`);
-    if (!targetWhatsApp) return;
+  const handleSendReminder = async (party) => {
+    const existingPhone = (party.mobileNo && party.mobileNo.trim()) || '';
+    const key = party.accountCode || party.name;
+    if (!existingPhone) {
+      setPhonePromptModal({
+        title: `WhatsApp Number for ${party.name}`,
+        phone: '',
+        payload: { key, partyName: party.name, accountCode: party.accountCode, balance: party.balance }
+      });
+      return;
+    }
+    await dispatchReminderRequest({
+      key,
+      partyName: party.name,
+      accountCode: party.accountCode,
+      balance: party.balance,
+      targetWhatsApp: existingPhone
+    });
+  };
 
-    setSendingReminder(prev => ({ ...prev, [bill.id]: true }));
-    try {
-      const res = await fetch(`/api/dashboards/outstanding/send-reminder`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+  const handleSendBillReminder = async (bill) => {
+    const existingPhone = (bill.mobileNo && bill.mobileNo.trim()) || '';
+    if (!existingPhone) {
+      setPhonePromptModal({
+        title: `WhatsApp Number for ${bill.partyName}`,
+        phone: '',
+        payload: {
+          key: bill.id,
           partyName: bill.partyName,
           accountCode: bill.accountCode,
           balance: bill.outstandingAmount,
-          targetWhatsApp
-        })
+          vchNo: bill.vchNo
+        }
       });
-      const result = await res.json();
-      if (res.ok && result.success) {
-        toast.success(`Payment reminder sent successfully to +${result.phone} via WhatsApp for Invoice ${bill.vchNo}!`);
-      } else {
-        toast.error("Failed to send reminder: " + (result.error || "Unknown error"));
-      }
-    } catch (e) {
-      console.error(e);
-      toast.error("Error sending reminder: " + e.message);
-    } finally {
-      setSendingReminder(prev => ({ ...prev, [bill.id]: false }));
+      return;
     }
+    await dispatchReminderRequest({
+      key: bill.id,
+      partyName: bill.partyName,
+      accountCode: bill.accountCode,
+      balance: bill.outstandingAmount,
+      targetWhatsApp: existingPhone,
+      vchNo: bill.vchNo
+    });
   };
 
   const handleOpenCreditModal = (bill) => {
@@ -306,7 +337,7 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
     return (
       <div className="page-loading">
         <div className="loader" />
-        <span>Calculating Outstanding Balances &amp; AI CFO Rules…</span>
+        <span>Calculating Pending Dues &amp; Payment Priority…</span>
       </div>
     );
   }
@@ -1336,7 +1367,7 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                       </td>
                     </tr>
                   ) : (
-                    sortedBillPayables.map((bill, idx) => {
+                    sortedBillPayables.slice(0, rowLimit).map((bill, idx) => {
                       const hasDiscount = bill.discount && bill.discount.discountAmount > 0;
                       const isTopRank = idx === 0 && hasDiscount;
                       const scoreColor = bill.priority?.color || '#10b981';
@@ -1584,6 +1615,12 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                 </tbody>
               </table>
             </div>
+            <ProgressiveRowsFooter
+              shownCount={Math.min(rowLimit, sortedBillPayables.length)}
+              totalCount={sortedBillPayables.length}
+              onShowMore={() => setRowLimit(prev => prev + 100)}
+              onShowAll={() => setRowLimit(sortedBillPayables.length)}
+            />
 
           </div>
         )}
@@ -1753,7 +1790,7 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                       </td>
                     </tr>
                   ) : (
-                    sortedBillReceivables.map((bill, idx) => {
+                    sortedBillReceivables.slice(0, rowLimit).map((bill, idx) => {
                       const isSending = sendingReminder[bill.id];
                       const riskColor = bill.risk?.color || '#10b981';
 
@@ -1990,6 +2027,12 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                 </tbody>
               </table>
             </div>
+            <ProgressiveRowsFooter
+              shownCount={Math.min(rowLimit, sortedBillReceivables.length)}
+              totalCount={sortedBillReceivables.length}
+              onShowMore={() => setRowLimit(prev => prev + 100)}
+              onShowAll={() => setRowLimit(sortedBillReceivables.length)}
+            />
 
           </div>
         )}
@@ -2117,7 +2160,7 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                     (() => {
                       let lastRenderedGroup = null;
 
-                      return sortedList.map((party, idx) => {
+                      return sortedList.slice(0, rowLimit).map((party, idx) => {
                         const resolvedGrpName = GROUP_MAPPING[party.parentGrp] || party.parentGrp || 'General Account';
                         const bal = Math.abs(party.balance || 0);
                         const isSending = sendingReminder[party.accountCode || party.name];
@@ -2325,6 +2368,12 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                 </tbody>
               </table>
             </div>
+            <ProgressiveRowsFooter
+              shownCount={Math.min(rowLimit, sortedList.length)}
+              totalCount={sortedList.length}
+              onShowMore={() => setRowLimit(prev => prev + 100)}
+              onShowAll={() => setRowLimit(sortedList.length)}
+            />
 
           </div>
         )}
@@ -2532,6 +2581,104 @@ const OutstandingAnalytics = ({ initialTab = 'receivables' }) => {
                 {isSavingPartyCredit ? 'Saving…' : 'Save & Recalculate Bills'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {phonePromptModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '1rem'
+          }}
+          onClick={() => setPhonePromptModal(null)}
+        >
+          <div
+            style={{
+              background: 'var(--bg-primary)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '0.85rem',
+              padding: '1.25rem',
+              width: '100%',
+              maxWidth: '380px',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.4)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1rem', color: 'var(--text-primary)' }}>
+              {phonePromptModal.title}
+            </h3>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Enter a 10-digit mobile number to send the WhatsApp payment reminder.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const check = validateIndianMobile(phonePromptModal.phone);
+                if (!check.valid) {
+                  toast.error(check.error);
+                  return;
+                }
+                const payload = phonePromptModal.payload;
+                setPhonePromptModal(null);
+                await dispatchReminderRequest({ ...payload, targetWhatsApp: check.digits10 });
+              }}
+            >
+              <input
+                autoFocus
+                type="tel"
+                value={phonePromptModal.phone}
+                onChange={(e) => setPhonePromptModal(prev => ({ ...prev, phone: e.target.value }))}
+                placeholder="e.g. 9876543210"
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.9rem',
+                  marginBottom: '1rem'
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setPhonePromptModal(null)}
+                  style={{
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '0.45rem',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'transparent',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    padding: '0.45rem 0.95rem',
+                    borderRadius: '0.45rem',
+                    border: 'none',
+                    background: 'var(--accent-primary)',
+                    color: '#fff',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Send Reminder
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -3,31 +3,36 @@ import toast from 'react-hot-toast';
 
 const LicenseContext = createContext(null);
 
-const DEFAULT_SYSTEM_HWID = 'BS-MACH-7823-2A7C-0E91-158C';
-const DEFAULT_LICENSE_KEY = 'BS-LIC-eyJjbGllbnQiOiJTaHViaGFtIEtydXNoaSBLZW5kcmEgKExpY2Vuc2VkIE1hY2hpbmUpIiwiaHdpZCI6IkJTLU1BQ0gtNzgyMy0yQTdDLTBFOTEtMTU4QyIsImlzc3VlZCI6IjIwMjYtMTAtMDgiLCJleHBpcmVzIjoiMjAyOC0xMi0zMSIsImRpc2FibGVkIjpbXSwidHlwZSI6IkVOVEVSUFJJU0UiLCJtYXhVc2VycyI6NSwibm90ZXMiOiIiLCJ2IjoyfQ.3624cbe4803053c05a67c6f610c5adbc6e35654e0edd50400badb65474ccd519';
-
 export const LicenseProvider = ({ children }) => {
   const [license, setLicense] = useState({
     isLicensed: true,
-    status: 'ACTIVE',
-    hwid: DEFAULT_SYSTEM_HWID,
-    licenseKey: DEFAULT_LICENSE_KEY,
-    clientName: 'Shubham Krushi Kendra (Licensed Machine)',
-    expiryDate: '2028-12-31',
-    daysRemaining: 815,
-    licenseType: 'ENTERPRISE',
+    status: 'CHECKING',
+    hwid: '',
+    licenseKey: '',
+    clientName: 'BusySync Client',
+    expiryDate: '',
+    daysRemaining: null,
+    licenseType: 'COMMERCIAL',
     disabledFeatures: [],
-    isMaster: true
+    isMaster: false
   });
-  const [loading, setLoading] = useState(false);
-  const [hwid, setHwid] = useState(DEFAULT_SYSTEM_HWID);
+  const [loading, setLoading] = useState(true);
+  const [hwid, setHwid] = useState('');
   const [isLocked, setIsLocked] = useState(false);
   const [disabledFeatures, setDisabledFeatures] = useState([]);
   const [systemFeatures, setSystemFeatures] = useState([]);
 
   const fetchLicenseStatus = useCallback(async () => {
     // Fast-path bypass for public customer passbook views
-    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+    const searchStr = typeof window !== 'undefined' ? (window.location.search || '') : '';
+    const isPbQuery = searchStr.includes('c=') || searchStr.includes('token=') || searchStr.includes('acc=');
+    const isExplicitPassbook = typeof window !== 'undefined' && (
+      window.location.pathname.startsWith('/p/') || 
+      window.location.pathname === '/p' || 
+      window.location.pathname.startsWith('/passbook') ||
+      isPbQuery
+    );
+    if (isExplicitPassbook) {
       setLoading(false);
       return;
     }
@@ -35,7 +40,7 @@ export const LicenseProvider = ({ children }) => {
       let res = await fetch('/api/license/status').catch(() => null);
       if (!res || !res.ok) {
         const host = window.location.hostname || 'localhost';
-        res = await fetch(`http://${host}:3001/api/license/status`).catch(() => null);
+        res = await fetch(`/api/license/status`).catch(() => null);
       }
       
       if (res && res.ok) {
@@ -57,20 +62,33 @@ export const LicenseProvider = ({ children }) => {
 
   const fetchFeaturesCatalog = useCallback(async () => {
     // Fast-path bypass for public customer passbook views
-    if (typeof window !== 'undefined' && (window.location.hostname.startsWith('passbook.') || window.location.pathname.startsWith('/p/') || window.location.pathname.startsWith('/passbook/'))) {
+    const searchStr = typeof window !== 'undefined' ? (window.location.search || '') : '';
+    const isPbQuery = searchStr.includes('c=') || searchStr.includes('token=') || searchStr.includes('acc=');
+    const isExplicitPassbook = typeof window !== 'undefined' && (
+      window.location.pathname.startsWith('/p/') || 
+      window.location.pathname === '/p' || 
+      window.location.pathname.startsWith('/passbook') ||
+      isPbQuery
+    );
+    if (isExplicitPassbook) {
       return;
     }
     try {
-      const host = window.location.hostname || 'localhost';
-      const port = window.location.port === '5173' ? '3001' : window.location.port || '3001';
-      const res = await fetch(`http://${host}:${port}/api/license/features`);
-      if (res.ok) {
+      let res = await fetch('/api/license/features').catch(() => null);
+      if (!res || !res.ok) {
+        const host = window.location.hostname || 'localhost';
+        if (host === 'localhost' || host === '127.0.0.1') {
+          const port = window.location.port === '5173' ? '3001' : window.location.port || '3001';
+          res = await fetch(`http://${host}:${port}/api/license/features`).catch(() => null);
+        }
+      }
+      if (res && res.ok) {
         const data = await res.json();
         setSystemFeatures(data.features || []);
-        if (data.currentHwid && !hwid) setHwid(data.currentHwid);
+        if (data.currentHwid) setHwid(prev => prev || data.currentHwid);
       }
     } catch (_) {}
-  }, [hwid]);
+  }, []);
 
   const [graceStatus, setGraceStatus] = useState({ used: false, isActive: false, hoursRemaining: 0 });
   const [licenseTiers, setLicenseTiers] = useState({});
@@ -137,7 +155,7 @@ export const LicenseProvider = ({ children }) => {
     fetchLedger();
     fetchSeats();
     fetchSecurityInfo();
-  }, [fetchLicenseStatus, fetchFeaturesCatalog, fetchTiersAndGrace, fetchLedger, fetchSeats, fetchSecurityInfo]);
+  }, []);
 
   const releaseWorkstationSeat = async (clientIp) => {
     try {
@@ -428,7 +446,7 @@ export const LicenseProvider = ({ children }) => {
 
       if (!res || !res.ok) {
         const host = window.location.hostname || 'localhost';
-        res = await fetch(`http://${host}:3001/api/license/activate`, {
+        res = await fetch(`/api/license/activate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ licenseKey: licenseKey.trim() })
@@ -474,7 +492,7 @@ export const LicenseProvider = ({ children }) => {
       let res = await fetch('/api/license/lock', { method: 'POST' }).catch(() => null);
       if (!res || !res.ok) {
         const host = window.location.hostname || 'localhost';
-        res = await fetch(`http://${host}:3001/api/license/lock`, { method: 'POST' }).catch(() => null);
+        res = await fetch(`/api/license/lock`, { method: 'POST' }).catch(() => null);
       }
       toast('System locked for testing.', { icon: '🔒' });
     } catch (err) {
@@ -484,24 +502,13 @@ export const LicenseProvider = ({ children }) => {
 
   const restoreDefaultLicense = async () => {
     try {
-      let res = await fetch('/api/license/restore-default', { method: 'POST' }).catch(() => null);
-      if (!res || !res.ok) {
-        const host = window.location.hostname || 'localhost';
-        res = await fetch(`http://${host}:3001/api/license/restore-default`, { method: 'POST' }).catch(() => null);
+      const res = await fetch('/api/license/restore-default', { method: 'POST' }).catch(() => null);
+      if (res && res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.license) setLicense(data.license);
       }
-      setLicense({
-        isLicensed: true,
-        status: 'ACTIVE',
-        hwid: DEFAULT_SYSTEM_HWID,
-        licenseKey: DEFAULT_LICENSE_KEY,
-        clientName: 'Shubham Krushi Kendra (Licensed Machine)',
-        expiryDate: '2028-12-31',
-        daysRemaining: 815,
-        licenseType: 'ENTERPRISE',
-        disabledFeatures: []
-      });
       setIsLocked(false);
-      toast.success('Master developer license restored!');
+      toast.success('Default license restored!');
       await fetchLicenseStatus();
     } catch (err) {
       toast.error(`Restore failed: ${err.message}`);

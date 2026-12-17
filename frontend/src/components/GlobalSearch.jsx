@@ -5,24 +5,29 @@ import {
   CornerDownLeft, Clock, History, Sparkles, Compass, ShoppingBag, 
   Tag, ArrowLeftRight, Truck, AlertTriangle, CreditCard, BarChart2, 
   Layers, Activity, Zap, Users, Smartphone, Send, Target, Gift, 
-  Settings, Landmark, Leaf, Percent 
+  Settings, Landmark, Leaf, Percent, ShieldCheck, Factory 
 } from 'lucide-react';
 import { useLedger } from '../contexts/LedgerContext';
+import { useAuth } from '../contexts/AuthContext';
+import { getSoftwareMeta } from '../utils/softwareBadge';
 
 const RECENT_SEARCHES_KEY = 'busysync_recent_searches';
 
 const QUICK_DESTINATIONS = [
+  { label: 'Credit Shield', path: '/credit-score', icon: ShieldCheck, color: '#6366f1', desc: '0-900 Credit score & bad debt lockout' },
+  { label: 'Profit Margins', path: '/profitability', icon: TrendingUp, color: '#10b981', desc: 'Product, category & customer gross margins' },
   { label: 'Sales Analytics', path: '/sales', icon: TrendingUp, color: '#10b981', desc: 'Revenue velocity & AOV' },
   { label: 'Party Analytics', path: '/party-analytics', icon: User, color: '#3b82f6', desc: 'Behavioral DSO, aging & passbook' },
   { label: 'Inventory Valuation', path: '/inventory', icon: Package, color: '#f59e0b', desc: 'Stock in hand & dead capital' },
-  { label: 'Outstanding Aging', path: '/outstanding', icon: Clock, color: '#8b5cf6', desc: 'Unpaid bills & collection turnaround' },
-  { label: 'AI CFO Financial Health', path: '/cfo', icon: Sparkles, color: '#ec4899', desc: 'Cashflow forecasting & P&L metrics' },
-  { label: 'DayBook Register', path: '/day-book', icon: FileText, color: '#06b6d4', desc: 'Daily vouchers & transactions' },
+  { label: 'Outstanding Receivables', path: '/outstanding', icon: Clock, color: '#8b5cf6', desc: 'Unpaid bills & collection turnaround' },
+  { label: 'AI CFO', path: '/cfo', icon: Sparkles, color: '#ec4899', desc: 'Cashflow forecasting & P&L metrics' },
+  { label: 'Day Book', path: '/day-book', icon: FileText, color: '#06b6d4', desc: 'Daily vouchers & transactions' },
 ];
 
 // 🌟 Comprehensive Software Functions & Feature Actions Catalog 🌟
 const SOFTWARE_FUNCTIONS = [
   // Analytics
+  { id: 'credit-score', title: 'Vyapaar Credit Score (0-900) & Bad Debt Shield', path: '/credit-score', category: 'Analytics', icon: ShieldCheck, color: '#6366f1', keywords: ['credit score', 'cibil', 'bad debt', 'credit limit', 'lockout', 'debtor rating', 'udhari', 'debt trap', 'credit shield'] },
   { id: 'sales-analytics', title: 'Sales Analytics & Revenue', path: '/sales', category: 'Analytics', icon: TrendingUp, color: '#10b981', keywords: ['sales', 'revenue', 'turnover', 'billed', 'aov', 'daily sales', 'monthly sales', 'returns', 'margin'] },
   { id: 'purchase-analytics', title: 'Purchase Analytics & Procurement', path: '/purchase', category: 'Analytics', icon: ShoppingBag, color: '#3b82f6', keywords: ['purchase', 'procurement', 'vendor spend', 'supplier purchase', 'inward', 'orders'] },
   { id: 'inventory-dashboard', title: 'Inventory Valuation & Stock Status', path: '/inventory', category: 'Analytics', icon: Package, color: '#f59e0b', keywords: ['inventory', 'stock', 'valuation', 'godown', 'warehouse', 'negative stock', 'dead capital', 'closing stock', 'margin buffer'] },
@@ -32,7 +37,6 @@ const SOFTWARE_FUNCTIONS = [
 
   // Operations
   { id: 'daybook', title: 'Day Book (Daily Vouchers)', path: '/day-book', category: 'Operations', icon: FileText, color: '#06b6d4', keywords: ['daybook', 'day book', 'daily vouchers', 'daily register', 'daily entry', 'today transactions', 'day entry'] },
-  { id: 'pricelist-maker', title: 'Pricelist & Discount Maker', path: '/pricelist-maker', category: 'Operations', icon: Tag, color: '#10b981', keywords: ['pricelist', 'price list', 'rate card', 'discount maker', 'poster', 'whatsapp catalog', 'rates', 'discount planner'] },
   { id: 'stock-transfer', title: 'Stock Transfer (MC-to-MC)', path: '/busy-on-web?tab=STOCK_TRANSFER', category: 'Operations', icon: ArrowLeftRight, color: '#3b82f6', keywords: ['stock transfer', 'material centre', 'godown transfer', 'mc to mc', 'warehouse shift', 'transfer stock'] },
   { id: 'online-delivery', title: 'Online Delivery & Couriers', path: '/online-delivery', category: 'Operations', icon: Truck, color: '#f97316', keywords: ['delivery', 'courier', 'dispatch', 'tracking', 'shipping', 'parcel', 'logistics'] },
   { id: 'transit-slip', title: 'Transit Slip Generator', path: '/transit-slip', category: 'Operations', icon: Truck, color: '#6366f1', keywords: ['transit slip', 'transport slip', 'lr', 'bilty', 'gate pass', 'eway bill', 'transport'] },
@@ -42,12 +46,13 @@ const SOFTWARE_FUNCTIONS = [
   { id: 'overdue-interest', title: 'Overdue Interest & Vyaaj Engine', path: '/overdue-interest', category: 'Operations', icon: Percent, color: '#f59e0b', keywords: ['vyaaj', 'interest', 'overdue interest', 'late fee', 'debit note', 'interest waiver', 'settlement', 'penalty'] },
 
   // Finance & Accounts
-  { id: 'ai-cfo', title: 'AI CFO Financial Health & Runway', path: '/cfo', category: 'Finance', icon: Sparkles, color: '#ec4899', keywords: ['cfo', 'ai cfo', 'financial health', 'runway', 'cash burn', 'working capital forecast', 'solvency', 'forecast'] },
-  { id: 'bill-management', title: 'Bill Management (Receivables / Payables)', path: '/bill-management', category: 'Finance', icon: FileText, color: '#3b82f6', keywords: ['bills', 'bill receivables', 'bill payables', 'bill management', 'fifo bills', 'unpaid invoices'] },
+  { id: 'ai-cfo', title: 'AI CFO Financial Health & Runway', path: '/ai-cfo', category: 'Finance', icon: Sparkles, color: '#ec4899', keywords: ['cfo', 'ai cfo', 'financial health', 'runway', 'cash burn', 'working capital forecast', 'solvency', 'forecast'] },
+  { id: 'bill-management', title: 'Bill Receivables & Payables', path: '/outstanding?tab=bill_receivables', category: 'Finance', icon: FileText, color: '#3b82f6', keywords: ['bills', 'bill receivables', 'bill payables', 'bill management', 'fifo bills', 'unpaid invoices'] },
   { id: 'payment-analytics', title: 'Payment Analytics & Modes', path: '/payment-analytics', category: 'Finance', icon: CreditCard, color: '#10b981', keywords: ['payment analytics', 'collections', 'cash bank', 'upi collections', 'payment modes', 'digital payments'] },
   { id: 'report-builder', title: 'Custom Report Builder', path: '/report-builder', category: 'Finance', icon: BarChart2, color: '#6366f1', keywords: ['report builder', 'custom reports', 'pivot table', 'export excel', 'audit reports', 'spreadsheet'] },
   { id: 'gst-dashboard', title: 'GST Reports & Registers', path: '/gst', category: 'Finance', icon: FileText, color: '#8b5cf6', keywords: ['gst', 'gstr1', 'gstr-1', 'gstr3b', 'gstr-3b', 'tax invoice', 'hsn', 'gst summary', 'tax return'] },
   { id: 'pnl', title: 'Profit & Loss (P&L) Statement', path: '/pnl', category: 'Finance', icon: BarChart2, color: '#10b981', keywords: ['pnl', 'p&l', 'profit and loss', 'net profit', 'gross profit', 'expenses', 'income statement', 'profitability'] },
+  { id: 'profitability', title: 'Profitability & Margins (Product, Category, Customer)', path: '/profitability', category: 'Finance', icon: TrendingUp, color: '#10b981', keywords: ['profit', 'margins', 'gross profit', 'cogs', 'category profit', 'customer profit', 'dead capital', 'markup', 'star products', 'dead stock'] },
   { id: 'balance-sheet', title: 'Balance Sheet Statement', path: '/balance-sheet', category: 'Finance', icon: Layers, color: '#3b82f6', keywords: ['balance sheet', 'assets', 'liabilities', 'capital account', 'equity', 'net worth', 'financial position'] },
   { id: 'cash-flow', title: 'Cash Flow Statement', path: '/cash-flow', category: 'Finance', icon: Activity, color: '#06b6d4', keywords: ['cash flow', 'cashflow', 'operating cash', 'inflow outflow', 'cash forecast', 'bank balance'] },
 
@@ -55,9 +60,11 @@ const SOFTWARE_FUNCTIONS = [
   { id: 'bow-pos', title: '⚡ Web POS Terminal Billing', path: '/busy-on-web?tab=POS', category: 'Busy On Web', icon: Zap, color: '#eab308', keywords: ['pos', 'billing', 'barcode', 'retail billing', 'quick bill', 'counter sale', 'cash counter'] },
   { id: 'bow-sales-bill', title: '🧾 Sales Invoice Entry (BUSY)', path: '/busy-on-web?tab=SALES_BILL', category: 'Busy On Web', icon: FileText, color: '#10b981', keywords: ['create invoice', 'sales entry', 'make bill', 'new sale', 'b2b bill', 'tax bill'] },
   { id: 'bow-purchase-bill', title: '📥 Purchase Bill Inward (BUSY)', path: '/busy-on-web?tab=PURCHASE_BILL', category: 'Busy On Web', icon: Truck, color: '#3b82f6', keywords: ['purchase entry', 'inward bill', 'record purchase', 'vendor invoice', 'raw material inward'] },
+  { id: 'bow-mfg', title: 'Manufacturing Studio (Bill of Materials)', path: '/manufacturing', category: 'Busy On Web', icon: Factory, color: '#8b5cf6', keywords: ['manufacturing', 'bom', 'bill of materials', 'recipe', 'production run', 'finished goods', 'raw materials'] },
   { id: 'bow-receipt', title: '💳 Payment & Receipt Entry', path: '/busy-on-web?tab=RECEIPT', category: 'Busy On Web', icon: CreditCard, color: '#8b5cf6', keywords: ['receipt entry', 'payment entry', 'record payment', 'customer collection', 'voucher create'] },
   { id: 'bow-party-modify', title: '👥 Create / Edit Party Master', path: '/busy-on-web?tab=PARTY_MODIFY', category: 'Busy On Web', icon: User, color: '#3b82f6', keywords: ['create party', 'new customer', 'new supplier', 'edit account', 'gst verification', 'party master'] },
   { id: 'bow-item-modify', title: '📦 Create / Edit Item & Rates', path: '/busy-on-web?tab=MODIFY', category: 'Busy On Web', icon: Package, color: '#f59e0b', keywords: ['create item', 'new product', 'item rates', 'hsn code', 'selling price edit', 'item master'] },
+  { id: 'tally-on-web', title: '🌐 Tally On Web (Live XML & Offline Queue)', path: '/tally-on-web', category: 'Tally On Web', icon: Zap, color: '#0ea5e9', keywords: ['tally', 'tally on web', 'tallyprime', 'xml push', 'port 9000', 'tally billing', 'tally voucher'] },
 
   // CRM & WhatsApp
   { id: 'contact-manager', title: 'Contact Directory & Google Sync', path: '/contact-manager', category: 'CRM', icon: Users, color: '#3b82f6', keywords: ['contacts', 'phonebook', 'google contacts', 'sync contacts', 'farmer directory', 'mobile directory'] },
@@ -171,6 +178,8 @@ const CLIENT_CACHE_TTL = 60 * 1000;
 export default function GlobalSearch({ companyId, financialYearId }) {
   const navigate = useNavigate();
   const ledger = useLedger();
+  const { selectedCompany } = useAuth();
+  const softwareKey = getSoftwareMeta(selectedCompany)?.key || 'BUSY';
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -200,13 +209,34 @@ export default function GlobalSearch({ companyId, financialYearId }) {
     // If prefix is specified and it's not a function prefix, return empty
     if (prefixInfo && prefixInfo.type !== 'function') return [];
 
-    return SOFTWARE_FUNCTIONS.filter(fn => {
-      const matchTitle = fn.title.toLowerCase().includes(rawClean);
-      const matchCategory = fn.category.toLowerCase().includes(rawClean);
-      const matchKeywords = fn.keywords && fn.keywords.some(k => k.toLowerCase().includes(rawClean));
-      return matchTitle || matchCategory || matchKeywords;
-    }).slice(0, 8);
-  }, [query, prefixInfo]);
+    return SOFTWARE_FUNCTIONS
+      .filter(fn => {
+        const isWebPortalEntry =
+          fn.category === 'Busy On Web' ||
+          fn.category === 'Tally On Web' ||
+          String(fn.path || '').startsWith('/busy-on-web') ||
+          String(fn.path || '').startsWith('/tally-on-web');
+        if (isWebPortalEntry) {
+          if (softwareKey !== 'BUSY' && softwareKey !== 'TALLY') return false;
+          if (softwareKey === 'BUSY' && fn.id === 'tally-on-web') return false;
+        }
+        const matchTitle = fn.title.toLowerCase().includes(rawClean);
+        const matchCategory = fn.category.toLowerCase().includes(rawClean);
+        const matchKeywords = fn.keywords && fn.keywords.some(k => k.toLowerCase().includes(rawClean));
+        return matchTitle || matchCategory || matchKeywords;
+      })
+      .map(fn => (
+        softwareKey === 'TALLY' && String(fn.path || '').startsWith('/busy-on-web')
+          ? {
+              ...fn,
+              category: 'Tally On Web',
+              title: fn.title.replace('(BUSY)', '(Tally)'),
+              path: fn.path.replace('/busy-on-web', '/tally-on-web')
+            }
+          : fn
+      ))
+      .slice(0, 8);
+  }, [query, prefixInfo, softwareKey]);
 
   const rawCustomers = results?.customers || [];
   const rawItems = results?.items || [];
@@ -480,6 +510,7 @@ export default function GlobalSearch({ companyId, financialYearId }) {
     } else if (e.key === 'Escape') {
       setOpen(false);
       setSelectedIndex(-1);
+      inputRef.current?.blur();
     }
   }
 
@@ -504,15 +535,16 @@ export default function GlobalSearch({ companyId, financialYearId }) {
   // Keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
     function onKey(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         inputRef.current?.focus();
-        if (results) setOpen(true);
+        inputRef.current?.select();
+        setOpen(true);
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [results]);
+  }, []);
 
   useEffect(() => {
     return () => {

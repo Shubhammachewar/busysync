@@ -137,20 +137,7 @@ function saveStore(store) {
  * Guarantees that any manually corrected or pattern-mapped customer is NEVER overwritten with incorrect data.
  * @param {string} rawName Raw customer name decoded from PFA
  */
-const REGIONAL_SURNAME_VILLAGE_MAP = {
-  'UPRIKAR': 'Soundad',
-  'LANJE': 'Ghatbori',
-  'GODSHELWAR': 'Soundad',
-  'ODSHELWAR': 'Soundad',
-  'CHURHE': 'Soundad',
-  'MACHEWAR': 'Soundad',
-  'KAPGATE': 'Bopabodi',
-  'BOPCHE': 'Soundad',
-  'RAHANGDALE': 'Goregaon',
-  'PATLE': 'Amgaon',
-  'TURKAR': 'Tirora',
-  'TEMBHARE': 'Gondia'
-};
+const REGIONAL_SURNAME_VILLAGE_MAP = {};
 
 /**
  * Heals common FoxPro cipher dropouts, OCR gaps, or null-byte glitches in customer names & narrations
@@ -159,12 +146,6 @@ function healPhoneticCipherDropouts(text) {
   if (!text) return text;
   return String(text)
     .replace(/\0/g, ' ')
-    .replace(/\bAJIN[\s\0]+YA\b/gi, 'AJINKYA')
-    .replace(/\bBHUM[\s\0]+SH\b/gi, 'BHUMESH')
-    .replace(/\bSUDH[\s\0]+NSHU\b/gi, 'SUDHANSHU')
-    .replace(/\bSUCHIK[\s\0]+T\b/gi, 'SUCHIKET')
-    .replace(/\bGODSH[\s\0]+LWAR\b/gi, 'GODSHELWAR')
-    .replace(/\bUPRI[\s\0]+AR\b/gi, 'UPRIKAR')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -256,13 +237,14 @@ function resolveCustomer(rawName = '', rawMobile = null, rawAadhar = null, vchNo
 
   const normName = cleanName.replace(/\bAJIN[\s\0]+YA\b/g, 'AJINKYA');
   const cleanMob = rawMobile ? String(rawMobile).replace(/\D/g, '') : '';
+  const PLACEHOLDER_MOBILES = new Set(['9876543210', '8877665544', '9922558877', '1234567890', '0000000000', '9999999999']);
 
   // 2. Exact Phone and Alias/Pattern checks
   if (Array.isArray(store.mappings)) {
     for (const m of store.mappings) {
-      // 2a. Mobile number identity match
+      // 2a. Mobile number identity match (skip dummy placeholder numbers)
       const mapMob = m.mobileNo ? String(m.mobileNo).replace(/\D/g, '') : '';
-      if (cleanMob && mapMob && (cleanMob === mapMob || (cleanMob.length === 10 && mapMob.endsWith(cleanMob)))) {
+      if (cleanMob && mapMob && !PLACEHOLDER_MOBILES.has(mapMob) && (cleanMob === mapMob || (cleanMob.length === 10 && mapMob.endsWith(cleanMob)))) {
         return {
           name: m.correctName || rawName,
           mobile: m.mobileNo,
@@ -273,11 +255,14 @@ function resolveCustomer(rawName = '', rawMobile = null, rawAadhar = null, vchNo
         };
       }
 
-      // 2b. Exact alias checks
+      // 2b. Exact alias checks (avoid single-word substring collisions across unrelated farmers)
       if (Array.isArray(m.aliases)) {
         for (const alias of m.aliases) {
           const cleanAlias = String(alias).trim().toUpperCase();
-          if (cleanName === cleanAlias || cleanName.includes(cleanAlias) || normName === cleanAlias || normName.includes(cleanAlias)) {
+          if (!cleanAlias) continue;
+          const isExact = cleanName === cleanAlias || normName === cleanAlias;
+          const isLongPhrase = cleanAlias.includes(' ') && cleanAlias.length >= 10 && (cleanName.includes(cleanAlias) || normName.includes(cleanAlias));
+          if (isExact || isLongPhrase) {
             return {
               name: m.correctName || rawName,
               mobile: m.mobileNo || rawMobile || null,
@@ -290,10 +275,10 @@ function resolveCustomer(rawName = '', rawMobile = null, rawAadhar = null, vchNo
         }
       }
 
-      // 2c. Pattern substring check
+      // 2c. Pattern substring check (require multi-word pattern >= 10 chars)
       if (m.pattern) {
         const cleanPat = String(m.pattern).trim().toUpperCase();
-        if (cleanName.includes(cleanPat) || normName.includes(cleanPat)) {
+        if (cleanPat.includes(' ') && cleanPat.length >= 10 && (cleanName.includes(cleanPat) || normName.includes(cleanPat))) {
           return {
             name: m.correctName || rawName,
             mobile: m.mobileNo || rawMobile || null,

@@ -242,7 +242,9 @@ const runDailyRetentionCheck = async () => {
   }
 };
 
-cron.schedule('0 10 * * *', runDailyRetentionCheck);
+if (process.env.BUSYSYNC_ENABLE_CRONS === 'true') {
+  cron.schedule('0 10 * * *', runDailyRetentionCheck);
+}
 
 module.exports = { runDailyRetentionCheck, evaluateInstantPolls: async (salesVouchers) => {
   try {

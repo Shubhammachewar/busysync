@@ -9,8 +9,9 @@ import {
   ArrowRight, 
   ArrowLeft, 
   X, 
-  ExternalLink 
+  ExternalLink
 } from 'lucide-react';
+import { getSupportWhatsAppUrl } from '../../config/appDefaults';
 
 const TOUR_STEPS = [
   {
@@ -85,9 +86,7 @@ const DemoTourModal = ({ isOpen, onClose, userName }) => {
     if (currentStepIndex > 0) setCurrentStepIndex(prev => prev - 1);
   };
 
-  const contactWhatsappMessage = encodeURIComponent(
-    `Hello Shubham! I just finished exploring the BusySync Live Product Tour as ${userName || 'a business owner'}. I'm impressed and want to claim the 3 Months Free Trial for BusySync for my Busy/Tally data.`
-  );
+  const contactWhatsappMessage = `Hello! I just finished exploring the BusySync Live Product Tour as ${userName || 'a business owner'}. I'm interested in claiming the Free Trial for BusySync for my accounting data.`;
 
   return (
     <div className="modal-overlay" onClick={onClose} style={{ zIndex: 100 }}>
@@ -228,7 +227,7 @@ const DemoTourModal = ({ isOpen, onClose, userName }) => {
 
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <a
-              href={`https://wa.me/918928313708?text=${contactWhatsappMessage}`}
+              href={getSupportWhatsAppUrl(contactWhatsappMessage)}
               target="_blank"
               rel="noopener noreferrer"
               style={{

@@ -5,6 +5,8 @@ const path = require('path');
 const { BusyToTallyConverter } = require('./busyToTally');
 const { TallyToBusyConverter } = require('./tallyToBusy');
 const TallyClient = require('../tallyClient');
+const { resolvePrimaryCompanyCode } = require('../../src/utils/companyHelper');
+const { getSharedPrisma } = require('../../src/utils/prismaClient');
 
 const ROOT_DATA_DIR = fs.existsSync(path.resolve(__dirname, '..', '..', 'data'))
   ? path.resolve(__dirname, '..', '..', 'data')
@@ -62,8 +64,9 @@ function listAvailableBusyCompanies() {
 /**
  * Loads company data from Data/<companyCode> or database
  */
-function loadBusyCompanyData(companyCode = 'COMP0001') {
-  const dataDir = path.join(ROOT_DATA_DIR, companyCode);
+function loadBusyCompanyData(companyCode = '') {
+  const effectiveCode = String(companyCode || '').trim();
+  const dataDir = path.join(ROOT_DATA_DIR, effectiveCode);
   const companyDataJsonPath = path.join(dataDir, 'company_data.json');
   const mastersJsonPath = path.join(dataDir, 'masters.json');
   const companyJsonPath = path.join(dataDir, 'company.json');
@@ -107,13 +110,14 @@ function loadBusyCompanyData(companyCode = 'COMP0001') {
 /**
  * High-level API: Convert Busy Company Data to Tally XML
  */
-function convertBusyToTally(companyCode = 'COMP0001', customOptions = {}) {
+function convertBusyToTally(companyCode = '', customOptions = {}) {
   const busyData = loadBusyCompanyData(companyCode);
   const converter = new BusyToTallyConverter(customOptions);
   const result = converter.convert(busyData);
 
   // Save generated files
-  const compOutputDir = path.join(OUTPUT_DIR, companyCode);
+  const effectiveCode = busyData.companyCode || companyCode || 'DEFAULT';
+  const compOutputDir = path.join(OUTPUT_DIR, effectiveCode);
   if (!fs.existsSync(compOutputDir)) {
     fs.mkdirSync(compOutputDir, { recursive: true });
   }
@@ -200,7 +204,7 @@ function convertTallyToBusy(tallyXmlString, targetCompanyCode = null) {
 /**
  * High-level API: Get Rich Summary & Data Preview of a Busy Company
  */
-function getBusyCompanySummary(companyCode = 'COMP0001') {
+function getBusyCompanySummary(companyCode = '') {
   const data = loadBusyCompanyData(companyCode);
   const accounts = data.accounts || [];
   const items = data.items || [];
@@ -236,8 +240,17 @@ function getBusyCompanySummary(companyCode = 'COMP0001') {
     if (Array.isArray(entries)) {
       // Check cash-bank in journal
       if (v.type === 'JOURNAL') {
-        const hasCash = entries.some(e => String(e.accountCode) === '1' || (e.accountName || '').toLowerCase() === 'cash');
-        const hasBank = entries.some(e => ['1386', '1702', '1703', '1704', '1939'].includes(String(e.accountCode)) || (e.accountName || '').toLowerCase().includes('bank'));
+        const hasCash = entries.some(e => {
+          const acc = accMap[String(e.accountCode)];
+          const grp = String(acc?.parentGrp || '').toLowerCase();
+          return String(e.accountCode) === '1' || (e.accountName || '').toLowerCase() === 'cash' || grp.includes('cash') || grp === '118';
+        });
+        const hasBank = entries.some(e => {
+          const acc = accMap[String(e.accountCode)];
+          const grp = String(acc?.parentGrp || '').toLowerCase();
+          const name = (e.accountName || '').toLowerCase();
+          return name.includes('bank') || grp.includes('bank') || grp === '112' || grp === '113';
+        });
         if (hasCash && hasBank) {
           contraFixCount++;
           contraFixAmt += (Number(v.totalAmt) || 0);

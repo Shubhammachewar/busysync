@@ -108,8 +108,12 @@ export default function LiveSyncDrawer({
                   {softwareMeta.shortLabel}
                 </span>
               </h3>
-              <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                Audited vouchers captured straight from {softwareMeta.name}
+              <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span>Target:</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{selectedCompany?.name || 'Busy ERP'}</strong>
+                <span style={{ fontSize: '0.65rem', padding: '0.05rem 0.35rem', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontWeight: 700 }}>
+                  {selectedCompany?.companyCode || '—'}
+                </span>
               </p>
             </div>
           </div>
@@ -221,6 +225,25 @@ export default function LiveSyncDrawer({
               ₹{totalValue.toLocaleString('en-IN')}
             </div>
           </div>
+        </div>
+
+        {/* Two-Tier Sub-Second Sync Status Banner */}
+        <div style={{
+          padding: '0.45rem 1.25rem',
+          background: 'rgba(16, 185, 129, 0.06)',
+          borderBottom: '1px solid var(--border-subtle)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '0.72rem'
+        }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#10b981', fontWeight: 600 }}>
+            <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }}></span>
+            ⚡ Tier 1: Sub-Second (&lt;1.2s) Fast Billing
+          </span>
+          <span style={{ color: 'var(--text-tertiary)', fontSize: '0.68rem' }}>
+            🔄 Tier 2: 25s Idle Master Sweep
+          </span>
         </div>
 
         {/* Sync Feed List */}

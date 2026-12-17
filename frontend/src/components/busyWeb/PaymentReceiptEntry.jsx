@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { 
   Receipt, User, Phone, Calendar, CreditCard, CheckCircle2, 
@@ -40,7 +40,7 @@ export default function PaymentReceiptEntry({
         setLoadingPendingBills(true);
         try {
           const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-          const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+          const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
           const res = await fetch(`/api/busy-web/account/${selectedParty.masterCode}/pending-bills?companyCode=${compCode}`, {
             headers: { 'Authorization': `Bearer ${token}`, 'x-company-code': compCode }
           });
@@ -327,9 +327,11 @@ export default function PaymentReceiptEntry({
                             {p.mobileNo ? `📞 ${p.mobileNo}` : ''} {p.address ? `• ${p.address.slice(0, 30)}` : ''}
                           </div>
                         </div>
-                        <span className="badge badge-neutral" style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem' }}>
-                          #{p.masterCode}
-                        </span>
+                        {p.parentGrp && (
+                          <span className="badge badge-neutral" style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem' }}>
+                            {p.parentGrp}
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>

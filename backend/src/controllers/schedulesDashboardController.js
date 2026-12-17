@@ -54,7 +54,8 @@ class SchedulesDashboardController {
         const schedules = getSchedules();
         const item = schedules.find(s => s.id === id);
         if (item) {
-          const stockRes = await fetch(`http://localhost:3001/api/dashboards/stock-movement`).then(r => r.json());
+          const port = process.env.PORT || 3001;
+          const stockRes = await fetch(`http://127.0.0.1:${port}/api/dashboards/stock-movement`).then(r => r.json()).catch(() => ({ items: [] }));
           const rawItems = stockRes.items || [];
           const filtered = item.category === 'ALL' ? rawItems : rawItems.filter(i => (i.parentGrp || '').toUpperCase() === item.category.toUpperCase());
           

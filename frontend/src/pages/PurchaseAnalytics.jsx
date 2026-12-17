@@ -1,5 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps, no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { getSelectedFyId } from '../utils/fyHelper';
 import { useLedger } from '../contexts/LedgerContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import {
@@ -21,10 +23,11 @@ import {
 } from '../utils/useExcelExport';
 
 const PurchaseAnalytics = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'itemwise' | 'supplierwise' | 'categorywise'
-  const [duration, setDuration] = useState('THIS_YEAR');
+  const [duration, setDuration] = useState(() => searchParams.get('duration') || 'THIS_YEAR');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -54,6 +57,9 @@ const PurchaseAnalytics = () => {
 
   const handleDurationChange = (newDuration) => {
     setDuration(newDuration);
+    const next = new URLSearchParams(searchParams);
+    next.set('duration', newDuration);
+    setSearchParams(next, { replace: true });
     if (newDuration === 'CUSTOM' && (!startDate || !endDate)) {
       if (!startDate) setStartDate(getMonthStartStr());
       if (!endDate) setEndDate(getTodayStr());
@@ -85,18 +91,24 @@ const PurchaseAnalytics = () => {
       if (startDate) url += `&startDate=${startDate}`;
       if (endDate) url += `&endDate=${endDate}`;
     } else {
-      const selectedFyId = localStorage.getItem('selectedFyId');
+      const selectedFyId = getSelectedFyId();
       if (selectedFyId && selectedFyId !== 'all' && selectedFyId !== 'ALL') {
         url += `&financialYearId=${selectedFyId}`;
       }
     }
 
     fetch(url)
-      .then(r => r.json())
+      .then(async r => {
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          throw new Error(body?.message || body?.error || `Request failed (${r.status})`);
+        }
+        return body;
+      })
       .then(result => setData(result))
       .catch(err => {
         console.error(err);
-        setData(null);
+        setData({ error: err?.message || 'Failed to load purchase analytics data.' });
       })
       .finally(() => setLoading(false));
   }
@@ -202,8 +214,11 @@ const PurchaseAnalytics = () => {
 
   if (!data || data.error) return (
     <div className="page-wrapper animate-fade-in">
-      <div style={{ padding: '1.25rem', borderRadius: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', color: 'var(--accent-danger)', margin: '2rem' }}>
-        {data?.error || 'Failed to load purchase analytics data.'}
+      <div style={{ padding: '1.25rem', borderRadius: '0.75rem', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', color: 'var(--accent-danger)', margin: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+        <span>{data?.error || 'Failed to load purchase analytics data.'}</span>
+        <button onClick={fetchPurchaseData} className="btn btn-primary" style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem' }}>
+          Retry
+        </button>
       </div>
     </div>
   );

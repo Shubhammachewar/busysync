@@ -1,8 +1,8 @@
 const salesDashboardService = require('../services/salesDashboardService');
 const { parseDateRangeFilter } = require('../utils/dashboardHelper');
 const { resolveCompanyAndFy } = require('../utils/companyHelper');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 
 class SalesDashboardController {
   async getSalesDashboard(req, res) {

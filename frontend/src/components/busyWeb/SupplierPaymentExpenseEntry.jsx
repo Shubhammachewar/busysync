@@ -79,7 +79,7 @@ export default function SupplierPaymentExpenseEntry({
     setLoadingBankCash(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/bank-cash-accounts?companyCode=${compCode}`, {
         headers: { 'Authorization': `Bearer ${token}`, 'x-company-code': compCode }
       });
@@ -100,7 +100,7 @@ export default function SupplierPaymentExpenseEntry({
     setLoadingExpenses(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const res = await fetch(`/api/busy-web/expense-accounts?companyCode=${compCode}`, {
         headers: { 'Authorization': `Bearer ${token}`, 'x-company-code': compCode }
       });
@@ -166,7 +166,7 @@ export default function SupplierPaymentExpenseEntry({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
 
       const payload = {
         paymentType: 'SUPPLIER_PAYMENT',
@@ -241,7 +241,7 @@ export default function SupplierPaymentExpenseEntry({
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('busysync_token') || '';
-      const compCode = selectedCompany?.companyCode || selectedCompany?.code || 'COMP0001';
+      const compCode = selectedCompany?.companyCode || selectedCompany?.code || '';
       const expAcc = expenseAccounts.find(a => String(a.code) === String(selectedExpenseAccount));
 
       const payload = {

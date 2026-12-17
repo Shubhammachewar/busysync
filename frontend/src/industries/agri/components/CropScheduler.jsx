@@ -38,7 +38,7 @@ export default function CropSchedulerComponent() {
 
   const handleShareScheduleWhatsApp = () => {
     const text = `🌾 *${selectedCrop.toUpperCase()} - RECOMMENDED SPRAY TIMELINE*\n` +
-      `Provided by Krushak Crop Advisory & BusySync\n───────────────────────────────\n` +
+      `Prepared via BusySync Agri Crop Scheduler\n───────────────────────────────\n` +
       stages.map(s => `• *Day ${s.day} (${s.stage})*:\n  Spray: ${s.spray}\n  Target: ${s.purpose}`).join('\n\n') +
       `\n───────────────────────────────\nFor customized dose consult with your agronomist.`;
     navigator.clipboard.writeText(text);

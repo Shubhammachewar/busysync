@@ -175,9 +175,10 @@ class GstService {
 
     // 1. Resolve Company & Shop GST Profile
     const syncSettings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopGstin = (syncSettings.shopGstin || '27BETPM1437B1ZI').trim().toUpperCase();
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopGstin = (syncSettings.shopGstin || defaultComp?.gstin || '').trim().toUpperCase();
     const shopStateInfo = resolveStateCodeAndName(shopGstin, '27');
-    const shopName = syncSettings.shopName || syncSettings.companyName || 'Shubham Krushi Kendra';
+    const shopName = syncSettings.shopName || syncSettings.companyName || defaultComp?.name || 'Our Company';
 
     // 2. Fetch Vouchers in Period
     const voucherWhere = {

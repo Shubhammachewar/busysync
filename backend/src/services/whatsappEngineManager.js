@@ -178,6 +178,85 @@ class WhatsAppEngineManager {
     }
   }
 
+  async getGroupParticipants(groupId) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.getGroupParticipants(groupId);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.getGroupParticipants === 'function') {
+        return await svc.getGroupParticipants(groupId);
+      }
+      return { groupTitle: 'WhatsApp Group', participants: [] };
+    }
+  }
+
+  async getMultiGroupParticipants(groupIds = []) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.getMultiGroupParticipants(groupIds);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.getMultiGroupParticipants === 'function') {
+        return await svc.getMultiGroupParticipants(groupIds);
+      }
+      return {
+        selectedGroupsCount: 0,
+        totalMemberships: 0,
+        uniqueReach: 0,
+        duplicateCount: 0,
+        groups: [],
+        participants: []
+      };
+    }
+  }
+
+  async addToGroup(groupId, mobileNo) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.addToGroup(groupId, mobileNo);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.addToGroup === 'function') {
+        return await svc.addToGroup(groupId, mobileNo);
+      }
+      throw new Error('WhatsApp service addToGroup not available');
+    }
+  }
+
+  async removeParticipantFromGroup(groupId, mobileNo) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.removeParticipantFromGroup(groupId, mobileNo);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.removeParticipantFromGroup === 'function') {
+        return await svc.removeParticipantFromGroup(groupId, mobileNo);
+      }
+      throw new Error('WhatsApp service removeParticipantFromGroup not available');
+    }
+  }
+
+  async getGroupInviteLink(groupId) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.getGroupInviteLink(groupId);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.getGroupInviteLink === 'function') {
+        return await svc.getGroupInviteLink(groupId);
+      }
+      return null;
+    }
+  }
+
+  async getGroupMetadata(groupId) {
+    if (this.currentEngine === 'baileys') {
+      return await this.baileysAdapter.getGroupMetadata(groupId);
+    } else {
+      const svc = this.getWwebjsService();
+      if (svc && typeof svc.getGroupMetadata === 'function') {
+        return await svc.getGroupMetadata(groupId);
+      }
+      return null;
+    }
+  }
+
   async logout() {
     if (this.currentEngine === 'baileys') {
       return await this.baileysAdapter.logout();

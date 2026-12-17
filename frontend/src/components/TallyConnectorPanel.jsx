@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Database, RefreshCw, CheckCircle2, AlertTriangle, 
+import {
+  Database, RefreshCw, CheckCircle2, AlertTriangle,
   Server, ArrowRight, Zap, Check, ChevronDown, ChevronUp, Layers, HardDrive,
   ArrowRightLeft, Download, Upload, ShieldCheck, FileCode, CheckCircle, AlertCircle, Play,
   FolderOpen, Search, Eye, Filter, ArrowUpRight, TrendingUp, DollarSign, Package, Users, BookOpen,
@@ -22,7 +22,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
   // Busy Data State
   const [busyCompanies, setBusyCompanies] = useState([]);
-  const [selectedBusyComp, setSelectedBusyComp] = useState('COMP0001');
+  const [selectedBusyComp, setSelectedBusyComp] = useState('');
   const [busyCompanyDetail, setBusyCompanyDetail] = useState(null);
   const [loadingBusyDetail, setLoadingBusyDetail] = useState(false);
   const [autoFixContra, setAutoFixContra] = useState(true);
@@ -47,7 +47,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
   const [showTallyGuide, setShowTallyGuide] = useState(false);
 
   // Adv Data State
-  const [advFolderPath, setAdvFolderPath] = useState('C:\\pfa91');
+  const [advFolderPath, setAdvFolderPath] = useState('');
   const [loadingAdv, setLoadingAdv] = useState(false);
   const [advStatus, setAdvStatus] = useState(null);
   const [advCompanies, setAdvCompanies] = useState([]);
@@ -88,7 +88,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
           setSelectedBusyComp(data.companies[0].companyCode);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const loadBusyCompanyDetails = async (compCode) => {
@@ -193,7 +193,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
           setSelectedTallyComp(data.companies[0].name);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const fetchTallyStats = async () => {
@@ -201,7 +201,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
       const res = await fetch('/api/tally/stats', { headers: getAuthHeaders() });
       const data = await res.json();
       if (data.lastSyncMode) setTallyLastStats(data);
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleTallyFileUpload = (e) => {
@@ -283,8 +283,10 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
       const res = await fetch('/api/adv/status', { headers: getAuthHeaders() });
       const data = await res.json();
       setAdvStatus(data);
-      if (data.configuredPath) setAdvFolderPath(data.configuredPath);
-      loadAdvCompanies(data.configuredPath || 'C:\\pfa91');
+      if (data.configuredPath) {
+        setAdvFolderPath(data.configuredPath);
+        loadAdvCompanies(data.configuredPath);
+      }
     } catch (_) {
     } finally {
       setLoadingAdv(false);
@@ -303,7 +305,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
           setSelectedAdvComp(data.companies[0].companyCode);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleSyncAdv = async () => {
@@ -332,29 +334,29 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
   };
 
   // Filtered samples for Explorer
-  const filteredAccounts = busyCompanyDetail?.sampleAccounts?.filter(a => 
-    !busySearchTerm || 
-    a.name.toLowerCase().includes(busySearchTerm.toLowerCase()) || 
+  const filteredAccounts = busyCompanyDetail?.sampleAccounts?.filter(a =>
+    !busySearchTerm ||
+    a.name.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     a.parentGrp.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     (a.gstNo && a.gstNo.toLowerCase().includes(busySearchTerm.toLowerCase()))
   ) || [];
 
-  const filteredItems = busyCompanyDetail?.sampleItems?.filter(i => 
-    !busySearchTerm || 
-    i.name.toLowerCase().includes(busySearchTerm.toLowerCase()) || 
+  const filteredItems = busyCompanyDetail?.sampleItems?.filter(i =>
+    !busySearchTerm ||
+    i.name.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     i.parentGrp.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     (i.hsnCode && i.hsnCode.toLowerCase().includes(busySearchTerm.toLowerCase()))
   ) || [];
 
-  const filteredVouchers = busyCompanyDetail?.sampleVouchers?.filter(v => 
-    !busySearchTerm || 
-    v.partyName.toLowerCase().includes(busySearchTerm.toLowerCase()) || 
+  const filteredVouchers = busyCompanyDetail?.sampleVouchers?.filter(v =>
+    !busySearchTerm ||
+    v.partyName.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     v.type.toLowerCase().includes(busySearchTerm.toLowerCase()) ||
     (v.vchNo && v.vchNo.toLowerCase().includes(busySearchTerm.toLowerCase()))
   ) || [];
 
   return (
-    <div 
+    <div
       className="content-card"
       style={{
         width: '100%',
@@ -368,7 +370,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
       }}
     >
       {/* ── TOP SYSTEM NAVIGATION BAR ── */}
-      <div 
+      <div
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -526,7 +528,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
         {mainTab === 'busy' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             {/* Busy Top Bar: Company Selector & Quick Actions */}
-            <div 
+            <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -579,7 +581,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
                       </option>
                     ))}
                     {busyCompanies.length === 0 && (
-                      <option value="COMP0001">SHUBHAM KRUSHI KENDRA (COMP0001)</option>
+                      <option value="">No Busy companies loaded</option>
                     )}
                   </select>
                 </div>
@@ -668,11 +670,11 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
                 </div>
 
                 {/* Contra Auto-Fixes */}
-                <div 
-                  className="item-stat-card-premium" 
-                  style={{ 
-                    display: 'flex', 
-                    flexDirection: 'column', 
+                <div
+                  className="item-stat-card-premium"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
                     gap: '0.35rem',
                     background: 'rgba(16, 185, 129, 0.08)',
                     border: '1px solid rgba(16, 185, 129, 0.35)'
@@ -698,7 +700,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
             {/* ── SPECIAL CASH & BANK BALANCES & CONTRA DIAGNOSIS CARD ── */}
             {busyCompanyDetail?.cashBankLedgers && (
-              <div 
+              <div
                 style={{
                   background: 'var(--bg-secondary)',
                   border: '1px solid rgba(245, 158, 11, 0.35)',
@@ -728,8 +730,8 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
                   {busyCompanyDetail.cashBankLedgers.map(acc => (
-                    <div 
-                      key={acc.code} 
+                    <div
+                      key={acc.code}
                       style={{
                         padding: '1rem',
                         borderRadius: 'var(--radius-md)',
@@ -757,7 +759,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
                   ))}
                 </div>
 
-                <div 
+                <div
                   style={{
                     background: 'rgba(245, 158, 11, 0.08)',
                     border: '1px solid rgba(245, 158, 11, 0.25)',
@@ -778,7 +780,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
             {/* Conversion Result Card if converted */}
             {b2tResult && (
-              <div 
+              <div
                 style={{
                   background: 'var(--bg-secondary)',
                   border: '1px solid rgba(16, 185, 129, 0.4)',
@@ -859,7 +861,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
             )}
 
             {/* Busy Data Explorer Tabs (Summary / Ledgers / Items / Vouchers) */}
-            <div 
+            <div
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-subtle)',
@@ -939,8 +941,8 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
                   </span>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.65rem' }}>
                     {Object.entries(busyCompanyDetail.voucherTypes).map(([type, cnt]) => (
-                      <div 
-                        key={type} 
+                      <div
+                        key={type}
                         style={{
                           padding: '0.85rem',
                           borderRadius: 'var(--radius-md)',
@@ -1085,7 +1087,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
         {mainTab === 'tally' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             {/* Tally Connection Header */}
-            <div 
+            <div
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-subtle)',
@@ -1223,7 +1225,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
             {/* Discovered Tally Company Card */}
             {tallyCompanies.length > 0 && (
-              <div 
+              <div
                 style={{
                   padding: '1.1rem 1.25rem',
                   background: 'var(--bg-secondary)',
@@ -1272,7 +1274,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
             )}
 
             {/* Tally XML -> Busy Converter Section */}
-            <div 
+            <div
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-subtle)',
@@ -1296,7 +1298,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
                 {/* File Dropzone */}
-                <div 
+                <div
                   style={{
                     border: '2px dashed var(--border-strong)',
                     borderRadius: 'var(--radius-lg)',
@@ -1374,7 +1376,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
 
               {/* Tally to Busy Result */}
               {t2bResult && (
-                <div 
+                <div
                   style={{
                     padding: '0.85rem 1rem',
                     borderRadius: 'var(--radius-md)',
@@ -1394,7 +1396,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
             </div>
 
             {/* Setup Instructions */}
-            <div 
+            <div
               style={{
                 padding: '1rem 1.25rem',
                 borderRadius: 'var(--radius-lg)',
@@ -1424,7 +1426,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
         {mainTab === 'adv' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             {/* Adv Directory & Status */}
-            <div 
+            <div
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-subtle)',
@@ -1500,7 +1502,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
                   />
                 </div>
 
-                <div 
+                <div
                   style={{
                     padding: '0.85rem 1rem',
                     borderRadius: 'var(--radius-md)',
@@ -1527,7 +1529,7 @@ const TallyConnectorPanel = ({ initialTab = 'tally' }) => {
             </div>
 
             {/* Discovered Adv Companies & Sync Action */}
-            <div 
+            <div
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-subtle)',

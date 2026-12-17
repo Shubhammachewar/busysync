@@ -1,5 +1,5 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getSharedPrisma } = require('../utils/prismaClient');
+const prisma = getSharedPrisma();
 const pdfService = require('../services/pdfService');
 const whatsappService = require('../services/whatsappService');
 const fs = require('fs');
@@ -17,13 +17,13 @@ class VoucherDashboardService {
     if (!isNaN(vId)) {
       voucher = await prisma.voucher.findUnique({
         where: { id: vId },
-        include: { items: true, posSettlement: true }
+        include: { items: true, posSettlement: true, billSundries: true }
       });
     }
     if (!voucher && voucherId) {
       voucher = await prisma.voucher.findFirst({
         where: { vchNo: String(voucherId) },
-        include: { items: true, posSettlement: true }
+        include: { items: true, posSettlement: true, billSundries: true }
       });
     }
 
@@ -42,8 +42,9 @@ class VoucherDashboardService {
     if (uniquePhones.length === 0) throw new Error('No valid WhatsApp numbers found in target');
 
     const settings = await prisma.syncSettings.findUnique({ where: { id: 'default' } }) || {};
-    const shopName = settings.shopName || 'SHUBHAM KRUSHI KENDRA';
-    const shopPhone = settings.shopPhone || '7020954451';
+    const defaultComp = await prisma.company.findFirst().catch(() => null);
+    const shopName = settings.shopName || defaultComp?.name || 'Our Store';
+    const shopPhone = settings.shopPhone || defaultComp?.phone || '';
 
     let acc1 = null;
     let acc2 = null;
@@ -230,8 +231,8 @@ class VoucherDashboardService {
     };
   }
 
-  async getVoucherPdfPath(id) {
-    return await pdfService.generateVoucherPdf(id);
+  async getVoucherPdfPath(id, options = {}) {
+    return await pdfService.generateVoucherPdf(id, options);
   }
 
   async getVoucherDetails(id) {
@@ -240,13 +241,13 @@ class VoucherDashboardService {
     if (!isNaN(voucherId)) {
       voucher = await prisma.voucher.findUnique({
         where: { id: voucherId },
-        include: { items: true, posSettlement: true }
+        include: { items: true, posSettlement: true, billSundries: true }
       });
     }
     if (!voucher && id) {
       voucher = await prisma.voucher.findFirst({
         where: { vchNo: String(id) },
-        include: { items: true, posSettlement: true }
+        include: { items: true, posSettlement: true, billSundries: true }
       });
     }
 
@@ -301,10 +302,17 @@ class VoucherDashboardService {
     const itemsSubtotal = enrichedItems.reduce((sum, i) => sum + (i.amount || 0), 0);
     const billSundryTotal = (voucher.totalAmt || 0) - itemsSubtotal;
 
+    const sundryList = Array.isArray(voucher.billSundries) ? voucher.billSundries : [];
     const billSundry = {
       itemsSubtotal,
       billSundryTotal,
-      hasSundry: Math.abs(billSundryTotal) > 0.01
+      hasSundry: sundryList.length > 0 || Math.abs(billSundryTotal) > 0.01,
+      list: sundryList.map(s => ({
+        code: s.sundryCode,
+        name: s.name,
+        rate: s.rate,
+        amount: s.amount
+      }))
     };
 
     let settlementDetails = null;

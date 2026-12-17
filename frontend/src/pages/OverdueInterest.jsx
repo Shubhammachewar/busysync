@@ -61,7 +61,7 @@ const OverdueInterest = () => {
   const [slabs, setSlabs] = useState(DEFAULT_SLABS);
   const [flatMonthlyRate, setFlatMonthlyRate] = useState(1.5);
   const [flatGraceDays, setFlatGraceDays] = useState(30);
-  const [ownerPhone, setOwnerPhone] = useState('919876543210');
+  const [ownerPhone, setOwnerPhone] = useState('');
   const [configUpi, setConfigUpi] = useState('');
   const [configShop, setConfigShop] = useState('');
   const [autoCronEnabled, setAutoCronEnabled] = useState(true);
@@ -683,10 +683,9 @@ const OverdueInterest = () => {
                         background: idx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.015)'
                       }}
                     >
-                      {/* Name & Code */}
+                      {/* Party Name */}
                       <td style={{ padding: '0.85rem 1rem' }}>
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{p.partyName}</div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Code: {p.partyCode}</div>
                       </td>
 
                       {/* Contact / Station */}

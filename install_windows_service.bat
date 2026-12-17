@@ -43,16 +43,18 @@ if %errorlevel% equ 0 (
 )
 
 echo.
-echo [2/3] Registering System-Boot Background Task (Runs on PC boot with auto-recovery)...
+echo [2/3] Cleaning legacy service tasks to prevent port & session conflicts...
 schtasks /Delete /TN "BusySync_24x7_Supervisor" /F >nul 2>&1
-schtasks /Create /TN "BusySync_24x7_Supervisor" /TR "\"%EXE_PATH%\" --tray" /SC ONSTART /RU "SYSTEM" /RL HIGHEST /F >nul 2>&1
 
 echo.
-echo [3/3] Registering User-Logon Background Task (Runs on user login)...
+echo [3/3] Registering User-Logon Background Supervisor (Runs on user login with elevated rights)...
 schtasks /Delete /TN "BusySync_Logon_Supervisor" /F >nul 2>&1
-schtasks /Create /TN "BusySync_Logon_Supervisor" /TR "\"%EXE_PATH%\" --tray" /SC ONLOGON /RL HIGHEST /F >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$action = New-ScheduledTaskAction -Execute '%EXE_PATH%' -Argument '--tray'; $trigger = New-ScheduledTaskTrigger -AtLogOn; Register-ScheduledTask -TaskName 'BusySync_Logon_Supervisor' -Action $action -Trigger $trigger -RunLevel Highest -Force" >nul 2>&1
+if %errorlevel% neq 0 (
+    schtasks /Create /TN "BusySync_Logon_Supervisor" /TR "\"\"\"%EXE_PATH%\"\" --tray\"" /SC ONLOGON /RL HIGHEST /F >nul 2>&1
+)
 
-:: Also place startup shortcut in Startup folder as fail-safe fallback
+:: Also verify Startup shortcut in Startup folder as fail-safe fallback
 set "STARTUP_FOLDER=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 if exist "%STARTUP_FOLDER%" (
     echo @echo off > "%STARTUP_FOLDER%\BusySync_Start.bat"
@@ -64,8 +66,9 @@ if exist "%STARTUP_FOLDER%" (
 echo.
 echo =======================================================================
 echo   SUCCESS: BusySync 24/7 Background Service Registered!
-echo   - Runs automatically when Windows powers on.
-echo   - Runs 24/7 WhatsApp Interactive Bot & Background Sync.
+echo   - Runs automatically when Windows logs in.
+echo   - Seamless access to mapped network drives and system tray.
+echo   - 24/7 WhatsApp Interactive Bot & Background Sync.
 echo   - Self-recovering on crash via watchdog.js supervisor.
 echo =======================================================================
 echo.

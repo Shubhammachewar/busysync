@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLedger } from '../contexts/LedgerContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
+import { useAuth } from '../contexts/AuthContext';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
   TrendingUp, TrendingDown, Activity, FileText, Receipt, Search, 
@@ -20,6 +21,7 @@ import {
 } from '../utils/useExcelExport';
 
 import { useQuery } from '@tanstack/react-query';
+import ProgressiveRowsFooter from '../components/ProgressiveRowsFooter';
 
 const SalesAnalytics = () => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'itemwise' | 'customerwise' | 'categorywise'
@@ -36,6 +38,11 @@ const SalesAnalytics = () => {
   const [customerLimit, setCustomerLimit] = useState(5);
   const [brandLimit, setBrandLimit] = useState(5);
   const [categoryLimit, setCategoryLimit] = useState(5);
+  const [itemRowLimit, setItemRowLimit] = useState(50);
+
+  useEffect(() => {
+    setItemRowLimit(50);
+  }, [activeTab, registerSearch, paymentMode, duration]);
   const { openPartyLedger, openItemLedger, openVoucher } = useLedger();
 
   // Address Inline Edit State
@@ -124,12 +131,15 @@ const SalesAnalytics = () => {
     setCustomerPage(1);
   }, [registerSearch, activeTab]);
 
-  const selectedFyId = typeof window !== 'undefined' ? localStorage.getItem('selectedFyId') : 'all';
+  const { selectedCompany } = useAuth();
+  const companyKey = selectedCompany?.id || selectedCompany?.companyCode || '';
+  const selectedFyId = typeof window !== 'undefined' ? (sessionStorage.getItem('selectedFyId') || localStorage.getItem('selectedFyId') || 'all') : 'all';
 
-  const { data, isLoading: loading } = useQuery({
-    queryKey: ['dashboards', 'sales', duration, startDate, endDate, paymentMode, selectedFyId],
+  const { data, isLoading: loading, error, refetch, isFetching } = useQuery({
+    queryKey: ['dashboards', 'sales', companyKey, duration, startDate, endDate, paymentMode, selectedFyId],
     queryFn: async () => {
       let url = `/api/dashboards/sales?duration=${duration}&mode=${paymentMode}`;
+      if (companyKey) url += `&companyId=${encodeURIComponent(companyKey)}`;
       if (duration === 'CUSTOM') {
         if (startDate) url += `&startDate=${startDate}`;
         if (endDate) url += `&endDate=${endDate}`;
@@ -141,16 +151,50 @@ const SalesAnalytics = () => {
       const token = typeof window !== 'undefined' ? (localStorage.getItem('busysync_token') || localStorage.getItem('token') || '') : '';
       const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
 
-      let res;
+      const readErrorMsg = async (response) => {
+        try {
+          const body = await response.json();
+          return body?.message || body?.error || `HTTP ${response.status}`;
+        } catch (_) {
+          return `HTTP ${response.status}`;
+        }
+      };
+
+      let res = null;
+      let primaryErr = null;
       try {
         res = await fetch(url, { headers });
-        if (!res.ok) throw new Error(`Status ${res.status}`);
-      } catch (_) {
-        const host = typeof window !== 'undefined' ? (window.location.hostname || 'localhost') : 'localhost';
-        res = await fetch(`http://${host}:3001${url}`, { headers });
-        if (!res.ok) throw new Error('Failed to fetch sales data');
+      } catch (err) {
+        primaryErr = err;
       }
-      return res.json();
+
+      const shouldTryDirectBackend =
+        !res ||
+        ((res.status === 502 || res.status === 503 || res.status === 504 || res.status === 404) &&
+          typeof window !== 'undefined' &&
+          window.location.port !== '3001');
+
+      if (shouldTryDirectBackend) {
+        const host = typeof window !== 'undefined' ? (window.location.hostname || 'localhost') : 'localhost';
+        try {
+          const fallbackRes = await fetch(`http://${host}:3001${url}`, { headers });
+          res = fallbackRes;
+        } catch (fallbackErr) {
+          if (!res) {
+            throw new Error(fallbackErr?.message || primaryErr?.message || 'Unable to reach BusySync backend server');
+          }
+        }
+      }
+
+      if (!res.ok) {
+        throw new Error(await readErrorMsg(res));
+      }
+
+      const payload = await res.json();
+      if (!payload || payload.error || !payload.kpis) {
+        throw new Error(payload?.message || payload?.error || 'Invalid sales analytics payload received');
+      }
+      return payload;
     },
     refetchInterval: 60000, // Background refresh every 60 seconds for real-time sales
   });
@@ -366,8 +410,39 @@ const SalesAnalytics = () => {
 
   if (!data) return (
     <div className="page-wrapper animate-fade-in">
-      <div style={{ padding: '1rem 1.25rem', borderRadius: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', color: 'var(--accent-danger)', margin: '2rem' }}>
-        Failed to load sales analytics data.
+      <div style={{
+        padding: '1.1rem 1.25rem',
+        borderRadius: '0.65rem',
+        background: 'rgba(239, 68, 68, 0.1)',
+        border: '1px solid rgba(239, 68, 68, 0.25)',
+        color: 'var(--accent-danger)',
+        margin: '2rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '1rem',
+        flexWrap: 'wrap'
+      }}>
+        <div>
+          <div style={{ fontWeight: 700 }}>Failed to load sales analytics data.</div>
+          {error?.message && (
+            <div style={{ fontSize: '0.82rem', opacity: 0.9, marginTop: '0.25rem' }}>{error.message}</div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="btn btn-sm"
+          style={{
+            background: 'rgba(239, 68, 68, 0.16)',
+            color: 'var(--accent-danger)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            cursor: 'pointer'
+          }}
+        >
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </button>
       </div>
     </div>
   );
@@ -597,14 +672,14 @@ const SalesAnalytics = () => {
             )}
           </div>
 
-          {/* Export CSV Button */}
+          {/* Export Excel Report Button */}
           <button
-            onClick={
-              activeTab === 'itemwise' ? exportItemsCsv :
-              activeTab === 'customerwise' ? exportCustomersCsv :
-              activeTab === 'categorywise' ? exportCategoriesCsv :
-              exportItemsCsv
-            }
+            onClick={() => {
+              if (activeTab === 'itemwise') exportItemsCsv();
+              else if (activeTab === 'customerwise') exportCustomersCsv();
+              else if (activeTab === 'categorywise') exportCategoriesCsv();
+              else exportFullReport();
+            }}
             style={{
               padding: '0.45rem 0.85rem',
               borderRadius: '0.5rem',
@@ -618,9 +693,9 @@ const SalesAnalytics = () => {
               alignItems: 'center',
               gap: '0.4rem'
             }}
-            title="Download formatted CSV spreadsheet"
+            title="Download formatted Excel spreadsheet"
           >
-            <Download size={14} /> Export CSV
+            <Download size={14} /> Export Excel
           </button>
 
         </div>
@@ -727,7 +802,7 @@ const SalesAnalytics = () => {
                     </td>
                   </tr>
                 ) : (
-                  filteredItemsRegister.map((item, idx) => (
+                  filteredItemsRegister.slice(0, itemRowLimit).map((item, idx) => (
                     <tr key={item.itemCode || idx} className="table-row-hover" style={{ borderBottom: '1px solid var(--glass-border)' }}>
                       <td style={{ textAlign: 'center', padding: '0.65rem 0.4rem', color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
                         {idx + 1}
@@ -809,6 +884,12 @@ const SalesAnalytics = () => {
               )}
             </table>
           </div>
+          <ProgressiveRowsFooter
+            shownCount={Math.min(itemRowLimit, filteredItemsRegister.length)}
+            totalCount={filteredItemsRegister.length}
+            onShowMore={() => setItemRowLimit(prev => prev + 100)}
+            onShowAll={() => setItemRowLimit(filteredItemsRegister.length)}
+          />
         </div>
       )}
 
@@ -1265,6 +1346,12 @@ const SalesAnalytics = () => {
               )}
             </table>
           </div>
+          <ProgressiveRowsFooter
+            shownCount={Math.min(itemRowLimit, filteredItemsRegister.length)}
+            totalCount={filteredItemsRegister.length}
+            onShowMore={() => setItemRowLimit(prev => prev + 100)}
+            onShowAll={() => setItemRowLimit(filteredItemsRegister.length)}
+          />
         </div>
       )}
 
@@ -1280,7 +1367,7 @@ const SalesAnalytics = () => {
                 <div className="stat-icon blue"><TrendingUp size={22} /></div>
                 <div className="stat-body">
                   <span className="stat-label">Gross Revenue Billed</span>
-                  <span className="stat-value" style={{ color: '#3b82f6' }}>{fmt(data.kpis.grossSales)}</span>
+                  <span className="stat-value" style={{ color: '#3b82f6' }}>{fmt(data.kpis?.grossSales)}</span>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.2rem' }}>
                     <span className="stat-meta positive">+Total Sales Billed</span>
                     {growthMetrics.realizationRate < 100 && (
@@ -1299,7 +1386,7 @@ const SalesAnalytics = () => {
                 <div className="stat-icon red"><TrendingDown size={22} /></div>
                 <div className="stat-body">
                   <span className="stat-label">Sales Returns / Credit Notes</span>
-                  <span className="stat-value" style={{ color: 'var(--accent-danger)' }}>{fmt(data.kpis.salesReturns)}</span>
+                  <span className="stat-value" style={{ color: 'var(--accent-danger)' }}>{fmt(data.kpis?.salesReturns)}</span>
                   <span className="stat-meta negative">Customer Returns &amp; Debits</span>
                 </div>
               </div>
@@ -1311,7 +1398,7 @@ const SalesAnalytics = () => {
                 <div className="stat-icon green"><Activity size={22} /></div>
                 <div className="stat-body">
                   <span className="stat-label">Net Realized Revenue</span>
-                  <span className="stat-value" style={{ color: '#10b981' }}>{fmt(data.kpis.netSales)}</span>
+                  <span className="stat-value" style={{ color: '#10b981' }}>{fmt(data.kpis?.netSales)}</span>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.2rem' }}>
                     <span className="stat-meta">Gross Minus Returns</span>
                     {growthMetrics.momGrowth !== null && (
@@ -1345,7 +1432,7 @@ const SalesAnalytics = () => {
                 </div>
                 <div className="stat-body">
                   <span className="stat-label">Invoices Issued</span>
-                  <span className="stat-value" style={{ color: '#8b5cf6' }}>{fmtN(data.kpis.totalInvoices)}</span>
+                  <span className="stat-value" style={{ color: '#8b5cf6' }}>{fmtN(data.kpis?.totalInvoices)}</span>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.2rem' }}>
                     <span className="stat-meta">Total Tax &amp; POS</span>
                     {growthMetrics.avgTicket > 0 && (

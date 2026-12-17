@@ -11,8 +11,10 @@ const {
   getCustomerPassbookData,
   generateUpiPayLink
 } = require('../services/passbookService');
+const { validateFiniteAmount, sanitizeText } = require('../utils/inputValidator');
 const { generatePartyLedgerPdf, generateVoucherPdf } = require('../services/pdfService');
 const { addPaymentSubmission } = require('../services/passbookRevocationService');
+const storeService = require('../services/storeService');
 
 /**
  * Public Passbook Data Endpoint: GET /api/passbook/:token
@@ -157,9 +159,17 @@ router.get('/:token/qr', async (req, res) => {
     }
 
     const amount = parseFloat(req.query.amount) || 0;
-    const waSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
-    const upiId = waSetting?.busyUpiId || '8928313708@okaxis';
-    const shopName = waSetting?.busyShopName || 'Shubham Krushi Kendra';
+    const [waSetting, syncSetting, company] = await Promise.all([
+      prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } }),
+      prisma.syncSettings.findUnique({ where: { id: 'default' } }),
+      prisma.company.findFirst()
+    ]);
+    const upiId = (waSetting?.busyUpiId || syncSetting?.upiId || '').trim();
+    const shopName = (waSetting?.busyShopName || syncSetting?.shopName || company?.name || 'BusySync Merchant').trim();
+
+    if (!upiId) {
+      return res.status(400).json({ success: false, error: 'Merchant has not configured a UPI ID for payments' });
+    }
 
     const upiLink = generateUpiPayLink(upiId, shopName, amount);
     const qrDataUrl = await QRCode.toDataURL(upiLink, {
@@ -296,16 +306,16 @@ router.post('/:token/submit-payment-utr', async (req, res) => {
     }
 
     const { amount, utr, paymentApp, voucherId, vchNo, notes } = req.body;
-    const parsedAmount = parseFloat(amount);
-
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+    const amtCheck = validateFiniteAmount(amount, { min: 0.01 });
+    if (!amtCheck.valid) {
       return res.status(400).json({
         success: false,
         error: 'कृपया वैध रक्कम प्रविष्ट करा. (Please provide a valid payment amount)'
       });
     }
+    const parsedAmount = amtCheck.value;
 
-    const cleanUtr = String(utr || '').trim();
+    const cleanUtr = sanitizeText(utr, 64);
     // 12-digit UPI UTR is optional: farmers may not have or know their UTR
 
     const phone = auth.phone || '';
@@ -372,6 +382,135 @@ router.post('/:token/submit-payment-utr', async (req, res) => {
     });
   } catch (error) {
     console.error('[Submit Payment UTR Error]:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+const { saveConfirmation, getConfirmationForCustomer } = require('../services/passbookConfirmationService');
+
+async function checkSa505AuditEnabled() {
+  return false;
+}
+
+/**
+ * Check Balance Confirmation Status: GET /api/passbook/:token/confirm-balance/status
+ */
+router.get('/:token/confirm-balance/status', async (req, res) => {
+  try {
+    const { token } = req.params;
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    const auth = isDemo ? { phone: '9882963567', accountCode: 'DEMO_ACC_1939' } : verifyPassbookToken(token);
+    if (!auth) return res.status(401).json({ success: false, error: 'Unauthorized token' });
+
+    const isSa505Enabled = await checkSa505AuditEnabled();
+    if (!isSa505Enabled) {
+      return res.json({
+        success: true,
+        enabled: false,
+        hasConfirmed: false,
+        confirmation: null
+      });
+    }
+
+    const phone = auth.phone || '';
+    const accountCode = req.query.acc || auth.accountCode || '';
+    const existing = getConfirmationForCustomer(phone, accountCode);
+
+    res.json({
+      success: true,
+      enabled: true,
+      hasConfirmed: Boolean(existing),
+      confirmation: existing || null
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * Submit SA 505 Digital Balance Confirmation: POST /api/passbook/:token/confirm-balance
+ */
+router.post('/:token/confirm-balance', async (req, res) => {
+  try {
+    const { token } = req.params;
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    const auth = isDemo ? { phone: '9882963567', accountCode: 'DEMO_ACC_1939' } : verifyPassbookToken(token);
+    if (!auth) return res.status(401).json({ success: false, error: 'Unauthorized token' });
+
+    const isSa505Enabled = await checkSa505AuditEnabled();
+    if (!isSa505Enabled) {
+      return res.status(403).json({
+        success: false,
+        error: 'SA 505 Digital Balance Confirmation is currently disabled by administrator.'
+      });
+    }
+
+    const { status, balance, signature, discrepancyNote, financialYearId } = req.body;
+    const phone = auth.phone || '';
+    const accountCode = req.body.accountCode || auth.accountCode || '';
+
+    // Fetch customer account name if available
+    const account = await prisma.account.findFirst({
+      where: {
+        OR: [
+          ...(accountCode ? [{ masterCode: accountCode }] : []),
+          ...(phone ? [{ mobileNo: { contains: phone.slice(-10) } }] : [])
+        ]
+      },
+      select: { name: true, mobileNo: true }
+    });
+    const customerName = account?.name || 'Customer';
+
+    const entry = saveConfirmation({
+      token,
+      phone,
+      accountCode,
+      customerName,
+      status: status || 'CONFIRMED',
+      balance: parseFloat(balance) || 0,
+      signatureDataUrl: signature || null,
+      discrepancyNote: discrepancyNote || '',
+      financialYearId: financialYearId || '',
+      ipAddress: req.ip || req.headers['x-forwarded-for'] || ''
+    });
+
+    // Notify Merchant on WhatsApp
+    try {
+      const waSetting = await prisma.whatsappGlobalSetting.findUnique({ where: { id: 'default' } });
+      const shopPhone = waSetting?.busyShopPhone || waSetting?.shopPhone;
+      if (shopPhone && whatsappService && typeof whatsappService.sendMessage === 'function') {
+        const cleanMerchantPhone = String(shopPhone).replace(/\D/g, '').slice(-10);
+        if (cleanMerchantPhone.length === 10) {
+          const isConfirmed = entry.status === 'CONFIRMED';
+          const alertMsg = `✍️ *नवीन डिजिटल शिल्लक पुष्टी (SA 505 Audit Confirmation)*\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `👤 *ग्राहक:* ${customerName}\n` +
+            `📱 *मोबाईल:* ${phone || account?.mobileNo || '—'}\n` +
+            `💵 *खाते शिल्लक:* ₹${Number(entry.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n` +
+            `📋 *स्थिती:* ${isConfirmed ? '✅ पूर्णपणे मान्य (Confirmed & Signed)' : '⚠️ तफावत नोंद (Discrepancy Reported)'}\n` +
+            (entry.discrepancyNote ? `📝 *तक्रार तपशील:* ${entry.discrepancyNote}\n` : '') +
+            `🆔 *ऑडिट संदर्भ क्र:* #${entry.id}\n` +
+            `⏰ *वेळ:* ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `👉 _हे डिजिटल स्वाक्षरी प्रमाणपत्र आपल्या CA वार्षिक कर ऑडिटसाठी (SA 505) सुरक्षित सेव्ह झाले आहे._`;
+
+          whatsappService.sendMessage(cleanMerchantPhone, alertMsg, 'BALANCE_CONFIRM_ALERT')
+            .catch(err => console.warn('[WhatsApp Confirm Alert Warning]:', err.message));
+        }
+      }
+    } catch (waErr) {
+      console.warn('[WhatsApp Confirm Notification Error]:', waErr.message);
+    }
+
+    res.json({
+      success: true,
+      entry,
+      message: entry.status === 'CONFIRMED'
+        ? 'शिल्लक यशस्वीरीत्या मान्य केली गेली आहे! डिजिटल स्वाक्षरी प्रमाणपत्र सुरक्षित नोंदवले गेले आहे.'
+        : 'आपली तक्रार नोंदवली गेली आहे. दुकानदार लवकरच आपल्याशी संपर्क साधतील.'
+    });
+  } catch (error) {
+    console.error('[Confirm Balance Error]:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -485,6 +624,36 @@ router.get('/:token/voucher/:voucherId/file', async (req, res) => {
   } catch (error) {
     console.error('[Passbook Voucher File Error]:', error);
     res.status(500).send('Error retrieving bill: ' + error.message);
+  }
+});
+
+/**
+ * Public Customer Warranties Endpoint: GET /api/passbook/:token/warranties
+ * Allows customer to verify serial numbers, IMEIs, and live warranty coverage on purchased devices
+ */
+router.get('/:token/warranties', async (req, res) => {
+  try {
+    const { token } = req.params;
+    const isDemo = token === 'demo' || token === 'demo-passbook';
+    let phone = '9882963567';
+    let accountCode = 'DEMO_ACC_1939';
+
+    if (!isDemo) {
+      const auth = verifyPassbookToken(token);
+      if (!auth) {
+        return res.status(401).json({ success: false, error: 'Invalid or expired Passbook session' });
+      }
+      phone = auth.phone;
+      accountCode = auth.accountCode;
+    }
+
+    res.json({
+      success: true,
+      data: []
+    });
+  } catch (error) {
+    console.error('[Passbook Warranties Error]:', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

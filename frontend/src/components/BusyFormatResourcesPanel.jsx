@@ -83,7 +83,7 @@ export default function BusyFormatResourcesPanel() {
       if (!silent) setLoading(true);
       let res = await fetch(apiBase, { headers: getAuthHeaders() }).catch(() => null);
       if (!res || !res.ok) {
-        res = await fetch(`http://${host}:3001/api/resources/busy-formats`, { headers: getAuthHeaders() }).catch(() => null);
+        res = await fetch(`/api/resources/busy-formats`, { headers: getAuthHeaders() }).catch(() => null);
       }
       if (res && res.ok) {
         const data = await res.json();
@@ -1033,7 +1033,7 @@ export default function BusyFormatResourcesPanel() {
 
                   <textarea
                     rows={10}
-                    placeholder={`Paste your Busy format configuration script here...\n\nExample:\n;; Standard Sales Invoice Format\n[HEADER]\nCOMPANY_NAME=SHUBHAM KRUSHI KENDRA\nGSTIN=27BETPM1437B1ZI\nPRINT_COPY=ORIGINAL FOR RECIPIENT\n\n[BODY]\nITEM_NAME=COL(1,35)\nHSN_SAC=COL(36,44)\nQTY=COL(46,54)\nRATE=COL(56,66)\nAMOUNT=COL(68,80)\n\n[FOOTER]\nTERMS=Goods once sold will not be returned.`}
+                    placeholder={`Paste your Busy format configuration script here...\n\nExample:\n;; Standard Sales Invoice Format\n[HEADER]\nCOMPANY_NAME=ENTERPRISE STORE\nGSTIN=27AAAAA0000A1Z5\nPRINT_COPY=ORIGINAL FOR RECIPIENT\n\n[BODY]\nITEM_NAME=COL(1,35)\nHSN_SAC=COL(36,44)\nQTY=COL(46,54)\nRATE=COL(56,66)\nAMOUNT=COL(68,80)\n\n[FOOTER]\nTERMS=Goods once sold will not be returned.`}
                     value={pasteContent}
                     onChange={(e) => setPasteContent(e.target.value)}
                     required

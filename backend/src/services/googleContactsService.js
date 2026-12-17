@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { resolvePrimaryCompanyCode } = require('../utils/companyHelper');
 
 class GoogleContactsService {
   constructor() {
@@ -942,6 +943,7 @@ class GoogleContactsService {
       }
     });
 
+    const defaultCompanyId = await resolvePrimaryCompanyCode(prisma);
     for (const acc of accounts) {
       if (!acc.name || isGenericOrTaxAccount(acc.name)) continue;
       const cleanMob = getCleanMobile(acc.mobileNo);
@@ -958,7 +960,7 @@ class GoogleContactsService {
         aadharNo: acc.aadharNo || '',
         dob: acc.dob || '',
         anniversary: acc.anniversary || '',
-        companyId: acc.companyId || 'COMP0001',
+        companyId: acc.companyId || defaultCompanyId,
         isLedgerAccount: true
       });
     }
@@ -998,7 +1000,7 @@ class GoogleContactsService {
             aadharNo: '',
             dob: '',
             anniversary: '',
-            companyId: 'COMP0001',
+            companyId: defaultCompanyId,
             isLedgerAccount: false
           });
         } else {
@@ -1237,7 +1239,7 @@ class GoogleContactsService {
     };
 
     const groupLabel = (cfg.contactLabel && cfg.contactLabel.trim()) ? cfg.contactLabel.trim() : 'BusySync Customers';
-    const shopName = options.shopName || 'Shubham Krushi Kendra';
+    const shopName = options.shopName || cfg.shopName || 'BusySync';
 
     const csvRows = [headers.join(',')];
 

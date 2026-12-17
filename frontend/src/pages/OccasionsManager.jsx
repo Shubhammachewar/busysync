@@ -351,11 +351,11 @@ export default function OccasionsManager() {
     return template
       .replace(/\{\{partyName\}\}/g, sampleName)
       .replace(/\{\{customerName\}\}/g, sampleName)
-      .replace(/\{\{shopName\}\}/g, 'Krushak Agro Centre')
-      .replace(/\{\{storeName\}\}/g, 'Krushak Agro Centre')
+      .replace(/\{\{shopName\}\}/g, 'Our Store')
+      .replace(/\{\{storeName\}\}/g, 'Our Store')
       .replace(/\{\{occasion\}\}/g, previewTab === 'BIRTHDAY' ? 'Birthday' : 'Wedding Anniversary')
       .replace(/\{\{date\}\}/g, new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }))
-      .replace(/\{\{phone\}\}/g, '+91 98765 43210');
+      .replace(/\{\{phone\}\}/g, '');
   };
 
   return (
@@ -1750,7 +1750,7 @@ export default function OccasionsManager() {
                 </div>
                 <div>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#e9edef' }}>
-                    Krushak Agro Centre
+                    Store Support
                   </div>
                   <div style={{ fontSize: '0.68rem', color: '#8696a0' }}>
                     BusySync Automated Bot
